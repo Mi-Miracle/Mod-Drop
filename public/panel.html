@@ -316,6 +316,13 @@
   .mod .colr { display: inline-flex; align-items: center; gap: 4px; }
   .mod .colr .btn { padding: 4px 8px; font-size: 11px; }
   .credit small { opacity: .6; margin-left: 4px; }
+  .mycolor { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 99px; background: var(--glass2); border: 1px solid var(--line); cursor: pointer; }
+  .mycolor input { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .mycolor input::-webkit-color-swatch-wrapper { padding: 0; }
+  .mycolor input::-webkit-color-swatch { border: 2px solid rgba(255,255,255,.25); border-radius: 50%; }
+  .mycolor input::-moz-color-swatch { border: 2px solid rgba(255,255,255,.25); border-radius: 50%; }
+  .mycolor button { border: 0; background: none; color: var(--mute); cursor: pointer; font-size: 14px; padding: 0 6px; }
+  .mycolor button:hover { color: var(--text); }
 
   /* ═════ Мобільна версія ═════ */
   .mbar { display: none; }
@@ -436,6 +443,7 @@
       <a class="btn" id="setupTop" href="/setup" hidden title="Повернутися до налаштувань">⚙️ <span class="hide-sm">Налаштування</span></a>
       <span class="chip" id="cdChip" hidden>⏱ <span id="cdTxt"></span></span>
       <span class="chip" id="liveChip"><span class="dot"></span><span id="liveTxt">…</span></span>
+      <label class="mycolor" id="myColorBox" hidden title="Твій колір на плашці «від кого»"><input type="color" id="myColor"><button type="button" id="myColorReset" title="Повернути колір з Twitch" hidden>↺</button></label>
       <div class="user" id="userBox"></div>
       <button class="btn ghost icon" id="logoutBtn" title="Вийти">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
@@ -868,6 +876,7 @@
     }
     $$('[data-copy]').forEach(b => b.onclick = () => copy($(b.dataset.copy).value));
     if (cfg.version) $('verTxt').textContent = 'v' + cfg.version;
+    initMyColor();
     initTemplates();
 
     // вкладки
@@ -1093,7 +1102,8 @@
   function schedule(now) { clearTimeout(pvTimer); pvTimer = setTimeout(updatePreview, now ? 0 : 350); }
 
   function draftItem() {
-    const base = { id: 'preview', type, by: { name: me.name, login: me.login, avatar: me.avatar }, note: $('note').value.trim(), size, pos, scale, frame, ...(pos === 'custom' ? { cx, cy } : {}), fx: $('fx').value, duration: +$('duration').value };
+    const myCol = cfg.myColor ? (cfg.myColor.color || cfg.myColor.twitchColor || '') : '';
+    const base = { id: 'preview', type, by: { name: me.name, login: me.login, avatar: me.avatar, color: myCol }, note: $('note').value.trim(), size, pos, scale, frame, ...(pos === 'custom' ? { cx, cy } : {}), fx: $('fx').value, duration: +$('duration').value };
     const t = type;
     if (t === 'image' || t === 'gif') {
       if (files[t]) return { ...base, src: blobUrls[t] };
@@ -1685,7 +1695,7 @@
       // колір плашки «від кого»: свій або з ніка в чаті Twitch
       const cw = document.createElement('span'); cw.className = 'colr';
       const ci = document.createElement('input'); ci.type = 'color'; ci.value = m.color || m.twitchColor || '#ffc531';
-      ci.title = m.color ? 'Колір плашки (заданий тобою)' : m.twitchColor ? 'Колір плашки (з ніка в чаті Twitch). Натисни, щоб змінити' : 'Колір плашки: стандартний жовтий. Натисни, щоб вибрати';
+      ci.title = m.color ? 'Колір плашки (вибраний вручну — модер може змінити його й сам)' : m.twitchColor ? 'Колір плашки (з ніка в чаті Twitch). Натисни, щоб змінити' : 'Колір плашки: стандартний жовтий. Натисни, щоб вибрати';
       ci.onchange = () => modAct(m.login, { color: ci.value });
       cw.appendChild(ci);
       if (m.color) cw.appendChild(btn('↺', 'ghost', () => modAct(m.login, { color: '' }), m.twitchColor ? 'Повернути колір з Twitch' : 'Повернути стандартний'));
@@ -1723,6 +1733,23 @@
   }
   const nowBody = () => (me.role === 'broadcaster' && $('nowChk').checked ? { now: 1 } : {});
   const sentMsg = (r, def) => r && r.queued ? `📋 У черзі: №${r.queued}. Покажеться, щойно звільниться екран` : (def || '✅ Вже на стрімі!');
+
+  // ═════ свій колір плашки ═════
+  function initMyColor() {
+    const box = $('myColorBox'), inp = $('myColor'), rst = $('myColorReset');
+    if (!cfg.myColor) return;
+    box.hidden = false;
+    const draw = c => {
+      inp.value = c.color || c.twitchColor || '#ffc531';
+      rst.hidden = !c.color;
+      rst.title = c.twitchColor ? 'Повернути колір з Twitch' : 'Повернути стандартний жовтий';
+      box.title = c.color ? 'Твій колір на плашці «від кого» (вибраний тобою)' : c.twitchColor ? 'Твій колір на плашці: з ніка в чаті Twitch. Натисни, щоб змінити' : 'Твій колір на плашці: стандартний жовтий. Натисни, щоб вибрати';
+    };
+    draw(cfg.myColor);
+    const save = color => api('/api/me/color', { json: { color } }).then(r => { cfg.myColor = r; draw(r); toast(color ? '🎨 Колір збережено: так тебе буде видно на стрімі' : '🎨 Колір скинуто'); schedule(true); }).catch(e => toast(e.message, true));
+    inp.onchange = () => save(inp.value);
+    rst.onclick = e => { e.preventDefault(); save(''); };
+  }
 
   // ═════ черга ═════
   function initQueueOwner() {

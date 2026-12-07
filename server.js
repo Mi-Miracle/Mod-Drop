@@ -54,6 +54,7 @@ const DEFAULTS = () => ({
   controlKey: rand(18),   // ключ для посилань Stream Deck (/control/…)
   hotkeys: { skip: 'Ctrl+Alt+N', hide: 'Ctrl+Alt+H', pause: 'Ctrl+Alt+P', toggle: '', clear: '' },
   chatCommands: true,     // команди !drop у чаті Twitch
+  broadcasterColor: '',   // колір плашки самого стрімера
   templates: DEFAULT_TEMPLATES(),
 });
 const DEFAULT_TEMPLATES = () => [
@@ -115,6 +116,7 @@ function sanitizeConfig(input, base) {
   const hk = c.hotkeys && typeof c.hotkeys === 'object' ? c.hotkeys : {};
   c.hotkeys = Object.fromEntries(HOTKEY_ACTIONS.map(a => [a, String(hk[a] || '').replace(/[^\w+*.\-/=,;`'[\]\\ ]/g, '').trim().slice(0, 40)]));
   c.chatCommands = c.chatCommands !== false;
+  c.broadcasterColor = hexColor(c.broadcasterColor);
   c.templates = (Array.isArray(c.templates) ? c.templates : DEFAULT_TEMPLATES()).filter(t => t && typeof t === 'object')
     .map(t => ({ id: String(t.id || rand(6)).replace(/[^\w-]/g, '').slice(0, 20), title: clamp(t.title, 40), text: String(t.text || '').trim().slice(0, 300), by: String(t.by || '').replace(/[^a-z0-9_]/g, '').slice(0, 25) }))
     .filter(t => t.id && (t.title || t.text)).slice(0, 40);
@@ -151,7 +153,7 @@ function sanitizeUsers(u) {
 function hexColor(v) { const s = String(v || '').trim(); return /^#[0-9a-f]{6}$/i.test(s) ? s.toLowerCase() : ''; }
 // колір модера: заданий стрімером → колір ніка в чаті Twitch → без кольору (стандартний жовтий)
 const userColor = login => { const u = cfg && cfg.users[login]; return u ? (u.color || u.twitchColor || '') : ''; };
-const byOf = user => ({ login: user.login, name: user.name, avatar: user.avatar || '', color: user.role === 'broadcaster' ? '' : userColor(user.login) });
+const byOf = user => ({ login: user.login, name: user.name, avatar: user.avatar || '', color: user.role === 'broadcaster' ? (cfg.broadcasterColor || '') : userColor(user.login) });
 
 // ── доступ модерів ──
 function accessRole(login, twitchMod) {
@@ -800,6 +802,7 @@ function guessType(u) {
 function chatNotify(user, payload) {
   for (const [res, c] of panelClients) if (c.role === 'broadcaster' || c.login === user.login) sse(res, 'chatdrop', { login: user.login, name: user.name, ...payload });
 }
+const CHAT_LOOK = { pos: 'tr', size: 's' };   // усе з чату — у правому верхньому куті, розмір S
 async function onChatMessage(msg) {
   if (!cfg || !cfg.chatCommands) return;
   const m = msg.text.trim().match(/^!(drop|dropskip)(?:\s+([\s\S]+))?$/i);
@@ -827,9 +830,9 @@ async function onChatMessage(msg) {
     let body;
     if (um && safeHttpUrl(um[1])) {
       const url = safeHttpUrl(um[1]);
-      body = { type: guessType(url), url, note: um[2] };
+      body = { type: guessType(url), url, note: um[2], ...CHAT_LOOK };
     } else {
-      body = { type: 'text', text: arg };
+      body = { type: 'text', text: arg, ...CHAT_LOOK };
     }
     const item = await buildItem({ body, user, file: null });
     const queued = submit(item, user, 'chat', role === 'broadcaster' && !state.enabled);
@@ -883,6 +886,7 @@ app.get('/api/me', (req, res) => {
     limits: u ? myLimits(u) : null,
     updateAvailable: !!(u && u.role === 'broadcaster' && local && upd.available),
     version: APP_VERSION,
+    myColor: u ? (u.role === 'broadcaster' ? { color: cfg.broadcasterColor || '', twitchColor: '' } : { color: (cfg.users[u.login] || {}).color || '', twitchColor: (cfg.users[u.login] || {}).twitchColor || '' }) : null,
   });
 });
 
@@ -895,6 +899,17 @@ app.get('/api/events', requireUser, (req, res) => {
   if (req.user.role === 'broadcaster') sse(res, 'mods', { mods: modsList(), defaultCooldown: cfg.defaultCooldown });
   notifyMods();
   req.on('close', () => { panelClients.delete(res); notifyMods(); });
+});
+
+// ═════ Свій колір плашки «від кого» (кожен модер і стрімер) ═════
+app.post('/api/me/color', requireUser, (req, res) => {
+  const color = hexColor((req.body || {}).color);
+  if ((req.body || {}).color && !color) return res.status(400).json({ error: 'Невірний колір' });
+  if (req.user.role === 'broadcaster') cfg.broadcasterColor = color;
+  else upsertUser(req.user.login, { color });
+  persistSoon(); notifyMods();
+  const u = req.user.role === 'broadcaster' ? { color, twitchColor: '' } : { color, twitchColor: (cfg.users[req.user.login] || {}).twitchColor || '' };
+  res.json({ ok: true, ...u });
 });
 
 // ═════ Керування модерами (стрімер) ═════
