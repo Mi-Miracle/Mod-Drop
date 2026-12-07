@@ -126,6 +126,17 @@
     // рамка: full — рамка + «від …»; noname — рамка без шапки; none — тільки сам контент
     const frame = ['full', 'noname', 'none'].includes(item.frame) ? item.frame : 'full';
     card.classList.add('frame-' + frame);
+    // колір модера: плашка «від кого» і рамка його кольором, текст — темний чи світлий залежно від яскравості
+    const who = item.by && /^#[0-9a-f]{6}$/i.test(item.by.color || '') ? item.by.color : '';
+    if (who) {
+      const n = parseInt(who.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
+      const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      card.classList.add('has-who');
+      card.style.setProperty('--who', who);
+      card.style.setProperty('--who-ink', lum > 0.6 ? '#1c1300' : '#fff');
+      card.style.setProperty('--who-glow', `rgba(${r},${g},${b},.35)`);
+      card.style.setProperty('--who2', `rgb(${Math.round(r * .7)},${Math.round(g * .7)},${Math.round(b * .7)})`);
+    }
     if (frame === 'full') {
       const head = el('div', 'md-head');
       if (item.by && item.by.avatar) { const a = el('img'); a.src = item.by.avatar; a.onerror = () => a.remove(); head.appendChild(a); }

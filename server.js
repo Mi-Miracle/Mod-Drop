@@ -17,6 +17,10 @@ const rufilter = require('./lib/rufilter');
 const search = require('./lib/search');
 const { safeHttpUrl, parseTime, detectEmbed, fetchPreview, clamp } = require('./lib/media');
 const { snapshot } = require('./lib/snapshot');
+const { DropLog } = require('./lib/log');
+const { Hotkeys } = require('./lib/hotkeys');
+const { TwitchChat } = require('./lib/chat');
+const APP_VERSION = (() => { try { return require('./package.json').version; } catch { return ''; } })();
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
@@ -47,7 +51,21 @@ const DEFAULTS = () => ({
   giphyKey: '',
   notify: { where: 'overlay', sound: 'chime', volume: 70 },
   filterRu: true,   // приховувати російський контент у пошуку
+  controlKey: rand(18),   // ключ для посилань Stream Deck (/control/…)
+  hotkeys: { skip: 'Ctrl+Alt+N', hide: 'Ctrl+Alt+H', pause: 'Ctrl+Alt+P', toggle: '', clear: '' },
+  chatCommands: true,     // команди !drop у чаті Twitch
+  templates: DEFAULT_TEMPLATES(),
 });
+const DEFAULT_TEMPLATES = () => [
+  ['👀 Глянь чат', 'Глянь у чат, там питають'],
+  ['🔊 Гучно', 'Гра / музика зараз загучна'],
+  ['🔇 Тебе не чути', 'Мікрофон не працює або дуже тихо'],
+  ['🎮 Гру не видно', 'На стрімі не видно гру: перевір сцену в OBS'],
+  ['💸 Донат!', 'Тобі задонатили, глянь сповіщення'],
+  ['⏰ Час перерви?', 'Ти вже довго без перерви 🙂'],
+].map(([title, text], i) => ({ id: 'd' + i, title, text, by: '' }));
+const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear'];
+const CONTROL_ACTIONS = [...HOTKEY_ACTIONS, 'resume', 'pauseon', 'on', 'off'];
 
 // ───────────────────────── Runtime-стан ─────────────────────────
 let cfg = null;              // розшифровані налаштування (null = сервіс заблокований)
@@ -56,8 +74,11 @@ let adminToken = null;       // сесія сторінки налаштуван
 let sessionMw = null;
 const tunnel = { status: 'off', url: '', error: '', listener: null };
 
-const state = { enabled: true, current: null, history: [] };
-let hideTimer = null;
+const state = { enabled: true, current: null, history: [], queue: [], queuePaused: false };
+let hideTimer = null, advanceTimer = null;
+const dropLog = new DropLog(path.join(DATA_DIR, 'log.enc'));
+const hotkeys = new Hotkeys((action, src) => control(action, src));
+const chat = new TwitchChat(msg => onChatMessage(msg));
 const lastSend = new Map();
 const overlayClients = new Set();
 const panelClients = new Map(); // res → { login, role }
@@ -89,6 +110,14 @@ function sanitizeConfig(input, base) {
     sound: SOUND_NAMES.includes(n.sound) ? n.sound : 'chime',
     volume: Math.min(100, Math.max(0, Math.round(Number(n.volume ?? 70)))),
   };
+  c.controlKey = String(c.controlKey || '').replace(/[^\w-]/g, '').slice(0, 64);
+  if (c.controlKey.length < 12) c.controlKey = rand(18);
+  const hk = c.hotkeys && typeof c.hotkeys === 'object' ? c.hotkeys : {};
+  c.hotkeys = Object.fromEntries(HOTKEY_ACTIONS.map(a => [a, String(hk[a] || '').replace(/[^\w+*.\-/=,;`'[\]\\ ]/g, '').trim().slice(0, 40)]));
+  c.chatCommands = c.chatCommands !== false;
+  c.templates = (Array.isArray(c.templates) ? c.templates : DEFAULT_TEMPLATES()).filter(t => t && typeof t === 'object')
+    .map(t => ({ id: String(t.id || rand(6)).replace(/[^\w-]/g, '').slice(0, 20), title: clamp(t.title, 40), text: String(t.text || '').trim().slice(0, 300), by: String(t.by || '').replace(/[^a-z0-9_]/g, '').slice(0, 25) }))
+    .filter(t => t.id && (t.title || t.text)).slice(0, 40);
   // старе поле «додаткові люди» → список доступу
   for (const l of c.extraUsers.toLowerCase().split(/[,\s]+/).map(x => x.replace(/^@/, '').replace(/[^a-z0-9_]/g, '')).filter(Boolean)) {
     if (!c.users[l]) c.users[l] = { login: l, name: l, avatar: '', status: 'allow', twitchMod: false, source: 'manual', addedAt: Date.now() };
@@ -113,10 +142,16 @@ function sanitizeUsers(u) {
       pausedUntil: Number(v.pausedUntil) || 0,
       cooldown: v.cooldown == null || v.cooldown === '' ? null : Math.min(3600, Math.max(0, Math.round(+v.cooldown) || 0)),
       lastSeen: Number(v.lastSeen) || 0, addedAt: Number(v.addedAt) || 0, sent: Number(v.sent) || 0,
+      color: hexColor(v.color), twitchColor: hexColor(v.twitchColor),
     };
   }
   return out;
 }
+
+function hexColor(v) { const s = String(v || '').trim(); return /^#[0-9a-f]{6}$/i.test(s) ? s.toLowerCase() : ''; }
+// колір модера: заданий стрімером → колір ніка в чаті Twitch → без кольору (стандартний жовтий)
+const userColor = login => { const u = cfg && cfg.users[login]; return u ? (u.color || u.twitchColor || '') : ''; };
+const byOf = user => ({ login: user.login, name: user.name, avatar: user.avatar || '', color: user.role === 'broadcaster' ? '' : userColor(user.login) });
 
 // ── доступ модерів ──
 function accessRole(login, twitchMod) {
@@ -190,8 +225,16 @@ async function applyConfig(next, prev) {
     name: 'moddrop', keys: [cfg.sessionSecret], maxAge: 12 * 60 * 60 * 1000,
     sameSite: 'lax', httpOnly: true,
   });
+  if (!prev) await dropLog.open(masterPassword);
+  else if (dropLog.pw !== masterPassword) dropLog.setPassword(masterPassword);
+  applyExtras(prev);
   const tunnelChanged = !prev || prev.ngrokEnabled !== cfg.ngrokEnabled || prev.ngrokAuthtoken !== cfg.ngrokAuthtoken || prev.ngrokDomain !== cfg.ngrokDomain;
   if (tunnelChanged) await restartTunnel();
+}
+// гарячі клавіші й чат перезапускаємо лише тоді, коли змінилось щось своє
+function applyExtras(prev) {
+  if (!prev || JSON.stringify(prev.hotkeys) !== JSON.stringify(cfg.hotkeys)) hotkeys.start(cfg.hotkeys);
+  if (cfg.chatCommands && cfg.channel) chat.start(cfg.channel); else chat.stop();
 }
 
 async function restartTunnel() {
@@ -228,9 +271,10 @@ function humanNgrokError(e) {
 }
 
 function lockService() {
-  clearTimeout(hideTimer);
+  clearTimeout(hideTimer); clearTimeout(advanceTimer);
+  hotkeys.stop(); chat.stop(); dropLog.close();
   cfg = null; masterPassword = null; adminToken = null; sessionMw = null;
-  state.current = null;
+  state.current = null; state.queue = []; state.queuePaused = false;
   clearTimeout(persistTimer);
   for (const c of [...overlayClients, ...panelClients.keys()]) { try { c.end(); } catch {} }
   overlayClients.clear(); panelClients.clear();
@@ -244,12 +288,24 @@ function publicState() {
   return {
     enabled: state.enabled, current: state.current, history: state.history, overlays: overlayClients.size,
     favorites: cfg ? cfg.favorites : [], notify: cfg ? cfg.notify : null, filterRu: cfg ? cfg.filterRu : true,
+    queue: state.queue.map(q => ({ id: q.id, qid: q.qid, type: q.type, by: q.by, label: itemLabel(q), duration: q.duration, queuedAt: q.queuedAt })),
+    queuePaused: state.queuePaused,
+    templates: cfg ? cfg.templates : [],
+    chatCommands: cfg ? cfg.chatCommands : false,
   };
 }
 function broadcastPanels() { const s = publicState(); for (const c of panelClients.keys()) sse(c, 'state', s); }
 
+function itemLabel(i) {
+  if (i.type === 'text') return (i.title ? i.title + ' — ' : '') + (i.text || '');
+  if (i.type === 'audio') return '🎵 ' + (i.artist ? i.artist + ' — ' : '') + (i.title || '');
+  if (i.type === 'article') return i.title || i.url || '';
+  if (i.embed) return (i.embed.label || i.embed.kind) + (i.title ? ' · ' + i.title : '');
+  return i.local ? ({ image: 'Картинка (файл)', gif: 'GIF (файл)', video: 'Відео (файл)' }[i.type] || i.type) : (i.src || '');
+}
+
 function showItem(item) {
-  clearTimeout(hideTimer);
+  clearTimeout(hideTimer); clearTimeout(advanceTimer);
   state.current = { ...item, shownAt: Date.now() };
   const n = cfg.notify;
   broadcastOverlay('show', { ...state.current, notify: n.where === 'overlay' || n.where === 'both' ? { sound: n.sound, volume: n.volume } : null });
@@ -258,10 +314,63 @@ function showItem(item) {
 }
 function hideCurrent(reason) {
   clearTimeout(hideTimer);
-  if (!state.current) return;
+  if (!state.current) { scheduleAdvance(); return; }
   state.current = null;
   broadcastOverlay('hide', { reason });
   broadcastPanels();
+  scheduleAdvance();
+}
+
+// ── черга: нове не перебиває те, що зараз на екрані, а чекає своєї черги ──
+const QUEUE_MAX = 30, QUEUE_GAP = 900;   // пауза між показами, мс (щоб анімація зникнення встигла)
+function enqueue(item, now) {
+  if (now) {
+    state.queue = state.queue.filter(q => q.id !== item.id);
+    showItem(item);
+    return 0;
+  }
+  if (!state.current && !state.queue.length && !state.queuePaused && state.enabled) { showItem(item); return 0; }
+  if (state.queue.length >= QUEUE_MAX) throw new UserError(`Черга заповнена (${QUEUE_MAX}). Зачекай трохи`);
+  state.queue.push({ ...item, qid: rand(6), queuedAt: Date.now() });
+  broadcastPanels();
+  scheduleAdvance();
+  return state.queue.length;
+}
+function scheduleAdvance() {
+  clearTimeout(advanceTimer);
+  if (state.current || !state.queue.length || state.queuePaused || !state.enabled || !cfg) return;
+  advanceTimer = setTimeout(async () => {
+    if (state.current || !state.queue.length || state.queuePaused || !state.enabled || !cfg) return;
+    const { qid, queuedAt, ...next } = state.queue.shift();
+    try { showItem(await freshen(next)); } catch (e) { console.error('queue:', e.message); broadcastPanels(); scheduleAdvance(); }
+  }, QUEUE_GAP);
+}
+function setQueuePaused(v) {
+  state.queuePaused = !!v;
+  broadcastPanels();
+  scheduleAdvance();
+}
+
+// дія з гарячої клавіші, Stream Deck чи панелі
+function control(action, src) {
+  if (!cfg) return { ok: false, error: 'locked' };
+  const was = { current: !!state.current, queue: state.queue.length, paused: state.queuePaused, enabled: state.enabled };
+  switch (action) {
+    case 'skip': hideCurrent('skip'); break;                                   // прибрати поточне, далі йде черга
+    case 'hide': state.queuePaused = true; hideCurrent('hide'); broadcastPanels(); break;   // сховати все й зупинити чергу
+    case 'pause': setQueuePaused(!state.queuePaused); break;
+    case 'pauseon': setQueuePaused(true); break;
+    case 'resume': setQueuePaused(false); break;
+    case 'clear': state.queue = []; broadcastPanels(); break;
+    case 'toggle': case 'on': case 'off':
+      state.enabled = action === 'toggle' ? !state.enabled : action === 'on';
+      if (!state.enabled) hideCurrent('disabled'); else scheduleAdvance();
+      broadcastPanels(); break;
+    default: return { ok: false, error: 'unknown action' };
+  }
+  if (src) console.log(`⌨️  ${action} (${src})`);
+  for (const [res, c] of panelClients) if (c.role === 'broadcaster') sse(res, 'control', { action, src: src || '' });
+  return { ok: true, action, was, now: { current: !!state.current, queue: state.queue.length, paused: state.queuePaused, enabled: state.enabled } };
 }
 
 // ───────────────────────── App ─────────────────────────
@@ -447,7 +556,7 @@ setup.get('/api/update/progress', (req, res) => res.json({ installing: upd.insta
 
 app.use('/setup', setup);
 
-const upd = { local: updater.readLocal(__dirname), remote: null, available: false, checkedAt: 0, error: '', installing: false, stage: '' };
+const upd = { local: { ...updater.readLocal(__dirname), version: APP_VERSION }, changes: [], remote: null, available: false, checkedAt: 0, error: '', installing: false, stage: '' };
 let updChecking = null;
 async function checkUpdates() {
   if (updChecking) return updChecking;
@@ -456,6 +565,10 @@ async function checkUpdates() {
       upd.remote = await updater.fetchRemote();
       upd.available = updater.isNewer(upd.remote, upd.local);
       upd.error = '';
+      if (upd.available) {
+        const [v, ch] = await Promise.all([updater.fetchVersion(upd.remote.sha), updater.fetchChanges(upd.local.sha, upd.remote.sha, upd.remote.branch)]);
+        upd.remote.version = v; upd.changes = ch;
+      } else upd.changes = [];
     } catch (e) { upd.error = e.message; upd.available = false; }
     upd.checkedAt = Date.now();
     updChecking = null;
@@ -534,7 +647,11 @@ app.get('/auth/callback', async (req, res) => {
       if (cfg.users[me.login]) upsertUser(me.login, { twitchMod });
       return res.redirect('/?err=' + encodeURIComponent(blocked ? `@${me.login}, стрімер закрив тобі доступ` : `@${me.login} не є модератором каналу ${cfg.channel}`));
     }
-    if (role === 'mod') upsertUser(me.login, { id: me.id, name: me.display_name, avatar: me.profile_image_url, twitchMod, lastSeen: Date.now() });
+    let twitchColor = '';
+    if (role === 'mod') {
+      try { const cr = await fetch('https://api.twitch.tv/helix/chat/color?user_id=' + me.id, { headers: H, signal: AbortSignal.timeout(4000) }); if (cr.ok) twitchColor = hexColor(((await cr.json()).data[0] || {}).color); } catch {}
+      upsertUser(me.login, { id: me.id, name: me.display_name, avatar: me.profile_image_url, twitchMod, lastSeen: Date.now(), ...(twitchColor ? { twitchColor } : {}) });
+    }
     req.session.user = { id: me.id, login: me.login, name: me.display_name, avatar: me.profile_image_url, role };
     console.log(`✅ Вхід: ${me.login} (${role})`);
     res.redirect(synced == null ? '/' : synced < 0 ? '/?msg=' + encodeURIComponent('Не вдалося отримати список модерів з Twitch') : '/?msg=' + encodeURIComponent(`Синхронізовано модерів: ${synced}`));
@@ -654,6 +771,75 @@ function markSent(user) {
   if (user.role !== 'broadcaster' && cfg.users[user.login]) { cfg.users[user.login].sent++; cfg.users[user.login].lastSeen = Date.now(); persistSoon(); }
   sendToUser(user.login, 'me', myLimits(user));
 }
+// «показати одразу, повз чергу» — лише стрімер; також коли прийом від модерів вимкнено, стрімерове йде одразу
+const nowFlag = req => req.user.role === 'broadcaster' && (String((req.body || {}).now) === '1' || String((req.body || {}).now) === 'true' || !state.enabled);
+// спільний шлях для всього, що потрапляє на екран: лічильники, історія, журнал, черга
+function submit(item, user, via, now) {
+  const queued = enqueue(item, now);
+  markSent(user);
+  state.history.unshift(item);
+  state.history = state.history.slice(0, 30);
+  const { shownAt, notify, ...clean } = item;
+  dropLog.add({ id: item.id, via, type: item.type, by: { login: item.by.login, name: item.by.name, color: item.by.color || '' }, label: itemLabel(item).slice(0, 300), note: item.note || '', queued, item: clean });
+  broadcastPanels();
+  console.log(`📤 ${user.login} → ${item.type}${queued ? ` (у черзі №${queued})` : ''}${via !== 'panel' ? ' [' + via + ']' : ''}`);
+  return queued;
+}
+// ═════ Команди в чаті Twitch ═════
+//   !drop <посилання> [пояснення]  — картинка / GIF / відео / аудіо / стаття (тип визначається за посиланням)
+//   !drop <текст>                  — текстове повідомлення
+//   !dropskip                      — прибрати те, що зараз на екрані
+function guessType(u) {
+  if (detectEmbed(u)) return 'video';
+  if (/\.(mp4|webm|mov)(\?|#|$)/i.test(u)) return 'video';
+  if (/\.(mp3|ogg|wav|m4a|flac|aac)(\?|#|$)/i.test(u)) return 'audio';
+  if (/\.gif(\?|#|$)|media\d*\.giphy\.com|i\.giphy\.com|media\.tenor\.com/i.test(u)) return 'gif';
+  if (/\.(png|jpe?g|webp|avif)(\?|#|$)|pbs\.twimg\.com\/media|i\.imgur\.com/i.test(u)) return 'image';
+  return 'article';
+}
+function chatNotify(user, payload) {
+  for (const [res, c] of panelClients) if (c.role === 'broadcaster' || c.login === user.login) sse(res, 'chatdrop', { login: user.login, name: user.name, ...payload });
+}
+async function onChatMessage(msg) {
+  if (!cfg || !cfg.chatCommands) return;
+  const m = msg.text.trim().match(/^!(drop|dropskip)(?:\s+([\s\S]+))?$/i);
+  if (!m) return;
+  const badges = msg.tags.badges || '';
+  const isBroadcaster = msg.login === cfg.channel || /(^|,)broadcaster\//.test(badges);
+  const isMod = /(^|,)moderator\//.test(badges);
+  const role = isBroadcaster ? 'broadcaster' : accessRole(msg.login, isMod);
+  if (!role) return;   // не модер — мовчки ігноруємо
+  const known = cfg.users[msg.login];
+  const color = hexColor(msg.tags.color);
+  if (role === 'mod') upsertUser(msg.login, { name: msg.tags['display-name'] || (known && known.name) || msg.login, lastSeen: Date.now(), ...(isMod ? { twitchMod: true } : {}), ...(color ? { twitchColor: color } : {}), ...(msg.tags['user-id'] && !(known && known.id) ? { id: msg.tags['user-id'] } : {}), source: (known && known.source) || 'chat' });
+  const user = { login: msg.login, name: msg.tags['display-name'] || msg.login, avatar: (known && known.avatar) || '', role };
+  const cmd = m[1].toLowerCase(), arg = (m[2] || '').trim();
+  try {
+    if (cmd === 'dropskip') {
+      if (!state.current) return;
+      if (role !== 'broadcaster' && !state.enabled) throw new UserError('Стрімер зараз вимкнув показ');
+      hideCurrent('skip');
+      return chatNotify(user, { ok: true, text: '⏭ прибрав з екрана' });
+    }
+    if (!arg) return;
+    canSend(user);
+    const um = arg.match(/^(https?:\/\/\S+)\s*([\s\S]*)$/i);
+    let body;
+    if (um && safeHttpUrl(um[1])) {
+      const url = safeHttpUrl(um[1]);
+      body = { type: guessType(url), url, note: um[2] };
+    } else {
+      body = { type: 'text', text: arg };
+    }
+    const item = await buildItem({ body, user, file: null });
+    const queued = submit(item, user, 'chat', role === 'broadcaster' && !state.enabled);
+    chatNotify(user, { ok: true, type: item.type, label: itemLabel(item).slice(0, 120), queued });
+  } catch (e) {
+    if (!(e instanceof UserError)) console.error('chat drop:', e);
+    chatNotify(user, { ok: false, error: e instanceof UserError ? e.message : 'Не вдалося показати' });
+  }
+}
+
 const requireBroadcaster = (req, res, next) => (req.user.role === 'broadcaster' ? next() : res.status(403).json({ error: 'Тільки для стрімера' }));
 
 // ═════════════════════ Файли ═════════════════════
@@ -696,6 +882,7 @@ app.get('/api/me', (req, res) => {
     maxUploadMb: cfg.maxUploadMb, defaultDuration: cfg.defaultDuration,
     limits: u ? myLimits(u) : null,
     updateAvailable: !!(u && u.role === 'broadcaster' && local && upd.available),
+    version: APP_VERSION,
   });
 });
 
@@ -732,6 +919,7 @@ app.post('/api/mods/:login', requireUser, requireBroadcaster, (req, res) => {
   if (STATUSES.includes(b.status)) patch.status = b.status;
   if (b.pauseMinutes != null) patch.pausedUntil = +b.pauseMinutes > 0 ? Date.now() + Math.min(+b.pauseMinutes, 60 * 24 * 7) * 60000 : 0;
   if ('cooldown' in b) patch.cooldown = b.cooldown === null || b.cooldown === '' ? null : b.cooldown;
+  if ('color' in b) patch.color = hexColor(b.color);
   const u = upsertUser(login, patch);
   if (u.status === 'block') sendToUser(login, 'kicked', {});
   else sendToUser(login, 'me', myLimits({ login, role: 'mod' }));
@@ -778,12 +966,9 @@ app.post('/api/show', requireUser, (req, res) => {
       if (err) throw new UserError(err.code === 'LIMIT_FILE_SIZE' ? `Файл завеликий (макс. ${cfg.maxUploadMb} МБ)` : err.message);
       canSend(req.user);
       const item = await buildItem(req);
-      markSent(req.user);
-      state.history.unshift(item);
-      state.history = state.history.slice(0, 30);
-      showItem(item);
-      console.log(`📤 ${req.user.login} → ${item.type}`);
-      res.json({ ok: true, item });
+      const via = (req.body || {}).via === 'template' ? 'template' : 'panel';
+      const queued = submit(item, req.user, via, nowFlag(req));
+      res.json({ ok: true, item, queued });
     } catch (e) {
       cleanup();
       if (!(e instanceof UserError)) console.error(e);
@@ -793,17 +978,92 @@ app.post('/api/show', requireUser, (req, res) => {
 });
 
 app.post('/api/hide', requireUser, (req, res) => { hideCurrent('manual'); res.json({ ok: true }); });
+// повторний показ з «Нещодавніх»: новий запис (новий id), від того, хто натиснув, але з тим самим вмістом
+function cloneFor(src, user) {
+  const { shownAt, notify, qid, queuedAt, fid, savedBy, savedAt, lid, ...clean } = src;
+  return { ...clean, id: crypto.randomBytes(6).toString('hex'), by: byOf(user), createdAt: Date.now() };
+}
 app.post('/api/reshow/:id', requireUser, async (req, res) => {
-  try { canSend(req.user); } catch (e) { return res.status(400).json({ error: e.message }); }
-  const item = state.history.find(i => i.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Не знайдено' });
-  markSent(req.user);
-  showItem(await freshen(item)); res.json({ ok: true });
+  try {
+    canSend(req.user);
+    const item = state.history.find(i => i.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Не знайдено' });
+    const queued = submit(await freshen(cloneFor(item, req.user)), req.user, 'reshow', nowFlag(req));
+    res.json({ ok: true, queued });
+  } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Щось пішло не так' }); }
 });
 app.post('/api/toggle', requireUser, requireBroadcaster, (req, res) => {
-  state.enabled = !!(req.body || {}).enabled;
-  if (!state.enabled) hideCurrent('disabled');
-  broadcastPanels(); res.json({ ok: true, enabled: state.enabled });
+  control((req.body || {}).enabled ? 'on' : 'off');
+  res.json({ ok: true, enabled: state.enabled });
+});
+
+// ═════ Черга ═════
+app.post('/api/control/:action', requireUser, requireBroadcaster, (req, res) => {
+  if (!CONTROL_ACTIONS.includes(req.params.action)) return res.status(400).json({ error: 'Невідома дія' });
+  res.json(control(req.params.action));
+});
+app.post('/api/queue/:qid/now', requireUser, requireBroadcaster, async (req, res) => {
+  const q = state.queue.find(x => x.qid === req.params.qid);
+  if (!q) return res.status(404).json({ error: 'Вже не в черзі' });
+  state.queue = state.queue.filter(x => x !== q);
+  const { qid, queuedAt, ...item } = q;
+  showItem(await freshen(item));
+  res.json({ ok: true });
+});
+app.post('/api/queue/:qid/move', requireUser, requireBroadcaster, (req, res) => {
+  const i = state.queue.findIndex(x => x.qid === req.params.qid);
+  if (i < 0) return res.status(404).json({ error: 'Вже не в черзі' });
+  const to = Math.min(state.queue.length - 1, Math.max(0, (req.body || {}).to === 'first' ? 0 : i + (Number((req.body || {}).delta) || 0)));
+  const [q] = state.queue.splice(i, 1); state.queue.splice(to, 0, q);
+  broadcastPanels(); res.json({ ok: true });
+});
+app.delete('/api/queue/:qid', requireUser, (req, res) => {
+  const q = state.queue.find(x => x.qid === req.params.qid);
+  if (!q) return res.status(404).json({ error: 'Вже не в черзі' });
+  if (req.user.role !== 'broadcaster' && q.by.login !== req.user.login) return res.status(403).json({ error: 'Прибрати з черги може стрімер або той, хто надіслав' });
+  state.queue = state.queue.filter(x => x !== q);
+  broadcastPanels(); res.json({ ok: true });
+});
+
+// ═════ Stream Deck та інші кнопки: GET-посилання з окремим ключем ═════
+// Stream Deck → «Website» → увімкнути «GET request in background».
+app.get('/control/:action', (req, res) => {
+  if (!cfg) return res.status(503).json({ ok: false, error: 'locked' });
+  const a = Buffer.from(String(req.query.key || '')), b = Buffer.from(cfg.controlKey);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(403).json({ ok: false, error: 'Невірний key' });
+  if (!CONTROL_ACTIONS.includes(req.params.action)) return res.status(404).json({ ok: false, error: 'Невідома дія' });
+  res.json(control(req.params.action, 'streamdeck'));
+});
+
+// ═════ Гарячі клавіші й команди в чаті (налаштування стрімера) ═════
+const controlUrls = () => Object.fromEntries(CONTROL_ACTIONS.map(a => [a, `${localUrl()}/control/${a}?key=${encodeURIComponent(cfg.controlKey)}`]));
+app.get('/api/extras', requireUser, requireBroadcaster, (req, res) => {
+  res.json({
+    hotkeys: cfg.hotkeys, hotkeyStatus: hotkeys.status, hotkeysSupported: hotkeys.supported,
+    controlUrls: controlUrls(), chatCommands: cfg.chatCommands, chatStatus: { status: chat.status, error: chat.error, channel: chat.channel },
+  });
+});
+app.post('/api/extras', requireUser, requireBroadcaster, async (req, res) => {
+  const b = req.body || {};
+  const prev = { ...cfg, hotkeys: { ...cfg.hotkeys } };
+  if (b.hotkeys && typeof b.hotkeys === 'object') {
+    const { parse } = require('./lib/hotkeys');
+    for (const [a, v] of Object.entries(b.hotkeys)) {
+      if (!HOTKEY_ACTIONS.includes(a)) continue;
+      const s = String(v || '').trim();
+      if (s && !parse(s)) return res.status(400).json({ error: `«${s}» не підходить: потрібен Ctrl, Alt, Shift або Win + клавіша (або F13–F24)` });
+    }
+    const merged = { ...cfg.hotkeys, ...b.hotkeys };
+    const used = Object.entries(merged).filter(([, v]) => v).map(([, v]) => v.toLowerCase());
+    if (new Set(used).size !== used.length) return res.status(400).json({ error: 'Одна комбінація призначена двом діям' });
+    cfg.hotkeys = sanitizeConfig({ hotkeys: merged }, cfg).hotkeys;
+  }
+  if (typeof b.chatCommands === 'boolean') cfg.chatCommands = b.chatCommands;
+  if (b.regenControlKey) cfg.controlKey = rand(18);
+  applyExtras(prev);
+  persistSoon(); broadcastPanels();
+  await new Promise(r => setTimeout(r, 1200));   // дати PowerShell зареєструвати клавіші
+  res.json({ ok: true });
 });
 app.post('/api/settings', requireUser, requireBroadcaster, async (req, res) => {
   const b = req.body || {};
@@ -838,14 +1098,47 @@ app.delete('/api/favorites/:fid', requireUser, (req, res) => {
 app.post('/api/favorites/:fid/send', requireUser, async (req, res) => {
   const f = cfg.favorites.find(x => x.fid === req.params.fid);
   if (!f) return res.status(404).json({ error: 'Не знайдено' });
-  try { canSend(req.user); } catch (e) { return res.status(400).json({ error: e.message }); }
-  const { fid, savedBy, savedAt, ...item } = f;
-  const fresh = await freshen({ ...item, id: crypto.randomBytes(6).toString('hex'), by: { login: req.user.login, name: req.user.name, avatar: req.user.avatar }, createdAt: Date.now() });
-  markSent(req.user);
-  state.history.unshift(fresh); state.history = state.history.slice(0, 30);
-  showItem(fresh);
+  try {
+    canSend(req.user);
+    const queued = submit(await freshen(cloneFor(f, req.user)), req.user, 'fav', nowFlag(req));
+    res.json({ ok: true, queued });
+  } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Щось пішло не так' }); }
+});
+
+// ═════ Шаблони тексту ═════
+app.post('/api/templates', requireUser, (req, res) => {
+  const b = req.body || {};
+  const title = clamp(b.title, 40), text = String(b.text || '').trim().slice(0, 300);
+  if (!title && !text) return res.status(400).json({ error: 'Порожній шаблон' });
+  if (cfg.templates.length >= 40) return res.status(400).json({ error: 'Максимум 40 шаблонів — видали щось старе' });
+  if (cfg.templates.some(t => t.title === title && t.text === text)) return res.json({ ok: true, already: true });
+  cfg.templates.push({ id: rand(6).replace(/[^\w]/g, 'x'), title, text, by: req.user.login });
+  persistSoon(); broadcastPanels();
   res.json({ ok: true });
 });
+app.delete('/api/templates/:id', requireUser, (req, res) => {
+  const t = cfg.templates.find(x => x.id === req.params.id);
+  if (!t) return res.status(404).json({ error: 'Не знайдено' });
+  if (req.user.role !== 'broadcaster' && t.by !== req.user.login) return res.status(403).json({ error: 'Видалити може стрімер або той, хто створив' });
+  cfg.templates = cfg.templates.filter(x => x !== t);
+  persistSoon(); broadcastPanels();
+  res.json({ ok: true });
+});
+
+// ═════ Журнал і статистика (стрімер) ═════
+app.get('/api/log', requireUser, requireBroadcaster, (req, res) => {
+  res.json(dropLog.query({ q: req.query.q, mod: String(req.query.mod || ''), type: String(req.query.type || ''), limit: +req.query.limit || 150 }));
+});
+app.post('/api/log/:lid/reshow', requireUser, requireBroadcaster, async (req, res) => {
+  const e = dropLog.get(req.params.lid);
+  if (!e || !e.item) return res.status(404).json({ error: 'Цей запис не можна показати знову' });
+  if (e.item.local && !fs.existsSync(path.join(UPLOAD_DIR, e.item.local))) return res.status(410).json({ error: 'Файл уже видалено з ПК (завантажені файли зберігаються недовго)' });
+  try {
+    const queued = submit(await freshen(cloneFor(e.item, req.user)), req.user, 'log', nowFlag(req));
+    res.json({ ok: true, queued });
+  } catch (er) { res.status(400).json({ error: er instanceof UserError ? er.message : 'Щось пішло не так' }); }
+});
+app.post('/api/log/clear', requireUser, requireBroadcaster, (req, res) => { dropLog.clear(); res.json({ ok: true }); });
 
 // ═════ Пошук (проксі, щоб не було CORS і ключі не світились у браузері) ═════
 const searchCache = new Map();
@@ -995,7 +1288,7 @@ const clampNum = (v, min, max, def) => { const n = Number(v); return Number.isFi
 async function buildItem(req) {
   const b = req.body || {};
   const type = String(b.type || '');
-  const by = { login: req.user.login, name: req.user.name, avatar: req.user.avatar };
+  const by = byOf(req.user);
   let duration = b.duration === undefined || b.duration === '' ? NaN : Number(b.duration);
   const mediaType = type === 'video' || type === 'audio';
   if (!Number.isFinite(duration) || duration < 0) duration = mediaType ? 0 : cfg.defaultDuration;
@@ -1139,7 +1432,7 @@ app.get('/', (req, res) => {
 
 setInterval(() => { for (const c of [...overlayClients, ...panelClients.keys()]) c.write(': ping\n\n'); }, 25000);
 setInterval(() => {
-  const keep = new Set([...state.history, ...(cfg ? cfg.favorites : [])].map(i => i.local).filter(Boolean));
+  const keep = new Set([...state.history, ...state.queue, ...(cfg ? cfg.favorites : [])].map(i => i.local).filter(Boolean));
   if (state.current && state.current.local) keep.add(state.current.local);
   for (const f of fs.readdirSync(UPLOAD_DIR)) {
     if (keep.has(f)) continue;

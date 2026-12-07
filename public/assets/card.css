@@ -114,6 +114,9 @@
   background: linear-gradient(90deg, var(--sun), var(--sun2)); color: #241800;
   font-size: calc(var(--fs) * .62); font-weight: 600;
 }
+/* колір модера */
+.md-card.has-who { --glow: var(--who-glow); border-color: var(--who); }
+.md-card.has-who .md-head { background: linear-gradient(90deg, var(--who), var(--who2)); color: var(--who-ink); }
 .md-head img { width: 1.6em; height: 1.6em; border-radius: 50%; border: 2px solid rgba(0,0,0,.25); }
 .md-head .who { font-weight: 800; }
 .md-head .tag { margin-left: auto; font-size: .72em; text-transform: uppercase; letter-spacing: .1em; opacity: .75; font-weight: 800; }

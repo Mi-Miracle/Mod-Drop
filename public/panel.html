@@ -231,6 +231,92 @@
   .hist .t div:last-child { font-size: 12px; color: var(--dim); }
   .off-banner { padding: 12px 16px; margin-bottom: 18px; border-color: rgba(255,90,95,.4); color: #ffc2c4; }
 
+
+  /* ── черга ── */
+  .qhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .qhead .card-title { margin: 0; flex: 1; }
+  .qhead .btn { padding: 7px 11px; font-size: 12.5px; border-radius: 10px; }
+  .qlist { list-style: none; margin: 10px 0 0; padding: 0; max-height: 340px; overflow: auto; }
+  .qlist li { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--line); }
+  .qlist li:first-child { border-top: 0; }
+  .qlist .n { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-size: 12.5px; background: var(--glass2); color: var(--sun); flex: none; }
+  .qlist .t { flex: 1; min-width: 0; }
+  .qlist .t div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+  .qlist .t div:last-child { font-size: 12px; color: var(--dim); }
+  .qlist .btn.icon { width: 32px; height: 32px; padding: 0; font-size: 13px; }
+  .qempty { color: var(--dim); font-size: 13px; margin-top: 8px; }
+  .qpaused { margin-top: 10px; padding: 8px 12px; border-radius: 12px; font-size: 13px; font-weight: 700; color: var(--sun); background: rgba(255,197,49,.1); border: 1px solid rgba(255,197,49,.35); }
+  .who-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; background: var(--dim); }
+  .nowopt { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--mute); cursor: pointer; user-select: none; }
+  .nowopt input { accent-color: var(--sun); width: 16px; height: 16px; margin: 0; flex: none; }
+  .nowopt span { white-space: nowrap; }
+
+  /* ── шаблони тексту ── */
+  .tpls { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+  .tpl { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--glass2); color: var(--text); font: 700 12.5px "Manrope", "Segoe UI", sans-serif; cursor: pointer; transition: .15s; max-width: 100%; }
+  .tpl:hover { border-color: rgba(255,197,49,.55); background: rgba(255,197,49,.1); }
+  .tpl.sel { border-color: var(--sun); box-shadow: 0 0 0 3px rgba(255,197,49,.2); }
+  .tpl .x { margin-left: 2px; opacity: .5; font-size: 11px; padding: 0 2px; }
+  .tpl .x:hover { opacity: 1; color: #ffb4b6; }
+  .tpl-tools { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .tpl-tools .btn { padding: 7px 12px; font-size: 12.5px; }
+
+  /* ── гарячі клавіші / Stream Deck ── */
+  .hk { display: grid; grid-template-columns: 1fr 170px; gap: 8px 12px; align-items: center; }
+  .hk .t b { display: block; font-size: 14px; }
+  .hk .t span { font-size: 12px; color: var(--dim); }
+  .hk-key { display: flex; gap: 4px; }
+  .hk-key button.rec { flex: 1; min-width: 0; font: 800 12.5px "Manrope", "Segoe UI", sans-serif; padding: 9px 8px; border-radius: 10px; cursor: pointer; background: rgba(5,5,10,.45); color: var(--text); border: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hk-key button.rec.empty { color: var(--dim); font-weight: 600; }
+  .hk-key button.rec.listening { border-color: var(--sun); color: var(--sun); box-shadow: 0 0 0 3px rgba(255,197,49,.2); }
+  .hk-key button.clr { width: 32px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--dim); cursor: pointer; }
+  .hk-st { margin: 10px 0 2px; font-size: 12.5px; }
+  .hk-st.ok { color: var(--green); } .hk-st.err { color: #ffb4b6; } .hk-st.warn { color: var(--sun); }
+  .sd { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+  .sd .lbl2 { font-size: 12.5px; font-weight: 700; color: var(--mute); line-height: 1.25; }
+  .sd .copyline .input { font-size: 12px; padding: 8px 10px; }
+  .sd .copyline .btn { padding: 7px 10px; font-size: 12px; }
+  @media (max-width: 640px) { .hk, .sd { grid-template-columns: 1fr; } .hk .t { margin-top: 6px; } }
+  .cmds code { font-size: 12.5px; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,.08); border: 1px solid var(--line); color: var(--text); }
+
+  /* ── журнал і статистика ── */
+  .logbox { grid-column: 1 / -1; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat { padding: 12px 14px; border-radius: 14px; background: rgba(5,5,10,.35); border: 1px solid var(--line); }
+  .stat .v { font: 800 24px "Unbounded", "Manrope", sans-serif; color: var(--sun); }
+  .stat .k { font-size: 12px; color: var(--dim); font-weight: 700; }
+  .logcols { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 18px; align-items: start; }
+  @media (max-width: 1000px) { .logcols { grid-template-columns: 1fr; } }
+  .topmods { list-style: none; margin: 0; padding: 0; }
+  .topmods li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 2px; border-top: 1px solid var(--line); cursor: pointer; }
+  .topmods li:first-child { border-top: 0; }
+  .topmods li:hover .nm { color: var(--sun); }
+  .topmods li.on .nm { color: var(--sun); }
+  .topmods .nm { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topmods .c { font-weight: 800; color: var(--text); text-align: right; }
+  .topmods .bar { grid-column: 1 / -1; height: 5px; border-radius: 4px; background: rgba(255,255,255,.06); overflow: hidden; }
+  .topmods .bar i { display: block; height: 100%; border-radius: 4px; background: var(--sun); }
+  .topmods .sub2 { grid-column: 1 / -1; font-size: 11.5px; color: var(--dim); }
+  .types { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  .logf { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .logf .input { flex: 1; min-width: 160px; }
+  .logf select.input { flex: 0 0 auto; width: auto; }
+  .loglist { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
+  .loglist li { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--line); }
+  .loglist li:first-child { border-top: 0; }
+  .loglist .ic { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--glass2); flex: none; }
+  .loglist .ic svg { width: 16px; height: 16px; color: var(--sun); }
+  .loglist .t { flex: 1; min-width: 0; }
+  .loglist .t div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+  .loglist .t div:last-child { font-size: 12px; color: var(--dim); }
+  .loglist .day { display: block; padding: 12px 2px 4px; border: 0; font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--sun); }
+  .via { font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: var(--glass2); border: 1px solid var(--line); color: var(--mute); margin-left: 4px; }
+  /* колір модера */
+  .mod .ctl input[type=color] { width: 34px; height: 32px; padding: 2px; border-radius: 9px; border: 1px solid var(--line); background: rgba(5,5,10,.45); cursor: pointer; }
+  .mod .colr { display: inline-flex; align-items: center; gap: 4px; }
+  .mod .colr .btn { padding: 4px 8px; font-size: 11px; }
+  .credit small { opacity: .6; margin-left: 4px; }
+
   /* ═════ Мобільна версія ═════ */
   .mbar { display: none; }
   .touch-only { display: none; }
@@ -272,6 +358,9 @@
     .pv-actions, #sendHint { display: none; }
     .now { flex-wrap: wrap; }
     .hist { max-height: none; }
+    .qlist { max-height: none; }
+    .loglist { max-height: 70vh; }
+    .nowopt { display: none; }
     .hist li { padding: 12px 2px; }
     .mods { max-height: none; }
     .mods-tools form { min-width: 0; flex-basis: 100%; }
@@ -418,11 +507,14 @@
 
           <!-- Текст -->
           <div class="pane" data-pane="text" hidden>
+            <label class="lbl" style="margin-top:2px">⚡ Шаблони <span class="dim" style="font-weight:600;text-transform:none;letter-spacing:0">· клік — вставити, подвійний клік — одразу на стрім</span></label>
+            <div class="tpls" id="tpls"></div>
             <label class="lbl">Заголовок</label>
             <input class="input" data-opt="text.title" maxlength="120" placeholder="Напр.: Підказка до боса">
             <label class="lbl">Текст</label>
             <textarea class="input" data-opt="text.text" maxlength="2000" rows="7" placeholder="Що треба пояснити стрімеру…"></textarea>
             <div class="counter"><span data-count="text.text">0</span> / 2000</div>
+            <div class="tpl-tools"><button class="btn" type="button" id="tplSave">💾 Зберегти як шаблон</button><span class="dim" style="font-size:12px">Шаблони спільні для всіх модерів</span></div>
           </div>
 
           <!-- Стаття -->
@@ -507,6 +599,7 @@
             </button>
           </div>
           <progress id="prog" value="0" max="100" hidden></progress>
+          <label class="nowopt" id="nowOpt" hidden title="Покаже одразу, замінивши те, що зараз на екрані, і не чекатиме черги"><input type="checkbox" id="nowChk"><span>⚡ Одразу, повз чергу</span></label>
           <div class="hint" style="text-align:center" id="sendHint">Ctrl + Enter — швидко надіслати</div>
         </div>
 
@@ -514,6 +607,17 @@
           <span class="pulse"></span>
           <div class="what"><b id="nowTitle">На екрані нічого</b><span id="nowSub">Тут буде видно, що зараз показується</span></div>
           <button class="btn danger" id="hideBtn" disabled>✕ Прибрати</button>
+        </div>
+
+        <div class="glass card" id="queueBox">
+          <div class="qhead">
+            <div class="card-title">📋 Черга <span class="sub" id="qCount"></span></div>
+            <button class="btn" id="qPause" hidden>⏸ Пауза</button>
+            <button class="btn ghost" id="qClear" hidden title="Прибрати все з черги">Очистити</button>
+          </div>
+          <div class="qpaused" id="qPaused" hidden>⏸ Черга на паузі: нове чекає, поки стрімер не продовжить</div>
+          <ul class="qlist" id="qList"></ul>
+          <div class="qempty" id="qEmpty">Порожньо. Якщо на екрані вже щось є, нове стане сюди й покажеться слідом.</div>
         </div>
 
         <div class="glass card">
@@ -530,6 +634,7 @@
         <div class="row-switch"><div class="t"><b>Приймати від модерів</b><span>Вимкни, якщо зараз не до того</span></div><label class="switch"><input type="checkbox" id="enabled"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>Кулдаун за замовчуванням</b><span>Пауза між надсиланнями для кожного модера</span></div>
           <select class="input" id="defCd" style="width:auto"></select></div>
+        <div class="row-switch"><div class="t"><b>💬 Команди в чаті Twitch</b><span class="cmds">Модери пишуть <code>!drop посилання</code> або <code>!drop текст</code>, а <code>!dropskip</code> прибирає з екрана · <span id="chatSt">…</span></span></div><label class="switch"><input type="checkbox" id="chatCmd"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>🚫 Без російського контенту в пошуку</b><span>Ховає результати російською та з російських сайтів</span></div><label class="switch"><input type="checkbox" id="filterRu"><span></span></label></div>
         <div class="section-h" style="margin-top:6px">🔔 Звук сповіщення</div>
         <div class="grid2">
@@ -568,11 +673,47 @@
         </div>
         <div class="mods" id="mods"></div>
       </div>
+
+      <div class="glass card" id="sdBox">
+        <div class="card-title">🎛 Stream Deck <span class="sub">або будь-яка кнопка, що вміє відкрити посилання</span></div>
+        <div class="sd" id="sdList"></div>
+        <div class="hint">У Stream Deck: дія <b>System → Website</b>, встав посилання й увімкни <b>«GET request in background»</b>, щоб не відкривався браузер. Посилання працюють лише на цьому ПК. <button class="link-reset" id="sdRegen" type="button">🔑 Новий ключ</button> (старі посилання перестануть працювати)</div>
+      </div>
+
+      <div class="glass card" id="hkBox">
+        <div class="card-title">⌨️ Гарячі клавіші <span class="sub">працюють навіть у грі</span></div>
+        <div class="hk" id="hkList"></div>
+        <div class="hk-st" id="hkSt"></div>
+        <div class="hint">Натисни на поле й затисни комбінацію: Ctrl, Alt, Shift або Win + клавіша. ✕ вимикає. Клавіші ловить сама програма на цьому ПК, тож панель можна закрити.</div>
+      </div>
+
+      <div class="glass card logbox" id="logBox">
+        <div class="card-title">📊 Журнал і статистика <span class="sub" id="logSince"></span>
+          <button class="btn ghost" id="logRefresh" style="margin-left:auto;padding:6px 10px;font-size:12px" title="Оновити">↻</button>
+          <button class="btn ghost" id="logClear" style="padding:6px 10px;font-size:12px">Очистити журнал</button></div>
+        <div class="stats" id="logStats"></div>
+        <div class="logcols">
+          <div>
+            <div class="section-h" style="margin:0 0 6px">Хто скільки надіслав</div>
+            <ul class="topmods" id="logMods"></ul>
+            <div class="types" id="logTypes"></div>
+          </div>
+          <div>
+            <div class="logf">
+              <input class="input" id="logQ" placeholder="🔎 Пошук у журналі…">
+              <select class="input" id="logType"><option value="">Усі типи</option><option value="image">Картинки</option><option value="gif">GIF</option><option value="video">Відео</option><option value="audio">Аудіо</option><option value="text">Текст</option><option value="article">Статті</option></select>
+              <select class="input" id="logMod"><option value="">Усі модери</option></select>
+            </div>
+            <ul class="loglist" id="logList"></ul>
+            <div class="hint" id="logFound"></div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 </div></div>
 
-<a class="credit glass" href="https://twitch.tv/mi_miracle" target="_blank" rel="noopener">🌻 створено <b>Mi_Miracle</b></a>
+<a class="credit glass" href="https://twitch.tv/mi_miracle" target="_blank" rel="noopener">🌻 створено <b>Mi_Miracle</b><small id="verTxt"></small></a>
 <div class="glass toast" id="toast"></div>
 <nav class="mbar glass" id="mbar" hidden>
   <span class="mprog" id="mProg"></span>
@@ -718,10 +859,16 @@
       if (!cfg.twitchReady) $('syncBtn').hidden = true;
       initMods();
       initNotify();
+      initQueueOwner();
+      initExtras();
+      initLog();
+      $('nowOpt').hidden = false;
       $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
       $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
     }
     $$('[data-copy]').forEach(b => b.onclick = () => copy($(b.dataset.copy).value));
+    if (cfg.version) $('verTxt').textContent = 'v' + cfg.version;
+    initTemplates();
 
     // вкладки
     $('tabs').innerHTML = TABS.map(([k, n]) => `<button data-t="${k}" title="${n}">${svg(k)}<span>${n}</span></button>`).join('');
@@ -789,6 +936,13 @@
     es.addEventListener('state', e => render(JSON.parse(e.data)));
     es.addEventListener('me', e => setLimits(JSON.parse(e.data)));
     es.addEventListener('mods', e => renderMods(JSON.parse(e.data)));
+    es.addEventListener('control', e => { const d = JSON.parse(e.data); if (d.src) toast(CONTROL_TXT[d.action] ? (d.src === 'hotkey' ? '⌨️ ' : '🎛 ') + CONTROL_TXT[d.action] : d.action); });
+    es.addEventListener('chatdrop', e => {
+      const d = JSON.parse(e.data);
+      const who = d.login === me.login ? 'Твоя команда з чату' : `💬 ${d.name} з чату`;
+      if (!d.ok) return toast(`${who}: ${d.error}`, true);
+      toast(d.text ? `${who}: ${d.text}` : `${who}: ${d.label}${d.queued ? ` · у черзі №${d.queued}` : ''}`);
+    });
     es.addEventListener('kicked', () => location.href = '/?err=' + encodeURIComponent('Стрімер закрив тобі доступ'));
     es.onerror = () => { es.close(); setTimeout(listen, 3000); };
   }
@@ -813,7 +967,9 @@
     }
     const live = !!s.current;
     $('nowBox').classList.toggle('live', live);
-    $('nowTitle').textContent = live ? `${MDRender.TAGS[s.current.type]} від ${s.current.by.name}` : 'На екрані нічого';
+    $('nowTitle').innerHTML = '';
+    if (live) $('nowTitle').append(`${MDRender.TAGS[s.current.type]} від `, whoEl(s.current.by));
+    else $('nowTitle').textContent = s.queuePaused ? 'На екрані нічого · черга на паузі' : 'На екрані нічого';
     $('nowSub').textContent = live ? itemLabel(s.current) : 'Тут буде видно, що зараз показується';
     $('hideBtn').disabled = !live;
     const chip = $('liveChip');
@@ -821,8 +977,13 @@
     $('liveTxt').textContent = !s.enabled ? 'Показ вимкнено' : live ? 'Зараз на екрані' : s.overlays ? 'Оверлей онлайн' : 'Оверлей офлайн';
     $('offBanner').hidden = s.enabled || me.role === 'broadcaster';
     updateSend();
+    renderQueue(s);
+    renderTemplates();
     if (me.role === 'broadcaster') {
       $('enabled').checked = s.enabled;
+      if (!document.activeElement?.closest?.('#ownerBox')) $('chatCmd').checked = !!s.chatCommands;
+      const top = (s.history[0] || {}).id + ':' + s.history.length;
+      if (top !== lastHistTop) { lastHistTop = top; logSoon(); }
       $('overlayState').textContent = s.overlays ? `✅ Оверлей відкритий в OBS (${s.overlays})` : '⚠️ Оверлей зараз не відкритий в OBS';
     }
     const h = $('hist'); h.innerHTML = '';
@@ -832,8 +993,8 @@
       const saved = s.favorites.some(f => f.id === i.id);
       li.innerHTML = `<div class="ic">${svg(i.type === 'gif' ? 'gif' : i.type)}</div><div class="t"><div></div><div></div></div><button class="btn icon ghost star${saved ? ' on' : ''}" title="${saved ? 'Вже в улюбленому' : 'Зберегти в улюблене'}">${saved ? '★' : '☆'}</button><button class="btn icon re" title="Показати ще раз">↻</button>`;
       li.querySelector('.t div').textContent = itemLabel(i);
-      li.querySelector('.t div:last-child').textContent = `${i.by.name} · ${new Date(i.createdAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`;
-      li.querySelector('.re').onclick = () => api('/api/reshow/' + i.id, { method: 'POST' }).then(() => toast('↻ Показано знову')).catch(e => toast(e.message, true));
+      li.querySelector('.t div:last-child').append(whoEl(i.by), ` · ${new Date(i.createdAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`);
+      li.querySelector('.re').onclick = () => api('/api/reshow/' + i.id, { json: nowBody() }).then(r => toast(sentMsg(r, '↻ Показано знову'))).catch(e => toast(e.message, true));
       li.querySelector('.star').onclick = () => saved ? setType('fav') : api('/api/favorites', { json: { id: i.id } }).then(() => toast('⭐ Додано в улюблене')).catch(e => toast(e.message, true));
       h.appendChild(li);
     }
@@ -1512,6 +1673,7 @@
       ].join('');
       row.innerHTML = `${av}<div class="info"><div class="nm"></div><div class="badges">${badges}</div></div><div class="ctl"></div>`;
       row.querySelector('.nm').textContent = m.name || m.login;
+      if (m.color || m.twitchColor) row.querySelector('.nm').style.color = m.color || m.twitchColor;
       const ctl = row.querySelector('.ctl');
 
       const cd = document.createElement('select'); cd.className = 'input'; cd.title = 'Кулдаун цього модера';
@@ -1519,6 +1681,15 @@
       cd.value = m.cooldown == null ? '' : String(m.cooldown);
       cd.onchange = () => modAct(m.login, { cooldown: cd.value === '' ? null : +cd.value });
       ctl.appendChild(cd);
+
+      // колір плашки «від кого»: свій або з ніка в чаті Twitch
+      const cw = document.createElement('span'); cw.className = 'colr';
+      const ci = document.createElement('input'); ci.type = 'color'; ci.value = m.color || m.twitchColor || '#ffc531';
+      ci.title = m.color ? 'Колір плашки (заданий тобою)' : m.twitchColor ? 'Колір плашки (з ніка в чаті Twitch). Натисни, щоб змінити' : 'Колір плашки: стандартний жовтий. Натисни, щоб вибрати';
+      ci.onchange = () => modAct(m.login, { color: ci.value });
+      cw.appendChild(ci);
+      if (m.color) cw.appendChild(btn('↺', 'ghost', () => modAct(m.login, { color: '' }), m.twitchColor ? 'Повернути колір з Twitch' : 'Повернути стандартний'));
+      ctl.appendChild(cw);
 
       if (ok) {
         if (paused) ctl.appendChild(btn('▶ Зняти паузу', '', () => modAct(m.login, { pauseMinutes: 0 })));
@@ -1541,6 +1712,260 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function modAct(login, body) { return api('/api/mods/' + login, { json: body }).catch(er => toast(er.message, true)); }
 
+  // ═════ спільне: колір модера, повідомлення після надсилання ═════
+  const CONTROL_TXT = { skip: '⏭ Прибрано з екрана', hide: '🙈 Сховано, черга на паузі', pause: '⏯ Пауза черги перемкнута', pauseon: '⏸ Черга на паузі', resume: '▶ Черга продовжується', clear: '🧹 Чергу очищено', toggle: '🔀 Прийом від модерів перемкнуто', on: '✅ Прийом увімкнено', off: '⛔ Прийом вимкнено' };
+  function whoEl(by) {
+    const s = document.createElement('span');
+    const dot = document.createElement('i'); dot.className = 'who-dot';
+    if (by && by.color) { dot.style.background = by.color; s.append(dot); }
+    s.append((by && (by.name || by.login)) || 'модер');
+    return s;
+  }
+  const nowBody = () => (me.role === 'broadcaster' && $('nowChk').checked ? { now: 1 } : {});
+  const sentMsg = (r, def) => r && r.queued ? `📋 У черзі: №${r.queued}. Покажеться, щойно звільниться екран` : (def || '✅ Вже на стрімі!');
+
+  // ═════ черга ═════
+  function initQueueOwner() {
+    $('qPause').hidden = false; $('qClear').hidden = false;
+    $('qPause').onclick = () => api('/api/control/pause', { method: 'POST' }).catch(e => toast(e.message, true));
+    $('qClear').onclick = () => st && st.queue.length && confirm(`Прибрати з черги все (${st.queue.length})?`) && api('/api/control/clear', { method: 'POST' }).catch(e => toast(e.message, true));
+  }
+  function renderQueue(s) {
+    const q = s.queue || [], owner = me.role === 'broadcaster';
+    $('qCount').textContent = q.length ? `чекає: ${q.length}` : '';
+    $('qPaused').hidden = !s.queuePaused;
+    $('qEmpty').hidden = !!q.length;
+    if (owner) {
+      $('qPause').textContent = s.queuePaused ? '▶ Продовжити' : '⏸ Пауза';
+      $('qPause').classList.toggle('primary', s.queuePaused);
+      $('qClear').disabled = !q.length;
+    }
+    const ul = $('qList'); ul.innerHTML = '';
+    q.forEach((it, i) => {
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="n">${i + 1}</span><div class="t"><div></div><div></div></div>`;
+      li.querySelector('.t div').textContent = it.label;
+      li.querySelector('.t div:last-child').append(whoEl(it.by), ` · ${MDRender.TAGS[it.type]} · ${new Date(it.queuedAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`);
+      const act = (txt, title, fn, cls) => { const b = btn(txt, 'icon ' + (cls || 'ghost'), fn, title); li.appendChild(b); return b; };
+      if (owner) {
+        act('▶', 'Показати зараз (замінить те, що на екрані)', () => api(`/api/queue/${it.qid}/now`, { method: 'POST' }).catch(e => toast(e.message, true)), 'sky');
+        if (i > 0) act('↑', 'Вище в черзі', () => api(`/api/queue/${it.qid}/move`, { json: { delta: -1 } }).catch(e => toast(e.message, true)));
+        if (i < q.length - 1) act('↓', 'Нижче в черзі', () => api(`/api/queue/${it.qid}/move`, { json: { delta: 1 } }).catch(e => toast(e.message, true)));
+      }
+      if (owner || it.by.login === me.login) act('✕', 'Прибрати з черги', () => api(`/api/queue/${it.qid}`, { method: 'DELETE' }).catch(e => toast(e.message, true)));
+      ul.appendChild(li);
+    });
+  }
+
+  // ═════ шаблони тексту ═════
+  let tplSel = null;
+  const tplOf = id => st && st.templates.find(t => t.id === id);
+  const tplSelMatches = () => { const t = tplOf(tplSel); return t && opt('text.title').trim() === t.title && opt('text.text').trim() === (t.text || t.title); };
+  function initTemplates() {
+    $('tplSave').onclick = () => {
+      const title = opt('text.title').trim().slice(0, 40), text = opt('text.text').trim();
+      if (!title && !text) return toast('Спершу напиши заголовок або текст', true);
+      api('/api/templates', { json: { title, text } }).then(r => toast(r.already ? 'Такий шаблон уже є' : '💾 Шаблон збережено')).catch(e => toast(e.message, true));
+    };
+  }
+  function fillTemplate(t) {
+    tplSel = t.id;
+    document.querySelector('[data-opt="text.title"]').value = t.title;
+    const ta = document.querySelector('[data-opt="text.text"]'); ta.value = t.text || t.title;
+    $$('[data-count]')[0].textContent = ta.value.length;
+    $$('#tpls .tpl').forEach(b => b.classList.toggle('sel', b.dataset.id === t.id));
+    schedule(true);
+  }
+  function renderTemplates() {
+    const box = $('tpls'); if (!box || !st) return;
+    const key = JSON.stringify(st.templates) + tplSel;
+    if (box._key === key) return; box._key = key;
+    box.innerHTML = '';
+    if (!st.templates.length) { box.innerHTML = '<span class="dim" style="font-size:12.5px">Поки немає. Напиши текст нижче й натисни «Зберегти як шаблон».</span>'; return; }
+    for (const t of st.templates) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tpl' + (t.id === tplSel ? ' sel' : ''); b.dataset.id = t.id;
+      b.title = (t.text || '') + (t.by ? `\n— додав ${t.by}` : '');
+      b.append(t.title || (t.text || '').slice(0, 30));
+      if (me.role === 'broadcaster' || (t.by && t.by === me.login)) {
+        const x = document.createElement('span'); x.className = 'x'; x.textContent = '✕'; x.title = 'Видалити шаблон';
+        x.onclick = e => { e.stopPropagation(); confirm(`Видалити шаблон «${t.title || t.text}»?`) && api('/api/templates/' + t.id, { method: 'DELETE' }).catch(er => toast(er.message, true)); };
+        b.appendChild(x);
+      }
+      let clickT = null;
+      b.onclick = () => { clearTimeout(clickT); clickT = setTimeout(() => fillTemplate(t), 220); };
+      b.ondblclick = () => { clearTimeout(clickT); fillTemplate(t); updatePreview(); setTimeout(send, 30); };
+      box.appendChild(b);
+    }
+  }
+
+  // ═════ гарячі клавіші, Stream Deck, команди в чаті ═════
+  const HK = [
+    ['skip', 'Прибрати з екрана', 'Поточне зникає, далі йде черга'],
+    ['hide', 'Сховати все', 'Прибрати з екрана й поставити чергу на паузу'],
+    ['pause', 'Пауза / продовжити чергу', 'Нове чекає, поки не продовжиш'],
+    ['toggle', 'Прийом від модерів', 'Увімкнути або вимкнути'],
+    ['clear', 'Очистити чергу', 'Прибрати все, що чекає'],
+  ];
+  const SD = [['skip', 'Прибрати з екрана'], ['hide', 'Сховати все'], ['pause', 'Пауза / продовжити'], ['pauseon', 'Пауза'], ['resume', 'Продовжити'], ['clear', 'Очистити чергу'], ['toggle', 'Прийом увімк./вимк.'], ['on', 'Прийом увімкнути'], ['off', 'Прийом вимкнути']];
+  let extras = null;
+  const KEYNAME = c => {
+    if (/^Key[A-Z]$/.test(c)) return c.slice(3);
+    if (/^Digit\d$/.test(c)) return c.slice(5);
+    if (/^F\d{1,2}$/.test(c)) return c;
+    if (/^Numpad\d$/.test(c)) return 'Num' + c.slice(6);
+    return ({ Space: 'Space', Enter: 'Enter', Tab: 'Tab', Escape: 'Esc', Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
+      ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Pause: 'Pause', ScrollLock: 'ScrollLock', NumpadMultiply: 'Num*', NumpadAdd: 'Num+', NumpadSubtract: 'Num-', NumpadDecimal: 'Num.', NumpadDivide: 'Num/',
+      Semicolon: ';', Equal: '=', Comma: ',', Minus: '-', Period: '.', Slash: '/', Backquote: '`', BracketLeft: '[', Backslash: '\\', BracketRight: ']', Quote: "'" })[c] || '';
+  };
+  async function loadExtras() {
+    try { extras = await api('/api/extras'); renderExtras(); } catch (e) { $('hkSt').className = 'hk-st err'; $('hkSt').textContent = '⚠️ ' + e.message; }
+  }
+  function initExtras() {
+    $('chatCmd').onchange = e => saveExtras({ chatCommands: e.target.checked }, e.target.checked ? '💬 Команди в чаті увімкнено' : 'Команди в чаті вимкнено');
+    $('sdRegen').onclick = () => confirm('Зробити новий ключ? Старі посилання в Stream Deck перестануть працювати, їх треба буде вставити знову.') && saveExtras({ regenControlKey: true }, '🔑 Новий ключ готовий');
+    loadExtras();
+    setInterval(() => { if (!document.hidden && extras && (extras.chatStatus.status !== 'on' || extras.hotkeyStatus.state === 'starting')) loadExtras(); }, 8000);
+  }
+  async function saveExtras(body, okMsg) {
+    try { await api('/api/extras', { json: body }); if (okMsg) toast(okMsg); }
+    catch (e) { toast(e.message, true); }
+    loadExtras();
+  }
+  function renderExtras() {
+    const x = extras;
+    // статус чату
+    const cs = x.chatStatus;
+    $('chatSt').textContent = !x.chatCommands ? 'вимкнено' : cs.status === 'on' ? `✅ слухаю #${cs.channel}` : cs.status === 'connecting' ? '⏳ підключаюсь до чату…' : cs.status === 'error' ? `⚠️ немає зв'язку з чатом (${cs.error}), пробую ще` : '—';
+    // гарячі клавіші
+    const box = $('hkList'); box.innerHTML = '';
+    for (const [a, name, desc] of HK) {
+      const t = document.createElement('div'); t.className = 't'; t.innerHTML = '<b></b><span></span>';
+      t.querySelector('b').textContent = name; t.querySelector('span').textContent = desc;
+      const k = document.createElement('div'); k.className = 'hk-key';
+      const rec = document.createElement('button'); rec.type = 'button'; rec.className = 'rec' + (x.hotkeys[a] ? '' : ' empty');
+      rec.textContent = x.hotkeys[a] || 'не задано';
+      rec.disabled = !x.hotkeysSupported;
+      rec.onclick = () => listenKey(rec, a);
+      const clr = document.createElement('button'); clr.type = 'button'; clr.className = 'clr'; clr.textContent = '✕'; clr.title = 'Вимкнути';
+      clr.disabled = !x.hotkeysSupported || !x.hotkeys[a];
+      clr.onclick = () => saveExtras({ hotkeys: { [a]: '' } });
+      k.append(rec, clr);
+      box.append(t, k);
+    }
+    const hs = x.hotkeyStatus, st2 = $('hkSt');
+    const failed = (hs.failed || []).map(a => (HK.find(h => h[0] === a) || [, a])[1]);
+    if (!x.hotkeysSupported) { st2.className = 'hk-st warn'; st2.textContent = 'Глобальні гарячі клавіші працюють лише на Windows. Посилання для Stream Deck нижче працюють усюди.'; }
+    else if (hs.state === 'on' && !failed.length) { st2.className = 'hk-st ok'; st2.textContent = '✅ Гарячі клавіші працюють'; }
+    else if (hs.state === 'on') { st2.className = 'hk-st err'; st2.textContent = `⚠️ Зайняті іншою програмою, вибери іншу комбінацію: ${failed.join(', ')}`; }
+    else if (hs.state === 'starting') { st2.className = 'hk-st warn'; st2.textContent = '⏳ Вмикаю…'; }
+    else if (hs.state === 'error') { st2.className = 'hk-st err'; st2.textContent = '⚠️ Не вдалося ввімкнути: ' + hs.error; }
+    else { st2.className = 'hk-st'; st2.textContent = 'Жодної комбінації не задано'; }
+    // Stream Deck
+    const sd = $('sdList'); sd.innerHTML = '';
+    for (const [a, name] of SD) {
+      const l = document.createElement('div'); l.className = 'lbl2'; l.textContent = name;
+      const c = document.createElement('div'); c.className = 'copyline';
+      const i = document.createElement('input'); i.className = 'input'; i.readOnly = true; i.value = x.controlUrls[a]; i.setAttribute('data-secret', '');
+      c.append(i); sd.append(l, c);
+    }
+    MDSecret.enhance(sd);
+  }
+  let listening = null;
+  function listenKey(rec, action) {
+    if (listening) listening.stop();
+    rec.classList.add('listening'); rec.textContent = 'натисни комбінацію…';
+    const onKey = e => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) return stop(true);
+      if (['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(e.key)) {
+        rec.textContent = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win'].filter(Boolean).join('+') + '+…';
+        return;
+      }
+      const k = KEYNAME(e.code);
+      if (!k) { toast('Цю клавішу не можна використати', true); return stop(true); }
+      const combo = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win', k].filter(Boolean).join('+');
+      stop(false);
+      saveExtras({ hotkeys: { [action]: combo } }, `⌨️ ${combo} збережено`);
+    };
+    const stop = redraw => {
+      document.removeEventListener('keydown', onKey, true); rec.removeEventListener('blur', blur);
+      rec.classList.remove('listening'); listening = null;
+      if (redraw) renderExtras();
+    };
+    const blur = () => stop(true);
+    document.addEventListener('keydown', onKey, true);
+    rec.addEventListener('blur', blur);
+    listening = { stop: () => stop(true) };
+  }
+
+  // ═════ журнал і статистика ═════
+  const VIA = { panel: '', chat: 'чат', fav: '⭐', reshow: '↻', log: 'журнал', template: 'шаблон' };
+  let logT = null, logSeq = 0, lastHistTop = null;
+  const logSoon = () => { clearTimeout(logT); logT = setTimeout(loadLog, 700); };
+  function initLog() {
+    $('logRefresh').onclick = loadLog;
+    $('logClear').onclick = () => confirm('Очистити весь журнал і статистику? Це не можна скасувати.') && api('/api/log/clear', { method: 'POST' }).then(loadLog).catch(e => toast(e.message, true));
+    let qT = null;
+    $('logQ').oninput = () => { clearTimeout(qT); qT = setTimeout(loadLog, 300); };
+    $('logType').onchange = loadLog; $('logMod').onchange = loadLog;
+  }
+  async function loadLog() {
+    const my = ++logSeq;
+    const qs = new URLSearchParams({ q: $('logQ').value.trim(), type: $('logType').value, mod: $('logMod').value, limit: 200 });
+    let d; try { d = await api('/api/log?' + qs); } catch (e) { return; }
+    if (my !== logSeq) return;
+    const S = d.stats;
+    $('logSince').textContent = S.since ? `з ${new Date(S.since).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })}` : '';
+    const chat = S.byVia.chat || 0;
+    $('logStats').innerHTML = [[S.total, 'усього показів'], [S.today, 'сьогодні'], [S.byMod.length, 'модерів надсилали'], [chat, 'через чат']]
+      .map(([v, k]) => `<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
+    // хто скільки
+    const ul = $('logMods'); ul.innerHTML = '';
+    const max = Math.max(1, ...S.byMod.map(m => m.count));
+    const sel = $('logMod').value;
+    for (const m of S.byMod.slice(0, 15)) {
+      const li = document.createElement('li'); if (m.login === sel) li.className = 'on';
+      li.innerHTML = `<div class="nm"></div><div class="c">${m.count}</div><div class="bar"><i style="width:${m.count / max * 100}%"></i></div><div class="sub2"></div>`;
+      li.querySelector('.nm').appendChild(whoEl(m));
+      if (m.color) li.querySelector('.bar i').style.background = m.color;
+      li.querySelector('.sub2').textContent = `сьогодні ${m.today} · востаннє ${fmtAgo(m.last)}`;
+      li.title = 'Показати тільки цього модера';
+      li.onclick = () => { $('logMod').value = $('logMod').value === m.login ? '' : m.login; loadLog(); };
+      ul.appendChild(li);
+    }
+    if (!S.byMod.length) ul.innerHTML = '<li class="dim" style="cursor:default">Поки нічого</li>';
+    const TN = { image: '🖼', gif: '🎞', video: '🎬', audio: '🎵', text: '📝', article: '📰' };
+    $('logTypes').innerHTML = Object.entries(S.byType).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<span class="badge2">${TN[t] || ''} ${esc(MDRender.TAGS[t] || t)}: ${n}</span>`).join('');
+    // фільтр модерів
+    const ms = $('logMod'), cur = ms.value;
+    ms.innerHTML = '<option value="">Усі модери</option>' + S.byMod.map(m => `<option value="${esc(m.login)}">${esc(m.name)} (${m.count})</option>`).join('');
+    ms.value = cur;
+    // список
+    const list = $('logList'); list.innerHTML = '';
+    let day = '';
+    for (const e of d.entries) {
+      const dd = new Date(e.at).toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' });
+      if (dd !== day) { day = dd; const h = document.createElement('li'); h.className = 'day'; h.textContent = dd; list.appendChild(h); }
+      const li = document.createElement('li');
+      li.innerHTML = `<div class="ic">${svg(e.type === 'gif' ? 'gif' : e.type)}</div><div class="t"><div></div><div></div></div>`;
+      li.querySelector('.t div').textContent = e.label;
+      const sub = li.querySelector('.t div:last-child');
+      sub.append(whoEl(e.by), ' · ' + new Date(e.at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }));
+      if (VIA[e.via]) { const v = document.createElement('span'); v.className = 'via'; v.textContent = VIA[e.via]; sub.appendChild(v); }
+      if (e.note) sub.append(' · 💬 ' + e.note.slice(0, 80));
+      if (e.canReshow) li.appendChild(btn('↻', 'icon', () => api(`/api/log/${e.lid}/reshow`, { json: nowBody() }).then(r => toast(sentMsg(r, '↻ Показано знову'))).catch(er => toast(er.message, true)), 'Показати ще раз'));
+      list.appendChild(li);
+    }
+    if (!d.entries.length) list.innerHTML = '<li class="dim">Нічого не знайдено</li>';
+    $('logFound').textContent = d.found > d.entries.length ? `Показано ${d.entries.length} з ${d.found}. Уточни пошук, щоб побачити старіші.` : '';
+  }
+  function fmtAgo(t) {
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return 'щойно'; if (m < 60) return `${m} хв тому`;
+    const h = Math.round(m / 60); if (h < 24) return `${h} год тому`;
+    return new Date(t).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' });
+  }
+
   // ═════ надсилання ═════
   function send() {
     if ($('sendBtn').disabled) return;
@@ -1554,10 +1979,12 @@
     fd.append('frame', frame);
     if (pos === 'custom') { fd.append('cx', String(cx)); fd.append('cy', String(cy)); }
     fd.append('fx', $('fx').value);
+    if (nowBody().now) fd.append('now', '1');
+    if (type === 'text' && tplSel && tplSelMatches()) fd.append('via', 'template');
     if (type === 'fav') {
       if (!favSel) return;
       $('sendBtn').disabled = true;
-      return api(`/api/favorites/${favSel}/send`, { method: 'POST' }).then(() => toast('✅ Вже на стрімі!')).catch(e => toast(e.message, true)).finally(() => updateSend());
+      return api(`/api/favorites/${favSel}/send`, { json: nowBody() }).then(r => toast(sentMsg(r))).catch(e => toast(e.message, true)).finally(() => updateSend());
     }
     if (type === 'image' || type === 'gif' || type === 'video' || type === 'audio') {
       if (files[type]) fd.append('file', files[type], files[type].name || `paste.${(files[type].type.split('/')[1] || 'bin')}`);
@@ -1586,7 +2013,8 @@
       let j = {}; try { j = JSON.parse(xhr.responseText); } catch {}
       if (xhr.status === 401) return location.reload();
       if (xhr.status !== 200) return toast(j.error || 'Помилка', true);
-      toast('✅ Вже на стрімі!');
+      toast(sentMsg(j));
+      tplSel = null; renderTemplates();
       resetForm(type);
     };
     xhr.onerror = () => { done(); toast('Немає зв\'язку з сервером', true); };
