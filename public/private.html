@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mod Drop — тільки для тебе</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔒</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/card.css">
+<style>
+  /* Вікно «тільки для стрімера». Відкривається як док в OBS (Docks → Custom Browser Docks) або всередині панелі.
+     Сюди приходить те, що модери надіслали з галочкою «🔒 Тільки для стрімера». На стрім це не потрапляє. */
+  :root { --sun: #ffc531; --line: rgba(255,255,255,.1); --mute: #b3adc2; --dim: #857f95; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0e0d14; color: #f3f0fa; font: 14px/1.4 "Manrope", "Segoe UI", system-ui, sans-serif; }
+  body.embed { background: transparent; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .embed .bar { padding: 0 0 8px; border: 0; }
+  .bar b { font-size: 13.5px; }
+  .bar .sp { flex: 1; }
+  .bar select, .bar button { font: 700 12px "Manrope", "Segoe UI", sans-serif; color: #f3f0fa; background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 9px; padding: 6px 9px; cursor: pointer; max-width: 100%; }
+  .bar select { max-width: 210px; }
+  .bar button.hot { background: var(--sun); color: #231700; border-color: transparent; }
+  .live { width: 8px; height: 8px; border-radius: 50%; background: #555; flex: none; }
+  .live.on { background: #34d399; box-shadow: 0 0 8px #34d399; }
+  .screen { position: relative; aspect-ratio: 16 / 9; margin: 10px; border-radius: 14px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #221d30, #0b0a10); border: 1px solid var(--line); }
+  .embed .screen { margin: 0; }
+  .screen .md-stage { transform-origin: 0 0; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; color: var(--dim); font-weight: 600; }
+  .close { position: absolute; right: 8px; top: 8px; z-index: 5; width: 30px; height: 30px; border-radius: 9px; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
+  .list { list-style: none; margin: 0; padding: 0 10px 10px; }
+  .embed .list { padding: 8px 0 0; max-height: 210px; overflow: auto; }
+  .list li { display: flex; align-items: center; gap: 8px; padding: 7px 2px; border-top: 1px solid var(--line); }
+  .list li:first-child { border-top: 0; }
+  .list .t { flex: 1; min-width: 0; }
+  .list .t div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; font-size: 13px; }
+  .list .t div:last-child { font-size: 11.5px; color: var(--dim); }
+  .list button { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: #fff; cursor: pointer; flex: none; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; background: var(--dim); }
+  .hint { color: var(--dim); font-size: 11.5px; padding: 0 10px 10px; }
+  .embed .hint { padding: 6px 0 0; font-size: 11px; }
+  html:has(body.embed) { overflow: hidden; }
+  .soundgate { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: rgba(10,8,16,.75); cursor: pointer; font-weight: 800; color: var(--sun); text-align: center; padding: 10px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="live" id="live" title="З'єднання з програмою"></span>
+  <b>🔒 Тільки для тебе</b>
+  <span class="sp"></span>
+  <select id="sink" title="Куди грає звук приватних дропів"><option value="">🎧 Звук: як у системі</option></select>
+  <button id="sinkNames" type="button" title="Показати назви пристроїв (браузер один раз спитає про мікрофон — нічого не записується)">🔎 Назви</button>
+</div>
+<div class="screen" id="screen">
+  <div class="empty" id="empty">Тут з'являтиметься те, що модери надсилають тільки тобі.<br>На стрім це не потрапляє.</div>
+  <div class="md-stage" id="stage"></div>
+  <button class="close" id="close" title="Прибрати" hidden>✕</button>
+  <div class="soundgate" id="gate" hidden>🔊 Клацни, щоб увімкнути звук</div>
+</div>
+<ul class="list" id="list"></ul>
+<div class="hint" id="hint">Щоб глядачі не почули звук: в OBS захоплюй гру через «Захоплення звуку програми», а не весь «Звук робочого столу», або вибери вище пристрій, який не йде в OBS.</div>
+
+<script src="/assets/render.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const qs = new URLSearchParams(location.search);
+  const KEY = qs.get('key') || '';
+  if (qs.get('embed') === '1') document.body.classList.add('embed');
+  let feed = [], cur = null, curId = null;
+
+  // ── сцена 1920×1080, вписана в рамку ──
+  function fit() { const s = $('screen').clientWidth / 1920; $('stage').style.transform = `scale(${s})`; }
+  new ResizeObserver(fit).observe($('screen')); fit();
+
+  function show(item) {
+    if (cur) cur.destroy(false);
+    curId = item.id;
+    $('empty').hidden = true; $('close').hidden = false;
+    // тут завжди по центру і великим, хай би яке було місце для стріму
+    cur = MDRender.render({ ...item, pos: 'center', size: 'xl', scale: 1, cx: undefined, cy: undefined, fx: 'pop' }, $('stage'), { defaultPos: 'center' });
+    if (!audioOk()) $('gate').hidden = false;
+    drawList();
+  }
+  function clear() { if (cur) cur.destroy(true); cur = null; curId = null; $('empty').hidden = false; $('close').hidden = true; drawList(); }
+  $('close').onclick = clear;
+
+  const audioOk = () => { const c = MDRender.unlockAudio(); return !c || c.state === 'running'; };
+  $('gate').onclick = () => { MDRender.unlockAudio(); $('gate').hidden = true; if (curId) { const it = feed.find(f => f.id === curId); if (it) show(it); } };
+  document.addEventListener('pointerdown', () => MDRender.unlockAudio(), { once: true });
+
+  const LABEL = i => i.type === 'text' ? (i.title ? i.title + ' — ' : '') + (i.text || '')
+    : i.type === 'audio' ? '🎵 ' + (i.artist ? i.artist + ' — ' : '') + (i.title || '')
+    : i.type === 'article' ? (i.title || i.url) : i.embed ? (i.embed.label || i.embed.kind) : (MDRender.TAGS[i.type] || i.type);
+  function drawList() {
+    const ul = $('list'); ul.innerHTML = '';
+    for (const i of feed) {
+      const li = document.createElement('li');
+      li.innerHTML = '<div class="t"><div></div><div></div></div>';
+      li.querySelector('.t div').textContent = (i.id === curId ? '▶ ' : '') + LABEL(i);
+      const sub = li.querySelector('.t div:last-child');
+      const dot = document.createElement('i'); dot.className = 'dot'; if (i.by.color) dot.style.background = i.by.color;
+      sub.append(dot, `${i.by.name} · ${new Date(i.shownAt || i.createdAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}${i.note ? ' · 💬 ' + i.note : ''}`);
+      const b = document.createElement('button'); b.textContent = '▶'; b.title = 'Показати / програти ще раз'; b.onclick = () => show(i);
+      li.appendChild(b); ul.appendChild(li);
+    }
+  }
+
+  // ── пристрій звуку ──
+  const SINK_KEY = 'md_private_sink';
+  async function listSinks() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices || !HTMLMediaElement.prototype.setSinkId) { $('sink').hidden = $('sinkNames').hidden = true; return; }
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+    const saved = (() => { try { return localStorage.getItem(SINK_KEY) || ''; } catch { return ''; } })();
+    const sel = $('sink');
+    sel.innerHTML = '<option value="">🎧 Звук: як у системі</option>' + devs.map((d, i) => `<option value="${d.deviceId}">🎧 ${(d.label || 'Пристрій ' + (i + 1)).replace(/[<>&"]/g, '')}</option>`).join('');
+    if (saved && devs.some(d => d.deviceId === saved)) sel.value = saved;
+    MDRender.setSink(sel.value);
+    $('sinkNames').hidden = devs.some(d => d.label);
+  }
+  $('sink').onchange = () => { try { localStorage.setItem(SINK_KEY, $('sink').value); } catch {} MDRender.setSink($('sink').value); };
+  $('sinkNames').onclick = async () => {
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); } catch {}
+    listSinks();
+  };
+  listSinks().catch(() => {});
+
+  // ── живий зв'язок ──
+  function connect() {
+    const es = new EventSource('/private/events?key=' + encodeURIComponent(KEY));
+    es.onopen = () => $('live').classList.add('on');
+    es.addEventListener('feed', e => { feed = JSON.parse(e.data).items || []; drawList(); try { parent !== window && feed.length && parent.postMessage({ md: 'privfeed', n: feed.length }, location.origin); } catch {} });
+    es.addEventListener('item', e => {
+      const it = JSON.parse(e.data);
+      feed = [it, ...feed.filter(f => f.id !== it.id)].slice(0, 20);
+      if (it.notify) MDRender.chime(it.notify.sound, it.notify.volume);
+      show(it);
+      try { parent !== window && parent.postMessage({ md: 'private', id: it.id }, location.origin); } catch {}
+    });
+    es.onerror = () => { $('live').classList.remove('on'); es.close(); setTimeout(connect, 3000); };
+  }
+  connect();
+  // у панелі: підганяємо висоту рамки під вміст
+  if (parent !== window) new ResizeObserver(() => { try { parent.postMessage({ md: 'height', h: document.documentElement.scrollHeight }, location.origin); } catch {} }).observe(document.body);
+})();
+</script>
+</body>
+</html>

@@ -196,7 +196,7 @@
     else if (item.type === 'video' && reuse) slot(body);
     else if (item.type === 'video') {
       const v = el('video', 'md-media'); mediaNode = v;
-      v.playsInline = true; v.autoplay = true; v.src = item.src;
+      v.playsInline = true; v.autoplay = true; v.src = item.src; applySink(v);
       v.volume = vol; v.muted = preview || !!item.muted;
       if (preview) { v.loop = true; v.controls = true; }
       v.addEventListener('loadedmetadata', () => { if (item.start) v.currentTime = Math.min(item.start, v.duration || item.start); });
@@ -252,7 +252,7 @@
         }
       } else if (preview && reuse) slot(meta);
       else {
-        const a = el('audio'); a.src = item.src; if (preview) mediaNode = a; a.volume = vol; a.muted = !!item.muted && !preview;
+        const a = el('audio'); a.src = item.src; applySink(a); if (preview) mediaNode = a; a.volume = vol; a.muted = !!item.muted && !preview;
         a.addEventListener('loadedmetadata', () => { if (item.start) a.currentTime = Math.min(item.start, a.duration || item.start); });
         a.addEventListener('timeupdate', () => { if (a.duration) tfill.style.transform = `scaleX(${a.currentTime / a.duration})`; });
         a.addEventListener('play', () => setPlaying(true));
@@ -361,10 +361,19 @@
     return '';
   }
 
+  // ═════ Пристрій виводу звуку (для вікна «тільки для стрімера»: навушники замість того, що йде на стрім) ═════
+  let sinkId = '';
+  function applySink(m) { if (sinkId && m.setSinkId) m.setSinkId(sinkId).catch(() => {}); }
+  function setSink(id) {
+    sinkId = id || '';
+    if (actx && actx.setSinkId) actx.setSinkId(sinkId).catch(() => {});
+    document.querySelectorAll('audio, video').forEach(applySink);
+  }
+
   // ═════ Звук сповіщення (синтез WebAudio — без файлів) ═════
   let actx = null;
   function ctx() {
-    if (!actx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; actx = new C(); }
+    if (!actx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; actx = new C(); if (sinkId && actx.setSinkId) actx.setSinkId(sinkId).catch(() => {}); }
     if (actx.state === 'suspended') actx.resume().catch(() => {});
     return actx;
   }
@@ -391,5 +400,5 @@
     return c.state === 'running';
   }
 
-  window.MDRender = { render, TAGS, chime, unlockAudio: ctx, SOUND_NAMES: Object.keys(SOUNDS) };
+  window.MDRender = { render, TAGS, chime, setSink, unlockAudio: ctx, SOUND_NAMES: Object.keys(SOUNDS) };
 })();

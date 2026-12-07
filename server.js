@@ -20,6 +20,7 @@ const { snapshot } = require('./lib/snapshot');
 const { DropLog } = require('./lib/log');
 const { Hotkeys } = require('./lib/hotkeys');
 const { TwitchChat } = require('./lib/chat');
+const { ModChat } = require('./lib/modchat');
 const APP_VERSION = (() => { try { return require('./package.json').version; } catch { return ''; } })();
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -75,9 +76,11 @@ let adminToken = null;       // сесія сторінки налаштуван
 let sessionMw = null;
 const tunnel = { status: 'off', url: '', error: '', listener: null };
 
-const state = { enabled: true, current: null, history: [], queue: [], queuePaused: false };
+const state = { enabled: true, current: null, history: [], queue: [], queuePaused: false, privateFeed: [] };
 let hideTimer = null, advanceTimer = null;
 const dropLog = new DropLog(path.join(DATA_DIR, 'log.enc'));
+const modChat = new ModChat(path.join(DATA_DIR, 'modchat.enc'));
+const privateClients = new Set();   // вікна «тільки для стрімера» (док OBS / панель)
 const hotkeys = new Hotkeys((action, src) => control(action, src));
 const chat = new TwitchChat(msg => onChatMessage(msg));
 const lastSend = new Map();
@@ -227,8 +230,8 @@ async function applyConfig(next, prev) {
     name: 'moddrop', keys: [cfg.sessionSecret], maxAge: 12 * 60 * 60 * 1000,
     sameSite: 'lax', httpOnly: true,
   });
-  if (!prev) await dropLog.open(masterPassword);
-  else if (dropLog.pw !== masterPassword) dropLog.setPassword(masterPassword);
+  if (!prev) { await dropLog.open(masterPassword); await modChat.open(masterPassword); }
+  else if (dropLog.pw !== masterPassword) { dropLog.setPassword(masterPassword); modChat.setPassword(masterPassword); }
   applyExtras(prev);
   const tunnelChanged = !prev || prev.ngrokEnabled !== cfg.ngrokEnabled || prev.ngrokAuthtoken !== cfg.ngrokAuthtoken || prev.ngrokDomain !== cfg.ngrokDomain;
   if (tunnelChanged) await restartTunnel();
@@ -274,9 +277,10 @@ function humanNgrokError(e) {
 
 function lockService() {
   clearTimeout(hideTimer); clearTimeout(advanceTimer);
-  hotkeys.stop(); chat.stop(); dropLog.close();
+  hotkeys.stop(); chat.stop(); dropLog.close(); modChat.close();
+  for (const c of privateClients) { try { c.end(); } catch {} } privateClients.clear();
   cfg = null; masterPassword = null; adminToken = null; sessionMw = null;
-  state.current = null; state.queue = []; state.queuePaused = false;
+  state.current = null; state.queue = []; state.queuePaused = false; state.privateFeed = [];
   clearTimeout(persistTimer);
   for (const c of [...overlayClients, ...panelClients.keys()]) { try { c.end(); } catch {} }
   overlayClients.clear(); panelClients.clear();
@@ -378,7 +382,9 @@ function control(action, src) {
 // ───────────────────────── App ─────────────────────────
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '64kb' }));
+const jsonSmall = express.json({ limit: '64kb' });
+// резервна копія може бути великою — для неї свій ліміт (див. /setup/api/restore)
+app.use((req, res, next) => (req.path === '/setup/api/restore' ? next() : jsonSmall(req, res, next)));
 
 // Запит прийшов саме з цього ПК (а не через ngrok / мережу)
 function isLocal(req) {
@@ -555,6 +561,47 @@ setup.post('/api/update/apply', requireAdmin, async (req, res) => {
   }
 });
 setup.get('/api/update/progress', (req, res) => res.json({ installing: upd.installing, stage: upd.stage, error: upd.error }));
+
+// ═════ Резервна копія: усі зашифровані файли в одному .json (без пароля не прочитати) ═════
+const BACKUP_FILES = ['config.enc', 'log.enc', 'modchat.enc'];
+setup.get('/api/backup', requireAdmin, async (req, res) => {
+  clearTimeout(persistTimer);
+  await store.save(cfg, masterPassword);
+  await Promise.all([dropLog.flush(), modChat.flush()]);
+  const files = {};
+  for (const f of BACKUP_FILES) { const p = path.join(DATA_DIR, f); if (fs.existsSync(p)) files[f] = fs.readFileSync(p, 'utf8'); }
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}`;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="ModDrop-backup-${stamp}.json"`);
+  res.send(JSON.stringify({ app: 'mod-drop', v: 1, version: APP_VERSION, createdAt: new Date().toISOString(), files }, null, 1));
+});
+// відновити можна одразу після встановлення (ще без налаштувань) або з налаштувань після входу
+setup.post('/api/restore', express.json({ limit: '60mb' }), async (req, res) => {
+  if (store.exists() && !isAdmin(req)) return res.status(401).json({ error: 'Потрібно увійти' });
+  const { backup, password } = req.body || {};
+  const files = backup && backup.app === 'mod-drop' && backup.files;
+  if (!files || typeof files['config.enc'] !== 'string') return res.status(400).json({ error: 'Це не резервна копія Mod Drop' });
+  let loaded;
+  try {
+    const tmp = path.join(DATA_DIR, 'restore-check.enc');
+    fs.writeFileSync(tmp, files['config.enc']);
+    try { loaded = await new Store(tmp).load(String(password || '')); } finally { fs.rmSync(tmp, { force: true }); }
+  } catch (e) {
+    if (e.code === 'WRONG_PASSWORD') return res.status(401).json({ error: 'Пароль не підходить до цієї копії (потрібен майстер-пароль, який був, коли її зберігали)' });
+    return res.status(400).json({ error: 'Файл копії пошкоджено' });
+  }
+  await lockService();
+  for (const f of BACKUP_FILES) {
+    const p = path.join(DATA_DIR, f);
+    if (typeof files[f] === 'string') fs.writeFileSync(p, files[f], { mode: 0o600 }); else fs.rmSync(p, { force: true });
+  }
+  masterPassword = String(password);
+  await applyConfig(sanitizeConfig(loaded, DEFAULTS()), null);
+  setAdminCookie(res);
+  console.log('♻️  Відновлено з резервної копії');
+  res.json({ ok: true });
+});
 
 app.use('/setup', setup);
 
@@ -776,15 +823,26 @@ function markSent(user) {
 // «показати одразу, повз чергу» — лише стрімер; також коли прийом від модерів вимкнено, стрімерове йде одразу
 const nowFlag = req => req.user.role === 'broadcaster' && (String((req.body || {}).now) === '1' || String((req.body || {}).now) === 'true' || !state.enabled);
 // спільний шлях для всього, що потрапляє на екран: лічильники, історія, журнал, черга
+const isTrue = v => v === true || v === 1 || v === '1' || v === 'true';
+// «🔒 тільки для стрімера»: галочка з форми або з тіла запиту (повтор з історії / улюбленого / журналу)
+const privFlag = (req, item) => (isTrue((req.body || {}).private) ? { ...item, private: true } : item);
+function showPrivate(item) {
+  const it = { ...item, shownAt: Date.now() };
+  state.privateFeed.unshift(it);
+  state.privateFeed = state.privateFeed.slice(0, 20);
+  const n = cfg.notify;
+  for (const c of privateClients) sse(c, 'item', { ...it, notify: n.where === 'off' ? null : { sound: n.sound, volume: n.volume } });
+}
 function submit(item, user, via, now) {
-  const queued = enqueue(item, now);
+  const queued = item.private ? 0 : enqueue(item, now);
+  if (item.private) showPrivate(item);
   markSent(user);
   state.history.unshift(item);
   state.history = state.history.slice(0, 30);
   const { shownAt, notify, ...clean } = item;
-  dropLog.add({ id: item.id, via, type: item.type, by: { login: item.by.login, name: item.by.name, color: item.by.color || '' }, label: itemLabel(item).slice(0, 300), note: item.note || '', queued, item: clean });
+  dropLog.add({ id: item.id, via, private: !!item.private, type: item.type, by: { login: item.by.login, name: item.by.name, color: item.by.color || '' }, label: itemLabel(item).slice(0, 300), note: item.note || '', queued, item: clean });
   broadcastPanels();
-  console.log(`📤 ${user.login} → ${item.type}${queued ? ` (у черзі №${queued})` : ''}${via !== 'panel' ? ' [' + via + ']' : ''}`);
+  console.log(`📤 ${user.login} → ${item.type}${item.private ? ' 🔒 тільки стрімеру' : ''}${queued ? ` (у черзі №${queued})` : ''}${via !== 'panel' ? ' [' + via + ']' : ''}`);
   return queued;
 }
 // ═════ Команди в чаті Twitch ═════
@@ -896,6 +954,7 @@ app.get('/api/events', requireUser, (req, res) => {
   sse(res, 'state', publicState());
   sse(res, 'me', myLimits(req.user));
   panelClients.set(res, { login: req.user.login, role: req.user.role });
+  sse(res, 'modchat', { messages: modChat.recent() });
   if (req.user.role === 'broadcaster') sse(res, 'mods', { mods: modsList(), defaultCooldown: cfg.defaultCooldown });
   notifyMods();
   req.on('close', () => { panelClients.delete(res); notifyMods(); });
@@ -983,7 +1042,7 @@ app.post('/api/show', requireUser, (req, res) => {
       const item = await buildItem(req);
       const via = (req.body || {}).via === 'template' ? 'template' : 'panel';
       const queued = submit(item, req.user, via, nowFlag(req));
-      res.json({ ok: true, item, queued });
+      res.json({ ok: true, item, queued, private: !!item.private });
     } catch (e) {
       cleanup();
       if (!(e instanceof UserError)) console.error(e);
@@ -1003,8 +1062,9 @@ app.post('/api/reshow/:id', requireUser, async (req, res) => {
     canSend(req.user);
     const item = state.history.find(i => i.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Не знайдено' });
-    const queued = submit(await freshen(cloneFor(item, req.user)), req.user, 'reshow', nowFlag(req));
-    res.json({ ok: true, queued });
+    const it = privFlag(req, await freshen(cloneFor(item, req.user)));
+    const queued = submit(it, req.user, 'reshow', nowFlag(req));
+    res.json({ ok: true, queued, private: !!it.private });
   } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Щось пішло не так' }); }
 });
 app.post('/api/toggle', requireUser, requireBroadcaster, (req, res) => {
@@ -1115,10 +1175,34 @@ app.post('/api/favorites/:fid/send', requireUser, async (req, res) => {
   if (!f) return res.status(404).json({ error: 'Не знайдено' });
   try {
     canSend(req.user);
-    const queued = submit(await freshen(cloneFor(f, req.user)), req.user, 'fav', nowFlag(req));
-    res.json({ ok: true, queued });
+    const it = privFlag(req, await freshen(cloneFor(f, req.user)));
+    const queued = submit(it, req.user, 'fav', nowFlag(req));
+    res.json({ ok: true, queued, private: !!it.private });
   } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Щось пішло не так' }); }
 });
+
+// ═════ Секретний чат модерів ═════
+const lastChat = new Map();
+function broadcastChat(data) { for (const res of panelClients.keys()) sse(res, 'modchat', data); }
+app.post('/api/modchat', requireUser, (req, res) => {
+  const text = String((req.body || {}).text || '').replace(/\r/g, '').trim().slice(0, 500);
+  if (!text) return res.status(400).json({ error: 'Порожнє повідомлення' });
+  const now = Date.now();
+  if (now - (lastChat.get(req.user.login) || 0) < 600) return res.status(429).json({ error: 'Не так швидко 🙂' });
+  lastChat.set(req.user.login, now);
+  const by = byOf(req.user);
+  const m = modChat.add({ login: by.login, name: by.name, avatar: by.avatar, color: by.color, role: req.user.role }, text);
+  broadcastChat({ add: m });
+  res.json({ ok: true });
+});
+app.delete('/api/modchat/:id', requireUser, (req, res) => {
+  const m = modChat.messages.find(x => x.id === req.params.id);
+  if (!m) return res.status(404).json({ error: 'Не знайдено' });
+  if (req.user.role !== 'broadcaster' && m.by.login !== req.user.login) return res.status(403).json({ error: 'Видалити може стрімер або автор' });
+  modChat.remove(m.id); broadcastChat({ remove: m.id });
+  res.json({ ok: true });
+});
+app.post('/api/modchat/clear', requireUser, requireBroadcaster, (req, res) => { modChat.clear(); broadcastChat({ messages: [] }); res.json({ ok: true }); });
 
 // ═════ Шаблони тексту ═════
 app.post('/api/templates', requireUser, (req, res) => {
@@ -1149,8 +1233,9 @@ app.post('/api/log/:lid/reshow', requireUser, requireBroadcaster, async (req, re
   if (!e || !e.item) return res.status(404).json({ error: 'Цей запис не можна показати знову' });
   if (e.item.local && !fs.existsSync(path.join(UPLOAD_DIR, e.item.local))) return res.status(410).json({ error: 'Файл уже видалено з ПК (завантажені файли зберігаються недовго)' });
   try {
-    const queued = submit(await freshen(cloneFor(e.item, req.user)), req.user, 'log', nowFlag(req));
-    res.json({ ok: true, queued });
+    const it = privFlag(req, await freshen(cloneFor(e.item, req.user)));
+    const queued = submit(it, req.user, 'log', nowFlag(req));
+    res.json({ ok: true, queued, private: !!it.private });
   } catch (er) { res.status(400).json({ error: er instanceof UserError ? er.message : 'Щось пішло не так' }); }
 });
 app.post('/api/log/clear', requireUser, requireBroadcaster, (req, res) => { dropLog.clear(); res.json({ ok: true }); });
@@ -1320,6 +1405,7 @@ async function buildItem(req) {
     // своє місце (перетягнуте в передпоказі): центр картки в частках екрана + масштаб розтягуванням
     ...(b.pos === 'custom' ? { cx: clampNum(b.cx, 0, 1, .5), cy: clampNum(b.cy, 0, 1, .5) } : {}),
     scale: clampNum(b.scale, 0.2, 4, 1),
+    ...(isTrue(b.private) ? { private: true } : {}),
     createdAt: Date.now(),
   };
   const mediaOpts = () => ({
@@ -1439,15 +1525,24 @@ app.post('/overlay/ended', checkKey, (req, res) => {
   res.json({ ok: true });
 });
 
+// ═════ Вікно «тільки для стрімера»: док OBS або картка в панелі. На стрім не йде ═════
+app.get('/private', (req, res) => res.sendFile(path.join(__dirname, 'public', 'private.html')));
+app.get('/private/events', checkKey, (req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  sse(res, 'feed', { items: state.privateFeed });
+  privateClients.add(res);
+  req.on('close', () => privateClients.delete(res));
+});
+
 // ═════════════════════ Сторінки ═════════════════════
 app.get('/', (req, res) => {
   if (!cfg && isLocal(req)) return res.redirect('/setup');
   res.sendFile(path.join(__dirname, 'public', 'panel.html'));
 });
 
-setInterval(() => { for (const c of [...overlayClients, ...panelClients.keys()]) c.write(': ping\n\n'); }, 25000);
+setInterval(() => { for (const c of [...overlayClients, ...privateClients, ...panelClients.keys()]) c.write(': ping\n\n'); }, 25000);
 setInterval(() => {
-  const keep = new Set([...state.history, ...state.queue, ...(cfg ? cfg.favorites : [])].map(i => i.local).filter(Boolean));
+  const keep = new Set([...state.history, ...state.queue, ...state.privateFeed, ...(cfg ? cfg.favorites : [])].map(i => i.local).filter(Boolean));
   if (state.current && state.current.local) keep.add(state.current.local);
   for (const f of fs.readdirSync(UPLOAD_DIR)) {
     if (keep.has(f)) continue;

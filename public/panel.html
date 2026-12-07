@@ -316,6 +316,9 @@
   .mod .colr { display: inline-flex; align-items: center; gap: 4px; }
   .mod .colr .btn { padding: 4px 8px; font-size: 11px; }
   .credit small { opacity: .6; margin-left: 4px; }
+  .topbar .logo > div { white-space: nowrap; }
+  #setupTop:not(.primary) .hide-sm { display: none; }
+  @media (max-width: 1500px) { .topbar .logo small { display: none; } }
   .mycolor { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 99px; background: var(--glass2); border: 1px solid var(--line); cursor: pointer; }
   .mycolor input { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
   .mycolor input::-webkit-color-swatch-wrapper { padding: 0; }
@@ -323,6 +326,43 @@
   .mycolor input::-moz-color-swatch { border: 2px solid rgba(255,255,255,.25); border-radius: 50%; }
   .mycolor button { border: 0; background: none; color: var(--mute); cursor: pointer; font-size: 14px; padding: 0 6px; }
   .mycolor button:hover { color: var(--text); }
+
+  /* ── тільки для стрімера ── */
+  .privopt { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; padding: 9px 12px; border-radius: 12px; font-size: 13.5px; font-weight: 700; color: var(--mute); cursor: pointer; user-select: none; border: 1px dashed var(--line); transition: .15s; }
+  .privopt input { accent-color: #a78bfa; width: 17px; height: 17px; margin: 0; flex: none; }
+  .privopt.on { color: #e9e2ff; border-style: solid; border-color: rgba(167,139,250,.6); background: rgba(167,139,250,.12); }
+  .screen.priv { outline: 3px solid rgba(167,139,250,.8); outline-offset: -3px; }
+  .screen.priv .lbl-live::before { content: "🔒"; color: inherit; }
+  #privBox iframe { display: block; width: 100%; height: 300px; border: 0; border-radius: 14px; background: transparent; }
+  /* ── голосове ── */
+  .rec-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .rec-btn { display: inline-flex; align-items: center; gap: 8px; }
+  .rec-btn.on { background: linear-gradient(135deg, #ef4444, #b91c1c) !important; color: #fff !important; border-color: transparent !important; }
+  .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #fff; animation: recp 1s infinite; }
+  @keyframes recp { 50% { opacity: .25; } }
+  .rec-meter { flex: 1; min-width: 80px; height: 6px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .rec-meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #34d399, var(--sun), #ef4444); transition: width .08s; }
+  /* ── чат модерів ── */
+  .mchat { display: flex; flex-direction: column; gap: 4px; max-height: 340px; min-height: 60px; overflow: auto; padding: 4px 2px; overscroll-behavior: contain; }
+  .mmsg { display: grid; grid-template-columns: 28px 1fr; gap: 2px 8px; padding: 6px 6px; border-radius: 12px; }
+  .mmsg:hover { background: rgba(255,255,255,.03); }
+  .mmsg.cont { padding-top: 0; }
+  .mmsg.cont .mav { visibility: hidden; height: 0; }
+  .mmsg .mav { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font-weight: 800; font-size: 12px; color: #111; background: linear-gradient(135deg, var(--sun), var(--sky)); grid-row: span 2; }
+  .mmsg .mh { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
+  .mmsg.cont .mh { display: none; }
+  .mmsg .mh b { font-size: 13px; }
+  .mmsg .mh span { color: var(--dim); font-size: 11px; }
+  .mmsg .mt { white-space: pre-wrap; word-break: break-word; font-size: 13.5px; line-height: 1.4; position: relative; padding-right: 22px; }
+  .mmsg .mt a { color: var(--sky2); }
+  .mmsg .mdel { position: absolute; right: 0; top: -2px; border: 0; background: none; color: var(--dim); cursor: pointer; opacity: 0; font-size: 11px; }
+  .mmsg:hover .mdel { opacity: 1; }
+  html.touch .mmsg .mdel { opacity: .6; }
+  .mform { display: flex; gap: 8px; margin-top: 8px; align-items: flex-end; }
+  .mform textarea { flex: 1; resize: none; min-height: 42px; max-height: 120px; }
+  .unread { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: #ef4444; color: #fff; font: 800 11px "Manrope", sans-serif; margin-left: 6px; }
+  .chatbtn { position: relative; }
+  .chatbtn .unread { position: absolute; top: -6px; right: -6px; margin: 0; }
 
   /* ═════ Мобільна версія ═════ */
   .mbar { display: none; }
@@ -368,6 +408,8 @@
     .qlist { max-height: none; }
     .loglist { max-height: 70vh; }
     .nowopt { display: none; }
+    .mchat { max-height: 50vh; }
+
     .hist li { padding: 12px 2px; }
     .mods { max-height: none; }
     .mods-tools form { min-width: 0; flex-basis: 100%; }
@@ -441,6 +483,7 @@
       <div class="logo"><span class="flower">🌻</span><div>Mod Drop<br><small>панель модерів</small></div></div>
       <div class="spacer"></div>
       <a class="btn" id="setupTop" href="/setup" hidden title="Повернутися до налаштувань">⚙️ <span class="hide-sm">Налаштування</span></a>
+      <button class="btn ghost icon chatbtn" id="chatTop" title="Чат модерів">💬<span id="chatTopN"></span></button>
       <span class="chip" id="cdChip" hidden>⏱ <span id="cdTxt"></span></span>
       <span class="chip" id="liveChip"><span class="dot"></span><span id="liveTxt">…</span></span>
       <label class="mycolor" id="myColorBox" hidden title="Твій колір на плашці «від кого»"><input type="color" id="myColor"><button type="button" id="myColorReset" title="Повернути колір з Twitch" hidden>↺</button></label>
@@ -501,6 +544,7 @@
             <div class="drop" data-drop="audio"></div>
             <div class="or">або посилання</div>
             <input class="input" type="url" data-url="audio" placeholder="YouTube (тільки звук) або .mp3 / .ogg / .wav">
+            <div class="rec-row" id="recRow"><button class="btn rec-btn" type="button" id="recBtn">🎙 Записати голосове</button><span class="rec-meter" id="recMeter" hidden><i></i></span><span class="dim" id="recTime"></span></div>
             <div data-detect="audio"></div>
             <div class="search" data-search="audio" data-target="audio"></div>
             <div class="grid2">
@@ -607,6 +651,7 @@
             </button>
           </div>
           <progress id="prog" value="0" max="100" hidden></progress>
+          <label class="privopt" id="privOpt" title="Не піде на стрім: стрімер побачить і почує це тільки у своєму вікні «Тільки для тебе»"><input type="checkbox" id="privChk"><span>🔒 Тільки для стрімера (не на стрім)</span></label>
           <label class="nowopt" id="nowOpt" hidden title="Покаже одразу, замінивши те, що зараз на екрані, і не чекатиме черги"><input type="checkbox" id="nowChk"><span>⚡ Одразу, повз чергу</span></label>
           <div class="hint" style="text-align:center" id="sendHint">Ctrl + Enter — швидко надіслати</div>
         </div>
@@ -615,6 +660,11 @@
           <span class="pulse"></span>
           <div class="what"><b id="nowTitle">На екрані нічого</b><span id="nowSub">Тут буде видно, що зараз показується</span></div>
           <button class="btn danger" id="hideBtn" disabled>✕ Прибрати</button>
+        </div>
+
+        <div class="glass card" id="privBox" hidden>
+          <div class="card-title">🔒 Тільки для тебе <span class="sub">на стрімі цього немає</span></div>
+          <iframe id="privFrame" allow="autoplay; speaker-selection; microphone" title="Тільки для тебе"></iframe>
         </div>
 
         <div class="glass card" id="queueBox">
@@ -626,6 +676,13 @@
           <div class="qpaused" id="qPaused" hidden>⏸ Черга на паузі: нове чекає, поки стрімер не продовжить</div>
           <ul class="qlist" id="qList"></ul>
           <div class="qempty" id="qEmpty">Порожньо. Якщо на екрані вже щось є, нове стане сюди й покажеться слідом.</div>
+        </div>
+
+        <div class="glass card" id="chatBox">
+          <div class="card-title">🤫 Чат модерів <span id="chatUnread"></span><span class="sub">глядачі не бачать</span>
+            <button class="btn ghost" id="chatClear" hidden style="margin-left:auto;padding:5px 10px;font-size:12px">Очистити</button></div>
+          <div class="mchat" id="mchat"></div>
+          <form class="mform" id="mform" autocomplete="off"><textarea class="input" id="mtext" rows="1" maxlength="500" placeholder="Напиши модерам…" title="Enter — надіслати, Shift+Enter — новий рядок"></textarea><button class="btn sky" type="submit">➤</button></form>
         </div>
 
         <div class="glass card">
@@ -665,6 +722,9 @@
         <label class="lbl">Посилання для OBS → Browser Source (1920×1080)</label>
         <div class="copyline"><input class="input" id="obsUrl" data-secret readonly><button class="btn primary" data-copy="obsUrl">Копіювати</button></div>
         <div class="hint" id="overlayState"></div>
+        <label class="lbl">🔒 Вікно «Тільки для тебе» → OBS: Docks → Custom Browser Docks</label>
+        <div class="copyline"><input class="input" id="privUrl" data-secret readonly><button class="btn" data-copy="privUrl">Копіювати</button></div>
+        <div class="hint">Сюди приходить те, що модери надіслали з галочкою «🔒 Тільки для стрімера». На стрім не йде. Те саме вікно є і в цій панелі.</div>
         <label class="lbl">Посилання для модерів</label>
         <div class="copyline"><input class="input" id="modUrl" data-secret readonly><button class="btn" data-copy="modUrl">Копіювати</button></div>
         <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
@@ -871,12 +931,16 @@
       initExtras();
       initLog();
       $('nowOpt').hidden = false;
+      initPrivateView();
       $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
       $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
     }
     $$('[data-copy]').forEach(b => b.onclick = () => copy($(b.dataset.copy).value));
     if (cfg.version) $('verTxt').textContent = 'v' + cfg.version;
     initMyColor();
+    initPrivOpt();
+    initVoice();
+    initModChat();
     initTemplates();
 
     // вкладки
@@ -952,6 +1016,7 @@
       if (!d.ok) return toast(`${who}: ${d.error}`, true);
       toast(d.text ? `${who}: ${d.text}` : `${who}: ${d.label}${d.queued ? ` · у черзі №${d.queued}` : ''}`);
     });
+    es.addEventListener('modchat', e => onModChat(JSON.parse(e.data)));
     es.addEventListener('kicked', () => location.href = '/?err=' + encodeURIComponent('Стрімер закрив тобі доступ'));
     es.onerror = () => { es.close(); setTimeout(listen, 3000); };
   }
@@ -1066,7 +1131,7 @@
     if (blobUrls[t]) { URL.revokeObjectURL(blobUrls[t]); blobUrls[t] = null; }
     files[t] = f || null;
     if (f) { blobUrls[t] = URL.createObjectURL(f); document.querySelector(`[data-url="${t}"]`).value = ''; }
-    if (f && t === 'audio') readTags(f).then(tg => { if (files.audio === f) autoFill(tg.title, tg.artist, f); });
+    if (f && t === 'audio' && !f._voice) readTags(f).then(tg => { if (files.audio === f) autoFill(tg.title, tg.artist, f); });
     drawDrop(t);
     if (!silent) schedule();
   }
@@ -1182,7 +1247,7 @@
     const paused = mod && limits && limits.pausedUntil > Date.now();
     const cd = mod && cdUntil > Date.now();
     $('sendBtn').disabled = !canSend || (st && !st.enabled && mod) || paused || cd;
-    $('sendTxt').textContent = cd ? `⏱ Зачекай ${Math.ceil((cdUntil - Date.now()) / 1000)} с` : paused ? '⏸ Призупинено' : 'Показати на стрімі';
+    $('sendTxt').textContent = cd ? `⏱ Зачекай ${Math.ceil((cdUntil - Date.now()) / 1000)} с` : paused ? '⏸ Призупинено' : $('privChk') && $('privChk').checked ? '🔒 Надіслати стрімеру' : 'Показати на стрімі';
   }
   function fitPreview() {
     const s = $('screen').clientWidth / 1920;
@@ -1731,8 +1796,8 @@
     s.append((by && (by.name || by.login)) || 'модер');
     return s;
   }
-  const nowBody = () => (me.role === 'broadcaster' && $('nowChk').checked ? { now: 1 } : {});
-  const sentMsg = (r, def) => r && r.queued ? `📋 У черзі: №${r.queued}. Покажеться, щойно звільниться екран` : (def || '✅ Вже на стрімі!');
+  const nowBody = () => ({ ...(me.role === 'broadcaster' && $('nowChk').checked ? { now: 1 } : {}), ...($('privChk').checked ? { private: 1 } : {}) });
+  const sentMsg = (r, def) => r && r.private ? '🔒 Надіслано тільки стрімеру, на стрім не пішло' : r && r.queued ? `📋 У черзі: №${r.queued}. Покажеться, щойно звільниться екран` : (def || '✅ Вже на стрімі!');
 
   // ═════ свій колір плашки ═════
   function initMyColor() {
@@ -1749,6 +1814,149 @@
     const save = color => api('/api/me/color', { json: { color } }).then(r => { cfg.myColor = r; draw(r); toast(color ? '🎨 Колір збережено: так тебе буде видно на стрімі' : '🎨 Колір скинуто'); schedule(true); }).catch(e => toast(e.message, true));
     inp.onchange = () => save(inp.value);
     rst.onclick = e => { e.preventDefault(); save(''); };
+  }
+
+  // ═════ 🔒 тільки для стрімера ═════
+  function initPrivOpt() {
+    const chk = $('privChk');
+    chk.onchange = () => {
+      $('privOpt').classList.toggle('on', chk.checked);
+      $('screen').classList.toggle('priv', chk.checked);
+      $('screen').querySelector('.lbl-live').textContent = chk.checked ? 'ТІЛЬКИ СТРІМЕРУ' : 'LIVE';
+      updateSend();
+    };
+  }
+  function initPrivateView() {
+    const key = new URL(cfg.urls.overlayLocal).searchParams.get('key');
+    $('privUrl').value = cfg.urls.overlayLocal.replace('/overlay?', '/private?');
+    $('privFrame').src = '/private?embed=1&key=' + encodeURIComponent(key);
+    window.addEventListener('message', e => {
+      if (e.origin !== location.origin || !e.data || !e.data.md) return;
+      if (e.data.md === 'height') $('privFrame').style.height = Math.min(900, Math.max(160, e.data.h)) + 'px';
+      if (e.data.md === 'privfeed') $('privBox').hidden = false;
+      if (e.data.md === 'private') { $('privBox').hidden = false; toast('🔒 Модер надіслав щось тільки тобі'); }
+    });
+  }
+
+  // ═════ 🎙 голосове повідомлення ═════
+  function initVoice() {
+    const btn = $('recBtn');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { $('recRow').hidden = true; return; }
+    let rec = null, stream = null, t0 = 0, tick = null, actx = null, raf = 0;
+    const MAX = 120;   // секунд
+    const stopAll = () => { clearInterval(tick); cancelAnimationFrame(raf); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; if (actx) actx.close().catch(() => {}); actx = null;
+      btn.classList.remove('on'); btn.innerHTML = '🎙 Записати голосове'; $('recMeter').hidden = true; };
+    btn.onclick = async () => {
+      if (rec && rec.state === 'recording') { rec.stop(); return; }
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+      catch (e) { return toast(location.protocol === 'https:' || location.hostname === 'localhost' ? 'Дозволь браузеру доступ до мікрофона (значок 🔒 в адресному рядку)' : 'Мікрофон працює лише через https-посилання панелі', true); }
+      const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+      const chunks = [];
+      rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : undefined);
+      rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+      rec.onstop = () => {
+        const secs = Math.round((Date.now() - t0) / 1000);
+        stopAll();
+        if (secs < 1) return toast('Затримай довше: запис занадто короткий', true);
+        const type = (rec.mimeType || mime || 'audio/webm').split(';')[0];
+        const ext = type === 'audio/mp4' ? 'm4a' : type === 'audio/ogg' ? 'ogg' : 'webm';
+        const file = new File(chunks, `Голосове.${ext}`, { type }); file._voice = true;
+        setFile('audio', file);
+        const ti = document.querySelector('[data-opt="audio.title"]');
+        ti.value = filled.title = `🎙 Голосове від ${me.name}`;
+        document.querySelector('[data-opt="audio.artist"]').value = filled.artist = '';
+        $('recTime').textContent = `записано ${secs} с · послухай у передпоказі`;
+        schedule(true);
+        toast('🎙 Записано! Перевір у передпоказі й надсилай');
+      };
+      // рівень гучності, щоб було видно, що мікрофон чує
+      try {
+        actx = new (window.AudioContext || window.webkitAudioContext)();
+        const an = actx.createAnalyser(); an.fftSize = 512; actx.createMediaStreamSource(stream).connect(an);
+        const buf = new Uint8Array(an.fftSize);
+        const draw = () => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); $('recMeter').firstChild.style.width = Math.min(100, m / 128 * 180) + '%'; raf = requestAnimationFrame(draw); };
+        $('recMeter').hidden = false; draw();
+      } catch {}
+      rec.start(250); t0 = Date.now();
+      btn.classList.add('on'); btn.innerHTML = '<span class="rec-dot"></span> ⏹ Зупинити запис';
+      tick = setInterval(() => {
+        const s = Math.round((Date.now() - t0) / 1000);
+        $('recTime').textContent = `🔴 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} / 2:00`;
+        if (s >= MAX && rec.state === 'recording') rec.stop();
+      }, 250);
+    };
+  }
+
+  // ═════ 🤫 чат модерів ═════
+  let chatMsgs = [], chatUnread = 0;
+  function initModChat() {
+    const ta = $('mtext');
+    $('mform').onsubmit = e => {
+      e.preventDefault();
+      const text = ta.value.trim(); if (!text) return;
+      ta.disabled = true;
+      api('/api/modchat', { json: { text } }).then(() => { ta.value = ''; ta.style.height = ''; }).catch(er => toast(er.message, true)).finally(() => { ta.disabled = false; ta.focus(); });
+    };
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); $('mform').requestSubmit(); } });
+    ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight + 2) + 'px'; });
+    $('chatTop').onclick = () => { $('chatBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => ta.focus(), 400); };
+    if (me.role === 'broadcaster') { $('chatClear').hidden = false; $('chatClear').onclick = () => confirm('Очистити весь чат модерів?') && api('/api/modchat/clear', { method: 'POST' }).catch(er => toast(er.message, true)); }
+    // непрочитане скидається, коли чат видно
+    new IntersectionObserver(es => { if (es[0].isIntersecting && !document.hidden) setUnread(0); }, { threshold: .4 }).observe($('mchat'));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && chatVisible()) setUnread(0); });
+  }
+  const chatVisible = () => { const r = $('mchat').getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+  function setUnread(n) {
+    chatUnread = n;
+    $('chatUnread').innerHTML = n ? `<span class="unread">${n > 99 ? '99+' : n}</span>` : '';
+    $('chatTopN').innerHTML = n ? `<span class="unread">${n > 99 ? '99+' : n}</span>` : '';
+  }
+  function onModChat(d) {
+    const box = $('mchat');
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    if (d.messages) chatMsgs = d.messages;
+    if (d.add) {
+      chatMsgs.push(d.add);
+      if (d.add.by.login !== me.login) {
+        if (document.hidden || !chatVisible()) setUnread(chatUnread + 1);
+        if (document.hidden || !chatVisible()) toast(`💬 ${d.add.by.name}: ${d.add.text.slice(0, 80)}`);
+      }
+    }
+    if (d.remove) chatMsgs = chatMsgs.filter(m => m.id !== d.remove);
+    drawChat();
+    if (atBottom || (d.add && d.add.by.login === me.login) || d.messages) box.scrollTop = box.scrollHeight;
+  }
+  function linkify(el, text) {
+    const re = /https?:\/\/[^\s<]+/g; let last = 0, m;
+    while ((m = re.exec(text))) {
+      el.append(text.slice(last, m.index));
+      const a = document.createElement('a'); a.href = m[0]; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = m[0]; el.appendChild(a);
+      last = m.index + m[0].length;
+    }
+    el.append(text.slice(last));
+  }
+  function drawChat() {
+    const box = $('mchat'); box.innerHTML = '';
+    if (!chatMsgs.length) { box.innerHTML = '<div class="dim" style="padding:10px 4px;font-size:13px">Поки тихо. Тут можна домовитися між собою, глядачі цього не бачать.</div>'; return; }
+    let prev = null;
+    for (const m of chatMsgs) {
+      const cont = prev && prev.by.login === m.by.login && m.at - prev.at < 3 * 60 * 1000;
+      const d = document.createElement('div'); d.className = 'mmsg' + (cont ? ' cont' : '');
+      const av = m.by.avatar ? Object.assign(document.createElement('img'), { className: 'mav', src: m.by.avatar, alt: '' }) : Object.assign(document.createElement('div'), { className: 'mav', textContent: (m.by.name || '?')[0].toUpperCase() });
+      if (!m.by.avatar && m.by.color) av.style.background = m.by.color;
+      const h = document.createElement('div'); h.className = 'mh';
+      const nm = document.createElement('b'); nm.textContent = m.by.name + (m.by.role === 'broadcaster' ? ' 👑' : ''); if (m.by.color) nm.style.color = m.by.color;
+      const tm = document.createElement('span'); tm.textContent = new Date(m.at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+      h.append(nm, tm);
+      const t = document.createElement('div'); t.className = 'mt'; linkify(t, m.text);
+      if (me.role === 'broadcaster' || m.by.login === me.login) {
+        const x = document.createElement('button'); x.className = 'mdel'; x.textContent = '✕'; x.title = 'Видалити';
+        x.onclick = () => api('/api/modchat/' + m.id, { method: 'DELETE' }).catch(er => toast(er.message, true));
+        t.appendChild(x);
+      }
+      d.append(av, h, t); box.appendChild(d);
+      prev = m;
+    }
   }
 
   // ═════ черга ═════
@@ -2007,6 +2215,7 @@
     if (pos === 'custom') { fd.append('cx', String(cx)); fd.append('cy', String(cy)); }
     fd.append('fx', $('fx').value);
     if (nowBody().now) fd.append('now', '1');
+    if ($('privChk').checked) fd.append('private', '1');
     if (type === 'text' && tplSel && tplSelMatches()) fd.append('via', 'template');
     if (type === 'fav') {
       if (!favSel) return;
