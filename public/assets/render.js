@@ -4,6 +4,40 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const host = () => location.hostname || 'localhost';
 
+  // ── чи є в картинці прозорі пікселі ──
+  const alphaCache = new Map();
+  function scanAlpha(im) {
+    try {
+      const w = im.naturalWidth, h = im.naturalHeight; if (!w || !h) return false;
+      const k = Math.min(1, 160 / Math.max(w, h));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+      const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, c.width, c.height);
+      const d = x.getImageData(0, 0, c.width, c.height).data;
+      for (let i = 3; i < d.length; i += 4) if (d[i] < 245) return true;
+      return false;
+    } catch { return null; }   // чужий сайт без CORS — пікселі прочитати не можна
+  }
+  function detectAlpha(img, src) {
+    if (!src) return Promise.resolve(false);
+    if (/\.jpe?g(\?|$)/i.test(src)) { alphaCache.set(src, false); return Promise.resolve(false); }
+    const finish = v => { alphaCache.set(src, !!v); return !!v; };
+    const own = new Promise(res => {
+      if (img.complete && img.naturalWidth) return res(scanAlpha(img));
+      img.addEventListener('load', () => res(scanAlpha(img)), { once: true });
+      img.addEventListener('error', () => res(false), { once: true });
+    });
+    return own.then(v => {
+      if (v !== null) return finish(v);
+      // інший сайт: пробуємо окрему копію з CORS (якщо сайт дозволяє)
+      return new Promise(res => {
+        const p = new Image(); p.crossOrigin = 'anonymous'; p.decoding = 'async';
+        p.onload = () => res(finish(scanAlpha(p)));
+        p.onerror = () => res(finish(false));
+        p.src = src;
+      });
+    });
+  }
+
   let ytPromise = null;
   function loadYT() {
     if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
@@ -107,7 +141,18 @@
 
     // ── картинка ──
     if (item.type === 'image' || item.type === 'gif') {
-      const img = el('img', 'md-media'); img.src = item.src; img.alt = ''; body.appendChild(img);
+      const img = el('img', 'md-media'); img.alt = ''; body.appendChild(img);
+      // PNG/WebP/GIF з прозорістю — без темної підкладки й рамки, щоб прозорий фон так і лишався прозорим.
+      // Поки не з'ясували, картку не показуємо (щоб не блимала темна рамка), але не довше 2,5 с.
+      const known = alphaCache.get(item.src);
+      if (known === true) card.classList.add('alpha');
+      else if (known === undefined) {
+        card.classList.add('md-wait');
+        const done = a => { if (a) card.classList.add('alpha'); card.classList.remove('md-wait'); };
+        const t = setTimeout(() => done(false), 2500);
+        detectAlpha(img, item.src).then(a => { clearTimeout(t); done(a); });
+      }
+      img.src = item.src;
     }
 
     // ── відео ──

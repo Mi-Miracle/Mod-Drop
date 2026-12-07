@@ -120,6 +120,7 @@
 
 .md-body { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .md-media { display: block; max-width: var(--mw); max-height: calc(var(--mh) - 170px); object-fit: contain; margin: 0 auto; background: #000; min-width: 200px; }
+.md-card:is(.t-image, .t-gif) .md-media { background: transparent; }
 .md-embed { border: 0; display: block; background: #000; aspect-ratio: 16 / 9; width: min(var(--mw), calc((var(--mh) - 170px) * 16 / 9)); }
 .md-embed.vertical { aspect-ratio: 9 / 16; width: calc((var(--mh) - 170px) * 9 / 16); }
 .md-embed > div, .md-embed iframe { width: 100%; height: 100%; border: 0; }
@@ -199,3 +200,14 @@
 .md-page-view img { display: block; width: 100%; height: auto; will-change: transform; }
 .md-card.frame-none.t-article:has(.md-page) { background: transparent; padding: 0; }
 .md-card.frame-none .md-page { border-radius: 14px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
+
+/* ═════ Прозора картинка (PNG/WebP/GIF з альфа-каналом) ═════
+   Фон і рамку прибираємо, щоб прозоре так і лишалось прозорим; шапка й пояснення — окремі плашки. */
+.md-card.md-wait { visibility: hidden; animation-play-state: paused !important; }
+.md-card.alpha { background: transparent !important; border: 0 !important; box-shadow: none !important; overflow: visible; border-radius: 0 !important; }
+.md-card.alpha::after { display: none; }
+.md-card.alpha .md-body { overflow: visible; }
+.md-card.alpha .md-media { min-width: 0; filter: drop-shadow(0 14px 34px rgba(0,0,0,.45)); }
+.md-card.alpha .md-head { align-self: center; border-radius: 16px; margin-bottom: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.md-card.alpha .md-note { align-self: center; margin-top: 12px; border: 0; border-radius: 14px; background: rgba(10, 10, 16, .78); max-width: 100%; }
+.md-card.alpha .md-bar { border-radius: 6px; }
