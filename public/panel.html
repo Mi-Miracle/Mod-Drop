@@ -70,6 +70,14 @@
   .gres .r .tt { padding: 6px 8px 0; font-size: 12px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .gres .r .ch { padding: 2px 8px 8px; font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sres .r:hover { border-color: rgba(255,197,49,.5); }
+  /* Safari (iPhone) ігнорує aspect-ratio на <button> — плитки злипались одна на одну.
+     Квадрат задаємо «розпіркою» padding-top: 100%, картинка лягає поверх. */
+  .sres:not(.yt) .r, .gres .row:not(.yt) .r { aspect-ratio: auto; display: block; height: auto; width: 100%; }
+  .sres:not(.yt) .r::after, .gres .row:not(.yt) .r::after { content: ""; display: block; padding-top: 100%; }
+  .sres:not(.yt) .r img, .gres .row:not(.yt) .r img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .sres, .gres .row { grid-auto-rows: max-content; }
+  .sres.yt .r, .gres .row.yt .r { display: block; height: auto; align-self: start; }
+  .sres.yt .r img, .gres .row.yt .r img { display: block; width: 100%; }
   .sres .r.noimg img, .gres .r.noimg img { background: linear-gradient(135deg,#2a2438,#15131d); }
   .sres .r.noimg::before, .gres .r.noimg::before { content: "🎞"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; opacity: .5; }
   .sres .r.sel { border-color: var(--sun); box-shadow: 0 0 0 3px rgba(255,197,49,.25); }
@@ -243,7 +251,7 @@
     .gsearch .btn { padding: 10px 14px; }
     .gres .row { grid-auto-columns: 88px; scroll-snap-type: x mandatory; }
     .gres .row .r { scroll-snap-align: start; }
-    .gres .row.yt { grid-auto-columns: 72vw; }
+    .gres .row.yt { grid-auto-columns: 58vw; }
     /* вкладки: одна смуга, гортається пальцем */
     .tabs { display: flex; gap: 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin: 0 -4px 8px; }
     .tabs::-webkit-scrollbar { display: none; }
