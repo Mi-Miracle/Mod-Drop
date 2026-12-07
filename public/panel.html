@@ -2,9 +2,11 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0a10">
 <title>Mod Drop — панель модерів</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌻</text></svg>">
+<script>try { if (matchMedia("(hover: none) and (pointer: coarse)").matches) document.documentElement.classList.add("touch"); } catch {}</script>
 <link rel="stylesheet" href="/assets/theme.css">
 <link rel="stylesheet" href="/assets/card.css">
 <style>
@@ -218,6 +220,75 @@
   .hist .t div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .hist .t div:last-child { font-size: 12px; color: var(--dim); }
   .off-banner { padding: 12px 16px; margin-bottom: 18px; border-color: rgba(255,90,95,.4); color: #ffc2c4; }
+
+  /* ═════ Мобільна версія ═════ */
+  .mbar { display: none; }
+  .touch-only { display: none; }
+  html.touch .kb-only { display: none !important; }
+  html.touch .touch-only { display: inline; }
+  html.touch .fav .del { opacity: 1; }
+  @media (max-width: 760px) {
+    body { font-size: 15px; }
+    .shell { padding: 10px 10px calc(96px + env(safe-area-inset-bottom)); }
+    /* поля 16px — щоб iPhone не зумив сторінку при натисканні */
+    .input, textarea.input, select.input { font-size: 16px; padding: 12px 13px; }
+    .btn { min-height: 44px; }
+    .topbar { position: sticky; top: calc(6px + env(safe-area-inset-top)); margin-bottom: 12px; border-radius: 18px; }
+    .card { padding: 14px; margin-bottom: 12px; border-radius: 18px; }
+    .main { gap: 0; }
+    .off-banner { margin-bottom: 12px; }
+    /* пошук усюди: кнопка-лупа */
+    .gsearch .btn { padding: 10px 14px; }
+    .gres .row { grid-auto-columns: 88px; scroll-snap-type: x mandatory; }
+    .gres .row .r { scroll-snap-align: start; }
+    .gres .row.yt { grid-auto-columns: 72vw; }
+    /* вкладки: одна смуга, гортається пальцем */
+    .tabs { display: flex; gap: 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin: 0 -4px 8px; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tabs button { flex: 0 0 auto; flex-direction: row; gap: 6px; padding: 10px 14px; font-size: 13px; scroll-snap-align: start; }
+    .tabs button svg { width: 18px; height: 18px; }
+    .tabs button span { font-size: 13px; }
+    .drop { padding: 18px 12px; }
+    .sres { grid-template-columns: repeat(3, 1fr); max-height: 52vh; }
+    .sres.yt { grid-template-columns: 1fr 1fr; max-height: 60vh; }
+    .favs { grid-template-columns: 1fr 1fr; max-height: none; }
+    .design { grid-template-columns: 1fr; gap: 4px; }
+    .posgrid { aspect-ratio: auto; height: 150px; }
+    .posgrid button { font-size: 18px; }
+    .seg button { padding: 10px 2px; }
+    .card-title { flex-wrap: wrap; }
+    .card-title .sub { order: 3; width: 100%; margin-left: 0; }
+    #replayBtn { margin-left: auto !important; }
+    .pv-actions, #sendHint { display: none; }
+    .now { flex-wrap: wrap; }
+    .hist { max-height: none; }
+    .hist li { padding: 12px 2px; }
+    .mods { max-height: none; }
+    .mods-tools form { min-width: 0; flex-basis: 100%; }
+    .mods-tools .copyline { flex-wrap: wrap; }
+    .mods-tools .copyline .btn, #syncBtn { flex: 1; }
+    .copyline .input { min-width: 0; }
+    .row-switch select.input { max-width: 46%; }
+    .credit { margin: 6px auto 10px; }
+    .toast { bottom: calc(92px + env(safe-area-inset-bottom)); width: max-content; }
+    .drop-hint { display: none; }
+
+    /* нижня панель дій */
+    .mbar { display: flex; gap: 8px; align-items: center; position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 40;
+      padding: 8px; border-radius: 20px; background: rgba(20, 17, 28, .86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+    .mbar .btn { min-height: 52px; border-radius: 15px; }
+    .mbar .send { flex: 1; font-size: 16px; }
+    .mbar .send span { overflow: hidden; text-overflow: ellipsis; }
+    .mbar .sq { width: 52px; padding: 0; font-size: 20px; flex: none; }
+    .mbar .live-dot { position: relative; }
+    .mbar .live-dot::after { content: ""; position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .mbar .mprog { position: absolute; left: 14px; right: 14px; top: 2px; height: 3px; border-radius: 3px; background: var(--sun); transform-origin: left; transform: scaleX(0); transition: transform .2s; }
+    #prog { display: none; }
+  }
+  @media (max-width: 380px) {
+    .topbar .logo > div { display: none; }
+    .sres { grid-template-columns: 1fr 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -291,7 +362,7 @@
             <div class="drop" data-drop="image"></div>
             <div class="or">або посилання</div>
             <input class="input" type="url" data-url="image" placeholder="https://… (jpg, png, gif, webp)">
-            <div class="hint">Можна вставити скрін з буфера: просто натисни <b>Ctrl+V</b> будь-де на сторінці.</div>
+            <div class="hint kb-only">Можна вставити скрін з буфера: просто натисни <b>Ctrl+V</b> будь-де на сторінці.</div>
             <div class="search" data-search="image" data-target="image"></div>
           </div>
 
@@ -417,7 +488,7 @@
             <div class="empty" id="pvEmpty">Додай щось ліворуч, і тут з'явиться передпоказ</div>
             <div class="md-stage" id="pvStage"></div>
           </div>
-          <div class="pv-help" id="pvHelp" hidden>✋ Перетягни плашку мишкою, куди треба · тягни жовтий кутик ↘, щоб змінити розмір</div>
+          <div class="pv-help" id="pvHelp" hidden>✋ Перетягни плашку <span class="kb-only">мишкою</span><span class="touch-only">пальцем</span>, куди треба · тягни жовтий кутик ↘, щоб змінити розмір</div>
           <div class="pv-actions">
             <button class="btn ghost" id="resetBtn" title="Очистити форму">Очистити</button>
             <button class="btn primary big" id="sendBtn" disabled>
@@ -493,6 +564,15 @@
 
 <a class="credit glass" href="https://twitch.tv/mi_miracle" target="_blank" rel="noopener">🌻 створено <b>Mi_Miracle</b></a>
 <div class="glass toast" id="toast"></div>
+<nav class="mbar glass" id="mbar" hidden>
+  <span class="mprog" id="mProg"></span>
+  <button class="btn sq" id="mPv" title="Передпоказ">👁</button>
+  <button class="btn primary send" id="mSend" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+    <span id="mSendTxt">Показати на стрімі</span>
+  </button>
+  <button class="btn danger sq" id="mHide" title="Прибрати з екрана" disabled>✕</button>
+</nav>
 
 <script src="/assets/render.js"></script>
 <script src="/assets/secret.js"></script>
@@ -577,6 +657,35 @@
     if (err) { $('loginErr').hidden = false; $('loginErr').textContent = err; }
   }
 
+  // ═════ мобільна нижня панель: дзеркало кнопок «Показати» / «Прибрати» ═════
+  function initMobileBar() {
+    const bar = $('mbar'); bar.hidden = false;
+    const sync = () => {
+      $('mSend').disabled = $('sendBtn').disabled;
+      $('mSendTxt').textContent = $('sendTxt').textContent;
+      $('mHide').disabled = $('hideBtn').disabled;
+      $('mHide').classList.toggle('live-dot', !$('hideBtn').disabled);
+      const p = $('prog');
+      $('mProg').style.transform = `scaleX(${p.hidden ? 0 : (p.value || 0) / (p.max || 100)})`;
+    };
+    const mo = new MutationObserver(sync);
+    mo.observe($('sendBtn'), { attributes: true, attributeFilter: ['disabled'] });
+    mo.observe($('sendTxt'), { childList: true, characterData: true, subtree: true });
+    mo.observe($('hideBtn'), { attributes: true, attributeFilter: ['disabled'] });
+    mo.observe($('prog'), { attributes: true, attributeFilter: ['hidden', 'value'] });
+    $('prog').addEventListener('progress', sync);
+    setInterval(sync, 400); // value у <progress> змінюється як властивість, не атрибут
+    $('mSend').onclick = () => $('sendBtn').click();
+    $('mHide').onclick = () => $('hideBtn').click();
+    $('mPv').onclick = () => {
+      const scr = $('screen'), r = scr.getBoundingClientRect();
+      const visible = r.top >= 0 && r.bottom <= innerHeight;
+      if (visible) scrollTo({ top: 0, behavior: 'smooth' });
+      else scr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    sync();
+  }
+
   function showApp() {
     $('appView').hidden = false;
     // користувач
@@ -635,6 +744,7 @@
     $('sendBtn').onclick = send;
     $('resetBtn').onclick = () => resetForm(type);
     $('hideBtn').onclick = () => api('/api/hide', { method: 'POST' }).catch(e => toast(e.message, true));
+    initMobileBar();
     document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); });
     document.addEventListener('paste', e => {
       const f = [...(e.clipboardData?.files || [])][0];
@@ -759,7 +869,7 @@
     const d = document.querySelector(`[data-drop="${t}"]`); const f = files[t];
     d.classList.toggle('has', !!f);
     if (!f) {
-      d.innerHTML = `${svg('upload')}<div><b>Перетягни ${DROP_TXT[t]}</b> або натисни, щоб вибрати</div><div class="dim" style="margin-top:4px">або <span class="kbd">Ctrl</span>+<span class="kbd">V</span> · до ${cfg.maxUploadMb} МБ</div>`;
+      d.innerHTML = `${svg('upload')}<div><b class="kb-only">Перетягни ${DROP_TXT[t]}</b><span class="kb-only"> або натисни, щоб вибрати</span><b class="touch-only">Натисни, щоб вибрати ${DROP_TXT[t]}</b></div><div class="dim" style="margin-top:4px"><span class="kb-only">або <span class="kbd">Ctrl</span>+<span class="kbd">V</span> · </span>до ${cfg.maxUploadMb} МБ</div>`;
     } else {
       d.innerHTML = `<div class="fi">${svg(t)}</div><div class="fn"><div></div><div class="dim"></div></div><button class="btn icon ghost" data-clear title="Прибрати">✕</button>`;
       d.querySelector('.fn div').textContent = f.name || 'вставлено з буфера';
