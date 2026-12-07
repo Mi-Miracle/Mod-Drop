@@ -70,6 +70,8 @@
   .gres .r .tt { padding: 6px 8px 0; font-size: 12px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .gres .r .ch { padding: 2px 8px 8px; font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sres .r:hover { border-color: rgba(255,197,49,.5); }
+  .sres .r.noimg img, .gres .r.noimg img { background: linear-gradient(135deg,#2a2438,#15131d); }
+  .sres .r.noimg::before, .gres .r.noimg::before { content: "🎞"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; opacity: .5; }
   .sres .r.sel { border-color: var(--sun); box-shadow: 0 0 0 3px rgba(255,197,49,.25); }
   .sres.yt { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); max-height: 460px; }
   .sres.yt .r { aspect-ratio: auto; background: rgba(255,255,255,.04); text-align: left; color: var(--text); font: inherit; }
@@ -1114,16 +1116,42 @@
   const KIND_TARGET = { image: 'image', gif: 'gif', youtube: 'video', music: 'audio', clips: 'video' };
   const wide = k => k === 'youtube' || k === 'clips' || k === 'music';
 
+  // ── GIF у пошуку: спершу статична мініатюра (вона завжди є на CDN пошуковика),
+  //    а анімація підвантажується у фоні, коли плитку видно, і підміняється лише після успішного завантаження.
+  //    Раніше бралася одразу повна гіфка зі стороннього сайту: якщо сайт її не віддавав, плитка зникала.
+  let gifActive = 0; const gifWait = [];
+  const gifIO = 'IntersectionObserver' in window
+    ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { gifIO.unobserve(e.target); gifWait.push(e.target); gifPump(); } }), { rootMargin: '150px' })
+    : null;
+  function gifPump() {
+    while (gifActive < 4 && gifWait.length) {
+      const b = gifWait.shift();
+      if (!b.isConnected || !b._anim) continue;
+      gifActive++;
+      const pre = new Image(); pre.referrerPolicy = 'no-referrer'; pre.decoding = 'async';
+      let done = false;
+      const fin = ok => {
+        if (done) return; done = true; clearTimeout(to); gifActive--;
+        if (ok && b.isConnected) { const img = b.querySelector('img'); img._fellBack = true; img.src = pre.src; b.classList.remove('noimg'); }
+        gifPump();
+      };
+      const to = setTimeout(() => { pre.removeAttribute('src'); fin(false); }, 12000);
+      pre.onload = () => fin(true); pre.onerror = () => fin(false);
+      pre.src = b._anim;
+    }
+  }
   function tile(it, kind, onPick) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'r'; b.title = it.title || '';
     const img = document.createElement('img'); img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.decoding = 'async';
-    img.src = it.thumb;
-    // анімоване прев'ю GIF; якщо сайт не віддає — показуємо статичну мініатюру
+    const anim = kind === 'gif' && it.still && it.still !== it.thumb ? it.thumb : '';
+    img.src = anim ? it.still : it.thumb;
     img.onerror = () => {
-      if (it.still && img.src !== it.still) img.src = it.still;
-      else if (wide(kind)) { img.removeAttribute('src'); img.style.background = 'linear-gradient(135deg,#2a2438,#15131d)'; img.alt = ''; }
-      else b.remove();   // картинка/GIF без превʼю — немає сенсу показувати
+      // один запасний варіант — статична мініатюра (без зациклення)
+      if (!img._fellBack && it.still && img.getAttribute('src') !== it.still) { img._fellBack = true; img.src = it.still; return; }
+      if (wide(kind) || kind === 'gif') { img.removeAttribute('src'); b.classList.add('noimg'); img.alt = ''; }
+      else b.remove();   // картинка без превʼю — немає сенсу показувати
     };
+    if (anim) { b._anim = anim; if (gifIO) gifIO.observe(b); else { gifWait.push(b); setTimeout(gifPump); } }
     b.appendChild(img);
     if (wide(kind)) {
       if (it.duration) { const d = document.createElement('span'); d.className = 'd'; d.textContent = it.duration; b.appendChild(d); }
