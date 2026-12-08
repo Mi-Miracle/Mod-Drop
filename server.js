@@ -66,6 +66,7 @@ const DEFAULTS = () => ({
   obsHost: 'localhost', obsPort: 4455, obsPassword: '',   // OBS WebSocket (для «📸 Скрін моменту»)
   bcAuth: null,           // дозвіл стрімера на мітки в записі: { id, login, refresh }
   mascot: { enabled: false, corner: 'bl', size: 'm', drops: true, voice: true, modsToggle: true },   // 🌻 маскот на оверлеї
+  shiftNote: { text: '', by: '', name: '', at: 0 },   // 🔄 нотатка зміни для модерів
   ttsModChat: false,      // читати стрімеру голосом чат модерів (у вікні «Тільки для тебе»)
   templates: DEFAULT_TEMPLATES(),
 });
@@ -87,7 +88,7 @@ let adminToken = null;       // сесія сторінки налаштуван
 let sessionMw = null;
 const tunnel = { status: 'off', url: '', error: '', listener: null };
 
-const state = { enabled: true, current: null, history: [], queue: [], queuePaused: false, privateFeed: [], drawings: [] };
+const state = { enabled: true, current: null, history: [], queue: [], queuePaused: false, privateFeed: [], drawings: [], panic: false };
 let hideTimer = null, advanceTimer = null;
 const dropLog = new DropLog(path.join(DATA_DIR, 'log.enc'));
 const modChat = new ModChat(path.join(DATA_DIR, 'modchat.enc'));
@@ -141,6 +142,8 @@ function sanitizeConfig(input, base) {
   c.obsHost = String(c.obsHost || 'localhost').replace(/[^\w.\-:[\]]/g, '').slice(0, 100) || 'localhost';
   c.obsPort = Math.min(65535, Math.max(1, Number(c.obsPort) || 4455));
   { const m = c.mascot && typeof c.mascot === 'object' ? c.mascot : {};
+    { const sn = c.shiftNote && typeof c.shiftNote === 'object' ? c.shiftNote : {};
+      c.shiftNote = { text: String(sn.text || '').slice(0, 600), by: String(sn.by || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25), name: String(sn.name || '').slice(0, 40), at: Number(sn.at) || 0 }; }
     c.mascot = { enabled: m.enabled === true, corner: m.corner === 'br' ? 'br' : 'bl', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', drops: m.drops !== false, voice: m.voice !== false, modsToggle: m.modsToggle !== false }; }
   c.obsPassword = String(c.obsPassword || '').slice(0, 200);
   c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300) } : null;
@@ -316,7 +319,7 @@ function lockService() {
   hotkeys.stop(); chat.stop(); dropLog.close(); modChat.close();
   for (const c of privateClients) { try { c.end(); } catch {} } privateClients.clear();
   cfg = null; masterPassword = null; adminToken = null; sessionMw = null;
-  state.current = null; state.queue = []; state.queuePaused = false; state.privateFeed = []; clearDrawings();
+  state.current = null; state.queue = []; state.queuePaused = false; state.privateFeed = []; state.panic = false; clearDrawings();
   clearTimeout(persistTimer);
   for (const c of [...overlayClients, ...panelClients.keys()]) { try { c.end(); } catch {} }
   overlayClients.clear(); panelClients.clear();
@@ -336,6 +339,7 @@ function publicState() {
     chatCommands: cfg ? cfg.chatCommands : false,
     online: onlineList(),
     defaultCooldown: cfg ? cfg.defaultCooldown : 0,
+    panic: state.panic, shiftNote: cfg ? cfg.shiftNote : null,
     mascotOn: !!(cfg && cfg.mascot.enabled),
     mascotModsToggle: !!(cfg && cfg.mascot.modsToggle),
     canMark: !!(cfg && cfg.bcAuth), canSnap: obsOk,
@@ -343,7 +347,7 @@ function publicState() {
 }
 function broadcastPanels() { const s = publicState(); for (const c of panelClients.keys()) sse(c, 'state', s); mascotSync(); }
 // 🌻 стан маскота для оверлею: налаштування + чи «спить» (прийом вимкнено або черга на паузі)
-const mascotState = () => (cfg ? { ...cfg.mascot, sleep: !state.enabled || state.queuePaused } : { enabled: false });
+const mascotState = () => (cfg ? { ...cfg.mascot, enabled: cfg.mascot.enabled && !state.panic, sleep: !state.enabled || state.queuePaused } : { enabled: false });
 let lastMascot = '';
 function mascotSync(force) {
   const m = mascotState(), k = JSON.stringify(m);
@@ -1226,6 +1230,7 @@ app.post('/api/show', requireUser, (req, res) => {
       canSend(req.user);
       const item = await buildItem(req);
       const via = (req.body || {}).via === 'template' ? 'template' : 'panel';
+      if (isReh(req)) { rehearsalShow(item); return res.json({ ok: true, item, rehearsal: true }); }
       const queued = submit(item, req.user, via, nowFlag(req));
       res.json({ ok: true, item, queued, private: !!item.private });
     } catch (e) {
@@ -1248,6 +1253,7 @@ app.post('/api/reshow/:id', requireUser, async (req, res) => {
     const item = state.history.find(i => i.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Не знайдено' });
     const it = privFlag(req, await freshen(cloneFor(item, req.user)));
+    if (isReh(req)) { rehearsalShow(it); return res.json({ ok: true, rehearsal: true }); }
     const queued = submit(it, req.user, 'reshow', nowFlag(req));
     res.json({ ok: true, queued, private: !!it.private });
   } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Щось пішло не так' }); }
@@ -1361,6 +1367,7 @@ app.post('/api/favorites/:fid/send', requireUser, async (req, res) => {
   try {
     canSend(req.user);
     const it = privFlag(req, await freshen(cloneFor(f, req.user)));
+    if (isReh(req)) { rehearsalShow(it); return res.json({ ok: true, rehearsal: true }); }
     const queued = submit(it, req.user, 'fav', nowFlag(req));
     res.json({ ok: true, queued, private: !!it.private });
   } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Щось пішло не так' }); }
@@ -1424,6 +1431,7 @@ app.post('/api/draw', requireUser, (req, res) => {
   if (!shapes.length) return res.status(400).json({ error: 'Порожній малюнок' });
   const ttl = num((req.body || {}).ttl, 0, 600) ?? 10;
   const d = { id: crypto.randomBytes(6).toString('hex'), by: { login: by.login, name: by.name, color: by.color }, shapes, ttl, at: now };
+  if (isReh(req)) { rehearsal.drawings.push(d); if (rehearsal.drawings.length > DRAW_MAX_GROUPS) rehearsal.drawings.shift(); rehSend('draw', d); return res.json({ ok: true, id: d.id, rehearsal: true }); }
   state.drawings.push(d);
   while (state.drawings.length > DRAW_MAX_GROUPS) removeDrawing(state.drawings[0].id);
   if (ttl > 0) drawTimers.set(d.id, setTimeout(() => removeDrawing(d.id), ttl * 1000));
@@ -1439,9 +1447,43 @@ app.post('/api/draw/:id/delete', requireUser, (req, res) => {
   removeDrawing(d.id); res.json({ ok: true });
 });
 app.post('/api/draw/clear', requireUser, (req, res) => {
+  if (isReh(req)) { const n = rehearsal.drawings.length; rehearsal.drawings = []; rehSend('drawclear', { login: '' }); return res.json({ ok: true, removed: n, rehearsal: true }); }
   const all = isTrue((req.body || {}).all) && req.user.role === 'broadcaster';
   const n = clearDrawings(all ? '' : req.user.login);
   res.json({ ok: true, removed: n });
+});
+
+// ═════ 🚨 Паніка: миттєво прибрати все з екрана ═════
+app.post('/api/panic', requireUser, (req, res) => {
+  state.panic = true; state.queuePaused = true;
+  clearTimeout(hideTimer); clearTimeout(advanceTimer);
+  state.current = null; state.queue = [];
+  broadcastOverlay('hide', { reason: 'panic' });
+  clearDrawings();                       // стирає малюнки + шле overlay drawclear
+  broadcastOverlay('panic', { on: true });
+  mascotSync(true);                      // маскот сховається (panic у mascotState)
+  const by = byOf(req.user);
+  chatSystem({ ...by, role: req.user.role }, '🚨 ' + by.name + ' натиснув ПАНІКУ — екран очищено', { kind: 'panic' });
+  notify(subLogins().filter(l => l !== req.user.login && hasAccessNow(l)), 'other', { title: '🚨 Паніка', body: by.name + ' очистив екран', tag: 'md-panic' });
+  broadcastPanels();
+  console.log('🚨 ПАНІКА від', req.user.login);
+  res.json({ ok: true });
+});
+app.post('/api/panic/off', requireUser, requireSettings, (req, res) => {
+  state.panic = false; state.queuePaused = false;
+  broadcastOverlay('panic', { on: false });
+  mascotSync(true); broadcastPanels(); scheduleAdvance();
+  res.json({ ok: true });
+});
+
+// ═════ 🔄 Нотатка зміни ═════
+app.post('/api/note', requireUser, (req, res) => {
+  const text = String((req.body || {}).text || '').replace(/\r/g, '').trim().slice(0, 600);
+  const by = byOf(req.user);
+  cfg.shiftNote = { text, by: by.login, name: by.name, at: text ? Date.now() : 0 };
+  persistSoon(); broadcastPanels();
+  if (text) notify(subLogins().filter(l => l !== req.user.login && hasAccessNow(l)), 'other', { title: '🔄 Нотатка зміни від ' + by.name, body: text.slice(0, 160), tag: 'md-note' });
+  res.json({ ok: true });
 });
 
 // ═════ 🌻 Маскот ═════
@@ -1485,6 +1527,7 @@ app.post('/api/mascot/say', requireUser, async (req, res) => {
   let audio = '';
   if (cfg.mascot.voice) { try { audio = (await tts.speak(text, cfg.ttsVoice, cfg.ttsRate)).src; } catch (e) { console.warn('🌻 голос:', e.message); } }
   const by = byOf(u);
+  if (isReh(req)) { rehSend('mascotsay', { text, from: '🌻 від ' + by.name, audio }); return res.json({ ok: true, voiced: !!audio, rehearsal: true }); }
   broadcastOverlay('mascotsay', { text, from: '🌻 від ' + by.name, audio });
   dropLog.add({ id: rand(6), via: 'mascot', type: 'text', by: { login: by.login, name: by.name, color: by.color || '' }, label: '🌻 ' + text, note: '', queued: 0, item: null });
   res.json({ ok: true, voiced: !!audio });
@@ -1640,6 +1683,7 @@ app.post('/api/log/:lid/reshow', requireUser, requireSettings, async (req, res) 
   if (e.item.local && !fs.existsSync(path.join(UPLOAD_DIR, e.item.local))) return res.status(410).json({ error: 'Файл уже видалено з ПК (завантажені файли зберігаються недовго)' });
   try {
     const it = privFlag(req, await freshen(cloneFor(e.item, req.user)));
+    if (isReh(req)) { rehearsalShow(it); return res.json({ ok: true, rehearsal: true }); }
     const queued = submit(it, req.user, 'log', nowFlag(req));
     res.json({ ok: true, queued, private: !!it.private });
   } catch (er) { res.status(400).json({ error: er instanceof UserError ? er.message : 'Щось пішло не так' }); }
@@ -1925,6 +1969,27 @@ function checkKey(req, res, next) {
   next();
 }
 // сторінку оверлею віддаємо завжди — вона сама чекатиме, поки сервіс розблокують
+// ═════ 🎭 Режим репетиції: окрема «тренувальна» сцена, нічого не йде на стрім ═════
+const rehearsalClients = new Set();
+const rehearsal = { current: null, drawings: [], timer: null };
+const rehSend = (event, data) => { for (const c of rehearsalClients) sse(c, event, data); };
+function rehearsalShow(item) {
+  clearTimeout(rehearsal.timer);
+  rehearsal.current = { ...item, shownAt: Date.now() };
+  rehSend('show', rehearsal.current);
+  if (item.duration > 0) rehearsal.timer = setTimeout(() => { rehearsal.current = null; rehSend('hide', { reason: 'timeout' }); }, item.duration * 1000 + 800);
+  return 0;
+}
+const isReh = req => isTrue((req.body || {}).rehearsal);
+app.get('/rehearsal', (req, res) => res.sendFile(path.join(__dirname, 'public', 'overlay.html')));
+app.get('/rehearsal/events', requireUser, (req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  if (rehearsal.current) sse(res, 'show', rehearsal.current);
+  sse(res, 'drawsync', { list: rehearsal.drawings });
+  sse(res, 'mascot', cfg ? { ...cfg.mascot, enabled: cfg.mascot.enabled, sleep: false } : { enabled: false });
+  rehearsalClients.add(res);
+  req.on('close', () => rehearsalClients.delete(res));
+});
 app.get('/overlay', (req, res) => res.sendFile(path.join(__dirname, 'public', 'overlay.html')));
 app.get('/overlay/events', checkKey, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
@@ -1955,9 +2020,9 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'panel.html'));
 });
 
-setInterval(() => { for (const c of [...overlayClients, ...privateClients, ...panelClients.keys()]) c.write(': ping\n\n'); }, 25000);
+setInterval(() => { for (const c of [...overlayClients, ...privateClients, ...rehearsalClients, ...panelClients.keys()]) c.write(': ping\n\n'); }, 25000);
 setInterval(() => {
-  const all = [...state.history, ...state.queue, ...state.privateFeed, ...(cfg ? cfg.favorites : []), ...(state.current ? [state.current] : [])];
+  const all = [...state.history, ...state.queue, ...state.privateFeed, ...(cfg ? cfg.favorites : []), ...(state.current ? [state.current] : []), ...(rehearsal.current ? [rehearsal.current] : [])];
   const keep = new Set(all.map(i => i.local).filter(Boolean));
   // озвучка й скріни в чаті модерів теж потрібні, поки на них посилаються
   for (const i of all) if (i.tts && i.tts.src) keep.add(i.tts.src.replace('/media/', ''));

@@ -443,6 +443,24 @@
   .mprev .mdm-bubble { font-size: 15px; padding: 9px 13px; max-width: 220px; }
   .mprev .mdm-bubble small { font-size: 11px; }
 
+  /* ── 🚨 паніка ── */
+  .qb.panic { background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; border-color: transparent; font-weight: 800; }
+  .qb.panic:hover { filter: brightness(1.08); }
+  .panic-ban { display: flex; align-items: center; gap: 12px; justify-content: center; margin-bottom: 18px; padding: 12px 16px; border-radius: 16px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #ef4444, #b91c1c); border: 0; }
+  .panic-ban .btn { background: rgba(255,255,255,.2); color: #fff; border-color: transparent; }
+  /* ── 🎭 репетиція ── */
+  .qb#rehearseBtn.on { background: linear-gradient(135deg,#a78bfa,#7c5cf0); color:#fff; border-color:transparent; }
+  .reh-ban { display:flex; align-items:center; justify-content:center; text-align:center; margin-bottom:18px; padding:11px 16px; border-radius:16px; font-weight:800; color:#fff; background:linear-gradient(135deg,#a78bfa,#7c5cf0); border:0; }
+  .reh.card { outline: 2px solid rgba(167,139,250,.5); outline-offset:-2px; }
+  #rehearseFrame { display:block; width:100%; height:300px; border:0; border-radius:14px; background:#0c0b12; }
+  /* ── 🔄 нотатка зміни ── */
+  .noteBox.has { border-color: rgba(255,197,49,.45); box-shadow: 0 0 0 1px rgba(255,197,49,.25); }
+  .noteview { white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.5; color: var(--text); padding: 2px 2px 4px; }
+  .noteview.empty { color: var(--dim); font-style: italic; }
+  .noteedit textarea { resize: vertical; }
+  .noteedit-act { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .noteedit-act .btn { padding: 7px 12px; font-size: 13px; }
+
   /* ═════ Мобільна версія ═════ */
   .mbar { display: none; }
   .touch-only { display: none; }
@@ -567,6 +585,7 @@
       <span class="chip" id="liveChip"><span class="dot"></span><span id="liveTxt">…</span></span>
       <label class="mycolor" id="myColorBox" hidden title="Твій колір на плашці «від кого»"><input type="color" id="myColor"><button type="button" id="myColorReset" title="Повернути колір з Twitch" hidden>↺</button></label>
       <div class="user" id="userBox"></div>
+      <button class="btn ghost icon" id="langBtn" title="Мова / Language">🌐<span style="font-weight:800;font-size:12px"></span></button>
       <button class="btn ghost icon" id="logoutBtn" title="Вийти">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
       </button>
@@ -581,10 +600,14 @@
       <button class="btn qb" type="button" id="mascotTgl" hidden title="Показати / сховати маскота-соняшника на стрімі">🌻 <span>Маскот</span></button>
       <button class="btn qb" type="button" id="mascotBtn" hidden title="Маскот-соняшник скаже твій текст на стрімі">💬 <span>Сказати</span></button>
       <button class="btn qb ptt" type="button" id="pttBtn" title="Затисни й говори: стрімер чує тебе наживо, глядачі — ні">📻 <span>Рація</span></button>
+      <button class="btn qb" type="button" id="rehearseBtn" title="Режим репетиції: усе, що надсилаєш, іде в тренувальне вікно, а не на стрім">🎭 <span>Репетиція</span></button>
+      <button class="btn qb panic" type="button" id="panicBtn" title="НЕГАЙНО прибрати все з екрана: дроп, малюнки, маскота. Для надзвичайних випадків">🚨 <span>Паніка</span></button>
     </div>
 
     <div class="glass off-banner" id="pauseBanner" hidden></div>
     <div class="glass off-banner" id="offBanner" hidden>⏸ Стрімер тимчасово вимкнув показ. Надіслати поки не вийде.</div>
+    <div class="glass panic-ban" id="panicBan" hidden><span>🚨 Паніка: екран очищено, нове притримано</span><button class="btn" type="button" id="panicOff" hidden>✅ Відновити показ</button></div>
+    <div class="glass reh-ban" id="rehearseBan" hidden>🎭 Режим репетиції — усе, що ти надсилаєш, іде у тренувальне вікно, на стрім нічого не потрапляє</div>
 
     <div class="main">
       <!-- ── Ліва колонка: що надсилаємо ── -->
@@ -787,6 +810,22 @@
           <span class="pulse"></span>
           <div class="what"><b id="nowTitle">На екрані нічого</b><span id="nowSub">Тут буде видно, що зараз показується</span></div>
           <button class="btn danger" id="hideBtn" disabled>✕ Прибрати</button>
+        </div>
+
+        <div class="glass card reh" id="rehearseBox" hidden>
+          <div class="card-title">🎭 Репетиція <span class="sub">тренуйся — на стрім не йде</span><button class="btn ghost" id="rehExit" style="margin-left:auto;padding:5px 10px;font-size:12px">Вийти</button></div>
+          <iframe id="rehearseFrame" title="Репетиція"></iframe>
+          <div class="hint">Усе, що надсилаєш і малюєш зараз, показується тут, а не на стрімі. Зручно вчити нових модерів.</div>
+        </div>
+
+        <div class="glass card noteBox" id="noteBox" hidden>
+          <div class="card-title">🔄 Нотатка зміни <span class="sub" id="noteBy"></span>
+            <button class="btn ghost" id="noteEdit" style="margin-left:auto;padding:5px 10px;font-size:12px">✏️ Змінити</button></div>
+          <div class="noteview" id="noteView"></div>
+          <div class="noteedit" id="noteEditBox" hidden>
+            <textarea class="input" id="noteText" rows="3" maxlength="600" placeholder="Лиши нотатку наступній зміні: що пильнувати, плани на стрім…"></textarea>
+            <div class="noteedit-act"><button class="btn sky" type="button" id="noteSave">Зберегти</button><button class="btn ghost" type="button" id="noteClear">Очистити</button><button class="btn ghost" type="button" id="noteCancel">Скасувати</button></div>
+          </div>
         </div>
 
         <div class="glass card" id="privBox" hidden>
@@ -993,6 +1032,45 @@
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
   };
   const svg = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
+  // ═════ 🌐 Мова / Language ═════
+  const I18N = { en: {"панель модерів": "moderators' panel", "стрімер": "streamer", "модератор": "moderator", "Повернутися до налаштувань": "Back to settings", "Налаштування": "Settings", "Чат модерів": "Mod chat", "Твій колір на плашці «від кого»": "Your colour on the “from” label", "Повернути колір з Twitch": "Reset to the Twitch colour", "Вийти": "Exit", "Сервіс ще не запущено": "Service not running yet", "Стрімер має відкрити програму на своєму комп'ютері і розблокувати її. Спробуй трохи пізніше.": "The streamer needs to open the app on their computer and unlock it. Try again a little later.", "Оновити": "Refresh", "Мітка": "Marker", "Скрін": "Snapshot", "Маскот": "Mascot", "Сказати": "Say", "Рація": "Walkie", "Репетиція": "Rehearsal", "Паніка": "Panic", "Поставити мітку в записі стріму (для нарізок)": "Mark the stream recording (for clips)", "Скрін того, що зараз на стрімі → у чат модерів": "Snapshot of what's live now → to the mod chat", "Показати / сховати маскота-соняшника на стрімі": "Show / hide the sunflower mascot on stream", "Маскот-соняшник скаже твій текст на стрімі": "The sunflower mascot says your text on stream", "Затисни й говори: стрімер чує тебе наживо, глядачі — ні": "Hold and talk: the streamer hears you live, viewers don't", "Режим репетиції: усе, що надсилаєш, іде в тренувальне вікно, а не на стрім": "Rehearsal mode: everything you send goes to a practice window, not to the stream", "НЕГАЙНО прибрати все з екрана: дроп, малюнки, маскота. Для надзвичайних випадків": "Instantly clear everything from the screen: drop, drawings, mascot. For emergencies", "Хто зараз у панелі": "Who's in the panel now", "⏸ Стрімер тимчасово вимкнув показ. Надіслати поки не вийде.": "⏸ The streamer has paused display. You can't send for now.", "🚨 Паніка: екран очищено, нове притримано": "🚨 Panic: screen cleared, new items held", "✅ Відновити показ": "✅ Resume display", "🎭 Режим репетиції — усе, що ти надсилаєш, іде у тренувальне вікно, на стрім нічого не потрапляє": "🎭 Rehearsal mode — everything you send goes to a practice window; nothing reaches the stream", "🔎 Шукати всюди: картинки, GIF, YouTube, кліпи каналу…": "🔎 Search everywhere: images, GIFs, YouTube, channel clips…", "Знайти": "Search", "Картинка": "Image", "Відео": "Video", "Аудіо": "Audio", "Текст": "Text", "Стаття": "Article", "Малювати": "Draw", "Улюблене": "Favourites", "або посилання": "or a link", "або свій файл / посилання": "or your own file / link", "Можна вставити скрін з буфера: просто натисни": "You can paste a screenshot from the clipboard: just press", "будь-де на сторінці.": "anywhere on the page.", "YouTube, Twitch, Vimeo, TikTok, Streamable або .mp4": "YouTube, Twitch, Vimeo, TikTok, Streamable or .mp4", "Відтворення": "Playback", "Почати з (хв:сек)": "Start at (min:sec)", "Без звуку": "Muted", "Відео піде беззвучно": "The video plays without sound", "YouTube (тільки звук) або .mp3 / .ogg / .wav": "YouTube (audio only) or .mp3 / .ogg / .wav", "🎙 Записати голосове": "🎙 Record a voice clip", "🎵 Назва треку": "🎵 Track title", "визначиться автоматично": "detected automatically", "Виконавець": "Artist", "необов'язково": "optional", "Назва і виконавець підтягуються з тегів MP3 або з YouTube. Можна змінити вручну.": "Title and artist are pulled from MP3 tags or YouTube. You can edit them by hand.", "⚡ Шаблони": "⚡ Templates", "· клік — вставити, подвійний клік — одразу на стрім": "· click to insert, double-click to send to the stream", "Заголовок": "Title", "Напр.: Підказка до боса": "e.g. Boss hint", "Що треба пояснити стрімеру…": "What to explain to the streamer…", "🗣 Озвучити голосом": "🗣 Read aloud", "Голос": "Voice", "▶ Прослухати": "▶ Preview", "Прослухати, як звучатиме": "Preview how it will sound", "💾 Зберегти як шаблон": "💾 Save as a template", "Шаблони спільні для всіх модерів": "Templates are shared by all mods", "Посилання на статтю / сторінку": "Link to an article / page", "Як показати": "How to show", "📄 Сторінка з картинками": "📄 Page with images", "🗂 Картка (заголовок + опис)": "🗂 Card (title + description)", "«Сторінка» — справжній вигляд сайту, який плавно гортається вниз під час показу.": "“Page” is the real look of the site, scrolling smoothly down while shown.", "Свій заголовок (інакше візьметься зі сторінки)": "Custom title (otherwise taken from the page)", "Свій опис (необов'язково)": "Custom description (optional)", "Малюй просто в передпоказі": "Draw right in the preview", "праворуч": "on the right", "нижче": "below", ": під ним видно стрім (із затримкою в кілька секунд). Стрілки, кола й підписи з'являються поверх гри.": ": the stream shows underneath it (a few seconds delayed). Arrows, circles and labels appear over the game.", "Інструмент": "Tool", "✏️ Олівець": "✏️ Pen", "🖍 Маркер": "🖍 Highlighter", "➜ Стрілка": "➜ Arrow", "◯ Коло": "◯ Circle", "▭ Рамка": "▭ Box", "🔤 Текст": "🔤 Text", "Колір": "Colour", "Товщина": "Thickness", "Тонка": "Thin", "Середня": "Medium", "Товста": "Thick", "Скільки тримати на екрані": "How long to keep it on screen", "5 секунд": "5 seconds", "10 секунд": "10 seconds", "20 секунд": "20 seconds", "15 секунд": "15 seconds", "30 секунд": "30 seconds", "1 хвилина": "1 minute", "2 хвилини": "2 minutes", "5 хвилин": "5 minutes", "Поки не зітруть": "Until erased", "⚡ Наживо": "⚡ Live", "Кожна лінія одразу йде на стрім. Вимкни, щоб спершу намалювати все, а тоді показати разом": "Each line goes to the stream at once. Turn it off to draw everything first, then show it together", "📺 Стрім під малюнком": "📺 Stream under the drawing", "Плеєр Twitch у передпоказі, щоб влучати куди треба": "A Twitch player in the preview so you aim where you need to", "↶ Скасувати": "↶ Undo", "🧽 Стерти мої": "🧽 Erase mine", "🧹 Стерти все": "🧹 Erase all", "⛶ На весь екран": "⛶ Fullscreen", "✕ Прибрати скрін з фону": "✕ Remove the background snapshot", "Натисни ⭐ біля будь-чого в «Нещодавніх», щоб зберегти сюди. Тут вибери, що показати, і тисни «Показати на стрімі».": "Tap ⭐ next to anything in “Recent” to save it here. Then pick what to show and press “Show on stream”.", "🔎 Фільтр за назвою…": "🔎 Filter by name…", "Оформлення": "Appearance", "💬 Пояснення для стрімера": "💬 Note for the streamer", "Напр.: ось як пройти цю загадку": "e.g. here's how to solve this puzzle", "Де показати": "Where to show", "Лівий верхній кут": "Top-left", "Згори": "Top", "Правий верхній кут": "Top-right", "Ліворуч": "Left", "По центру": "Centre", "Праворуч": "Right", "Лівий нижній кут": "Bottom-left", "Знизу": "Bottom", "Правий нижній кут": "Bottom-right", "Авто": "Auto", "Розмір на екрані": "On-screen size", "🖼 Рамка": "🖼 Frame", "Відправника завжди видно в історії": "The sender is always visible in history", "Повна": "Full", "Рамка і «від кого»": "Frame and “from”", "Без імені": "No name", "Рамка без шапки «від кого»": "Frame without the “from” header", "Без рамки": "No frame", "Тільки сам контент: без рамки, фону й підпису": "Content only: no frame, background or caption", "✨ Ефект появи": "✨ Reveal effect", "Авто (під позицію)": "Auto (by position)", "Ковзання з краю": "Slide from the edge", "Поп з відскоком": "Pop with a bounce", "3D-фліп": "3D flip", "Кіно-зум": "Cinematic zoom", "Розгортання": "Unfold", "Глітч": "Glitch", "Без ефекту": "No effect", "Скільки показувати": "How long to show", "Поки не приберуть": "Until removed", "👁 Передпоказ": "👁 Preview", "так це виглядатиме на стрімі": "this is how it'll look on stream", "Програти ефект ще раз": "Play the effect again", "Додай щось ліворуч, і тут з'явиться передпоказ": "Add something on the left and the preview will appear here", "✋ Перетягни плашку": "✋ Drag the card", "мишкою": "with the mouse", "пальцем": "with your finger", "куди треба · тягни жовтий кутик ↘, щоб змінити розмір": "wherever you need · drag the yellow corner ↘ to resize", "Очистити": "Clear", "Очистити форму": "Clear the form", "Показати на стрімі": "Show on stream", "Не піде на стрім: стрімер побачить і почує це тільки у своєму вікні «Тільки для тебе»": "Won't go to the stream: the streamer sees and hears this only in their “Just for you” window", "🔒 Тільки для стрімера (не на стрім)": "🔒 Streamer only (not on stream)", "Покаже одразу, замінивши те, що зараз на екрані, і не чекатиме черги": "Shows at once, replacing what's on screen, without waiting in the queue", "⚡ Одразу, повз чергу": "⚡ Now, skip the queue", "Ctrl + Enter — швидко надіслати": "Ctrl + Enter — send quickly", "На екрані нічого": "Nothing on screen", "Тут буде видно, що зараз показується": "Shows what's currently on screen", "✕ Прибрати": "✕ Remove", "🎭 Репетиція": "🎭 Rehearsal", "тренуйся — на стрім не йде": "practice — not sent to the stream", "Усе, що надсилаєш і малюєш зараз, показується тут, а не на стрімі. Зручно вчити нових модерів.": "Everything you send and draw now shows here, not on the stream. Handy for training new mods.", "🔄 Нотатка зміни": "🔄 Shift note", "✏️ Змінити": "✏️ Edit", "Лиши нотатку наступній зміні: що пильнувати, плани на стрім…": "Leave a note for the next shift: what to watch for, plans for the stream…", "Зберегти": "Save", "Скасувати": "Cancel", "🔒 Тільки для тебе": "🔒 Just for you", "на стрімі цього немає": "this is not on the stream", "📋 Черга": "📋 Queue", "⏸ Пауза": "⏸ Pause", "Прибрати все з черги": "Clear the whole queue", "⏸ Черга на паузі: нове чекає, поки стрімер не продовжить": "⏸ Queue paused: new items wait until the streamer resumes", "Порожньо. Якщо на екрані вже щось є, нове стане сюди й покажеться слідом.": "Empty. If something's already on screen, new items land here and show next.", "🤫 Чат модерів": "🤫 Mod chat", "глядачі не бачать": "viewers can't see it", "Напиши модерам…": "Message the mods…", "Enter — надіслати, Shift+Enter — новий рядок": "Enter — send, Shift+Enter — new line", "📱 Застосунок і сповіщення": "📱 App & notifications", "📲 Встановити": "📲 Install", "💬 Чат модерів": "💬 Mod chat", "Нові повідомлення від модерів": "New messages from mods", "🔔 Усе інше": "🔔 Everything else", "Дропи, черга, пауза, вимкнення прийому": "Drops, queue, pause, intake off", "🔔 Надіслати тестове": "🔔 Send a test", "🕘 Нещодавні": "🕘 Recent", "↻ — показати ще раз": "↻ — show again", "📋 Скопійовано": "📋 Copied", "Не вдалося скопіювати": "Couldn't copy", "🔄 Нотатку збережено": "🔄 Shift note saved", "Нотатку очищено": "Shift note cleared", "Права змінено, оновлюю панель…": "Permissions changed, reloading the panel…", "Відпусти, щоб додати 🌻": "Drop to add 🌻", "На екрані нічого · черга на паузі": "Nothing on screen · queue paused", "Зачекай": "Wait", "с": "s", "⏸ Призупинено": "⏸ Paused", "⚡ Малюй — одразу на стрімі": "⚡ Draw — straight to the stream", "Показати малюнок": "Show the drawing", "🔒 Надіслати стрімеру": "🔒 Send to the streamer", "Надсилаю…": "Sending…"} };
+  let LANG = 'uk';
+  try { LANG = localStorage.getItem('md_lang') || 'uk'; } catch {}
+  if (!I18N[LANG]) LANG = 'uk';
+  const tr = s => {
+    if (LANG === 'uk' || s == null) return s;
+    const d = I18N[LANG]; if (!d) return s;
+    const k = String(s).trim();
+    const v = d[k];
+    return v ? String(s).replace(k, v) : s;
+  };
+  function i18nScan(root) {
+    if (LANG === 'uk') return;
+    const d = I18N[LANG]; if (!d) return;
+    root = root || document.getElementById('appView'); if (!root) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = []; let n; while ((n = w.nextNode())) nodes.push(n);
+    for (const node of nodes) {
+      const k = node.nodeValue.trim();
+      if (k && d[k]) node.nodeValue = node.nodeValue.replace(k, d[k]);
+    }
+    root.querySelectorAll('[placeholder],[title]').forEach(el => {
+      for (const a of ['placeholder', 'title']) {
+        const v = el.getAttribute(a); if (!v) continue;
+        const t2 = d[v.trim()]; if (t2) el.setAttribute(a, t2);
+      }
+    });
+  }
+  function initLangSwitch() {
+    document.documentElement.lang = LANG;
+    const b = document.getElementById('langBtn'); if (!b) return;
+    b.querySelector('span').textContent = LANG === 'uk' ? 'EN' : 'UA';
+    b.onclick = () => {
+      const next = LANG === 'uk' ? 'en' : 'uk';
+      try { localStorage.setItem('md_lang', next); } catch {}
+      location.reload();
+    };
+  }
   const TABS = [['image', 'Картинка'], ['gif', 'GIF'], ['video', 'Відео'], ['audio', 'Аудіо'], ['text', 'Текст'], ['article', 'Стаття'], ['draw', 'Малювати'], ['fav', 'Улюблене']];
   const ACCEPT = {
     image: 'image/png,image/jpeg,image/gif,image/webp,image/avif',
@@ -1020,7 +1098,7 @@
   const pending = new Set();
 
   function toast(msg, err) {
-    const t = $('toast'); t.textContent = msg; t.className = 'glass toast show' + (err ? ' err' : '');
+    const t = $('toast'); t.textContent = tr(msg); t.className = 'glass toast show' + (err ? ' err' : '');
     clearTimeout(t._h); t._h = setTimeout(() => t.className = 'glass toast', 2800);
   }
   async function api(url, opts = {}) {
@@ -1098,7 +1176,7 @@
     const info = document.createElement('div');
     info.innerHTML = '<div class="nm"></div><div class="rl"></div>';
     info.querySelector('.nm').textContent = me.name;
-    info.querySelector('.rl').textContent = me.role === 'broadcaster' ? 'стрімер' : 'модератор';
+    info.querySelector('.rl').textContent = tr(me.role === 'broadcaster' ? 'стрімер' : 'модератор');
     ub.append(ava, info);
     $('logoutBtn').onclick = async () => {
       // цей пристрій більше не отримує сповіщень для цього акаунта
@@ -1142,7 +1220,7 @@
     initMascotSay();
 
     // вкладки
-    $('tabs').innerHTML = TABS.map(([k, n]) => `<button data-t="${k}" title="${n}">${svg(k)}<span>${n}</span></button>`).join('');
+    $('tabs').innerHTML = TABS.map(([k, n]) => `<button data-t="${k}" title="${tr(n)}">${svg(k)}<span>${tr(n)}</span></button>`).join('');
     $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) setType(b.dataset.t); };
     $$('[data-drop]').forEach(initDrop);
     $$('[data-url]').forEach(i => i.addEventListener('input', () => { const t = i.dataset.url; if (i.value.trim() && files[t]) setFile(t, null, true); schedule(); }));
@@ -1183,7 +1261,7 @@
       if (/^https?:\/\/\S+$/.test(t)) { e.preventDefault(); dropUrl(t); }
     });
     let dh = null, dc = 0;
-    document.addEventListener('dragenter', () => { if (++dc === 1 && !dh) { dh = document.createElement('div'); dh.className = 'drop-hint'; dh.textContent = 'Відпусти, щоб додати 🌻'; document.body.appendChild(dh); } });
+    document.addEventListener('dragenter', () => { if (++dc === 1 && !dh) { dh = document.createElement('div'); dh.className = 'drop-hint'; dh.textContent = tr('Відпусти, щоб додати 🌻'); document.body.appendChild(dh); } });
     document.addEventListener('dragleave', () => { if (--dc <= 0) { dc = 0; dh && dh.remove(); dh = null; } });
     document.addEventListener('dragover', e => e.preventDefault());
     document.addEventListener('drop', e => {
@@ -1196,6 +1274,8 @@
 
     new ResizeObserver(fitPreview).observe($('screen'));
     setType('image');
+    i18nScan();
+    initLangSwitch();
     listen();
   }
 
@@ -1247,8 +1327,8 @@
     $('nowBox').classList.toggle('live', live);
     $('nowTitle').innerHTML = '';
     if (live) $('nowTitle').append(`${MDRender.TAGS[s.current.type]} від `, whoEl(s.current.by));
-    else $('nowTitle').textContent = s.queuePaused ? 'На екрані нічого · черга на паузі' : 'На екрані нічого';
-    $('nowSub').textContent = live ? itemLabel(s.current) : 'Тут буде видно, що зараз показується';
+    else $('nowTitle').textContent = tr(s.queuePaused ? 'На екрані нічого · черга на паузі' : 'На екрані нічого');
+    $('nowSub').textContent = live ? itemLabel(s.current) : tr('Тут буде видно, що зараз показується');
     $('hideBtn').disabled = !live;
     const chip = $('liveChip');
     chip.className = 'chip ' + (!s.enabled ? 'err' : live ? 'ok' : s.overlays ? 'ok' : 'warn');
@@ -1258,6 +1338,7 @@
     renderQueue(s);
     renderTemplates();
     renderQuick(s);
+    renderPanicNote(s);
     $('mascotBtn').hidden = !s.mascotOn;
     // кнопка показати / сховати: стрімеру завжди, модерам — якщо дозволено
     const canTgl = me.role === 'broadcaster' || s.mascotModsToggle;
@@ -1463,9 +1544,9 @@
     const paused = mod && limits && limits.pausedUntil > Date.now();
     const cd = mod && cdUntil > Date.now();
     $('sendBtn').disabled = !canSend || (st && !st.enabled && mod) || paused || cd;
-    $('sendTxt').textContent = cd ? `⏱ Зачекай ${Math.ceil((cdUntil - Date.now()) / 1000)} с` : paused ? '⏸ Призупинено'
-      : type === 'draw' ? ($('dLive').checked ? '⚡ Малюй — одразу на стрімі' : `Показати малюнок${dDraft.length ? ` (${dDraft.length})` : ''}`)
-      : $('privChk') && $('privChk').checked ? '🔒 Надіслати стрімеру' : 'Показати на стрімі';
+    $('sendTxt').textContent = cd ? `⏱ ${tr('Зачекай')} ${Math.ceil((cdUntil - Date.now()) / 1000)} ${tr('с')}` : paused ? tr('⏸ Призупинено')
+      : type === 'draw' ? ($('dLive').checked ? tr('⚡ Малюй — одразу на стрімі') : `${tr('Показати малюнок')}${dDraft.length ? ` (${dDraft.length})` : ''}`)
+      : $('privChk') && $('privChk').checked ? tr('🔒 Надіслати стрімеру') : tr('Показати на стрімі');
     if (type === 'draw') $('sendBtn').disabled = !canSend || (st && !st.enabled && mod) || paused;
   }
   function fitPreview() {
@@ -2036,7 +2117,9 @@
     s.append((by && (by.name || by.login)) || 'модер');
     return s;
   }
-  const nowBody = () => ({ ...(me.role === 'broadcaster' && $('nowChk').checked ? { now: 1 } : {}), ...($('privChk').checked ? { private: 1 } : {}) });
+  let rehearseOn = false;
+  const rehF = () => (rehearseOn ? { rehearsal: 1 } : {});
+  const nowBody = () => ({ ...(me.role === 'broadcaster' && $('nowChk').checked ? { now: 1 } : {}), ...($('privChk').checked ? { private: 1 } : {}), ...rehF() });
   const sentMsg = (r, def) => r && r.private ? '🔒 Надіслано тільки стрімеру, на стрім не пішло' : r && r.queued ? `📋 У черзі: №${r.queued}. Покажеться, щойно звільниться екран` : (def || '✅ Вже на стрімі!');
 
   // ═════ свій колір плашки ═════
@@ -2089,7 +2172,46 @@
       $('snapBtn').disabled = true;
       api('/api/snap', { method: 'POST' }).then(() => toast('📸 Скрін у чаті модерів')).catch(e => toast(e.message, true)).finally(() => { $('snapBtn').disabled = !(st && st.canSnap); });
     };
+    $('panicBtn').onclick = () => { $('panicBtn').disabled = true; api('/api/panic', { method: 'POST' }).then(() => toast('🚨 Екран очищено')).catch(e => { toast(e.message, true); $('panicBtn').disabled = false; }); };
+    $('panicOff').onclick = () => api('/api/panic/off', { method: 'POST' }).then(() => toast('✅ Показ відновлено')).catch(e => toast(e.message, true));
+    initRehearse();
+    initNote();
     initPtt();
+  }
+  function initRehearse() {
+    const setReh = on => {
+      rehearseOn = on;
+      $('rehearseBtn').classList.toggle('on', on);
+      $('rehearseBan').hidden = !on;
+      $('rehearseBox').hidden = !on;
+      $('rehearseBtn').querySelector('span').textContent = on ? 'Вийти' : 'Репетиція';
+      if (on) {
+        if (!$('rehearseFrame').getAttribute('src')) $('rehearseFrame').src = '/rehearsal?rehearsal=1&embed=1';
+        $('rehearseBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    };
+    $('rehearseBtn').onclick = () => setReh(!rehearseOn);
+    $('rehExit').onclick = () => setReh(false);
+  }
+  let noteEditing = false;
+  function initNote() {
+    $('noteEdit').onclick = () => { noteEditing = true; $('noteText').value = (st && st.shiftNote && st.shiftNote.text) || ''; $('noteView').hidden = true; $('noteEditBox').hidden = false; $('noteText').focus(); };
+    $('noteCancel').onclick = () => { noteEditing = false; $('noteEditBox').hidden = true; $('noteView').hidden = false; renderPanicNote(st || {}); };
+    $('noteSave').onclick = () => { noteEditing = false; api('/api/note', { json: { text: $('noteText').value } }).then(() => { toast('🔄 Нотатку збережено'); $('noteEditBox').hidden = true; $('noteView').hidden = false; }).catch(e => toast(e.message, true)); };
+    $('noteClear').onclick = () => { noteEditing = false; api('/api/note', { json: { text: '' } }).then(() => { toast('Нотатку очищено'); $('noteEditBox').hidden = true; $('noteView').hidden = false; }).catch(e => toast(e.message, true)); };
+  }
+  function renderPanicNote(s) {
+    $('panicBan').hidden = !s.panic;
+    $('panicOff').hidden = !canSet();
+    $('panicBtn').disabled = !!s.panic;
+    const n = s.shiftNote || {};
+    $('noteBox').hidden = false;
+    $('noteBox').classList.toggle('has', !!n.text);
+    const v = $('noteView');
+    v.classList.toggle('empty', !n.text);
+    v.textContent = n.text || 'Нотатки немає. Натисни «Змінити», щоб лишити повідомлення наступній зміні.';
+    $('noteBy').textContent = n.text && n.name ? `${n.name} · ${new Date(n.at).toLocaleString('uk-UA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
+    if (noteEditing) { $('noteView').hidden = true; $('noteEditBox').hidden = false; }
   }
   // хтось говорить у рацію — видно всім у панелі
   const talking = new Map();
@@ -2188,7 +2310,7 @@
       const text = (prompt('Що скаже соняшник на стрімі? (до 200 символів)', '') || '').trim();
       if (!text) return;
       $('mascotBtn').disabled = true;
-      api('/api/mascot/say', { json: { text } }).then(r => toast(r.voiced ? '🌻 Говорить!' : '🌻 Сказав (без голосу)')).catch(e => toast(e.message, true)).finally(() => { $('mascotBtn').disabled = false; });
+      api('/api/mascot/say', { json: { text, ...rehF() } }).then(r => toast(r.voiced ? '🌻 Говорить!' : '🌻 Сказав (без голосу)')).catch(e => toast(e.message, true)).finally(() => { $('mascotBtn').disabled = false; });
     };
   }
   let mPrev = null, mCfg = null;
@@ -2305,7 +2427,7 @@
     $('dLive').onchange = () => { dSave(); if ($('dLive').checked && dDraft.length) sendDraft(); updatePreview(); dHint(); };
     $('dPlayer').onchange = () => { dSave(); setPlayer(); };
     $('dUndo').onclick = $('dbUndo').onclick = undoDraw;
-    $('dWipeMine').onclick = () => { dDraft = []; drawDraft(); api('/api/draw/clear', { json: {} }).then(r => toast(r.removed ? `🧽 Стерто: ${r.removed}` : 'Твоїх малюнків на екрані немає')).catch(e => toast(e.message, true)); updatePreview(); };
+    $('dWipeMine').onclick = () => { dDraft = []; drawDraft(); api('/api/draw/clear', { json: { ...rehF() } }).then(r => toast(r.removed ? `🧽 Стерто: ${r.removed}` : 'Твоїх малюнків немає')).catch(e => toast(e.message, true)); updatePreview(); };
     if (canSet()) { $('dWipeAll').hidden = false; $('dWipeAll').onclick = () => api('/api/draw/clear', { json: { all: true } }).then(r => toast(`🧹 Стерто всі малюнки (${r.removed})`)).catch(e => toast(e.message, true)); }
     $('dFull').onclick = $('dbFull').onclick = () => toggleFull();
     $('dbSend').onclick = () => sendDraft();
@@ -2398,7 +2520,7 @@
     if ($('dLive').checked) {
       // показуємо одразу локально (напівпрозоро), поки сервер не підтвердить
       const tmp = MDDraw.shapeEl(s, false); tmp.setAttribute('opacity', '.55'); $('dDraft').appendChild(tmp);
-      api('/api/draw', { json: { shapes: [s], ttl: +$('dTtl').value } })
+      api('/api/draw', { json: { shapes: [s], ttl: +$('dTtl').value, ...rehF() } })
         .then(r => { dMine.push(r.id); })
         .catch(e => toast(e.message, true))
         .finally(() => tmp.remove());
@@ -2408,7 +2530,7 @@
     if (!dDraft.length) return;
     const shapes = dDraft.slice();
     $('sendBtn').disabled = true;
-    api('/api/draw', { json: { shapes, ttl: +$('dTtl').value } })
+    api('/api/draw', { json: { shapes, ttl: +$('dTtl').value, ...rehF() } })
       .then(r => { dMine.push(r.id); dDraft = []; drawDraft(); toast('✏️ Малюнок на стрімі!'); })
       .catch(e => toast(e.message, true))
       .finally(() => updatePreview());
@@ -2934,6 +3056,7 @@
     fd.append('fx', $('fx').value);
     if (nowBody().now) fd.append('now', '1');
     if ($('privChk').checked) fd.append('private', '1');
+    if (rehearseOn) fd.append('rehearsal', '1');
     if (type === 'text' && tplSel && tplSelMatches()) fd.append('via', 'template');
     if (type === 'text' && $('ttsChk').checked) fd.append('tts', $('ttsVoice').value);
     if (type === 'fav') {
@@ -2957,7 +3080,7 @@
     }
 
     const btn = $('sendBtn'), prog = $('prog');
-    btn.disabled = true; $('sendTxt').textContent = 'Надсилаю…';
+    btn.disabled = true; $('sendTxt').textContent = tr('Надсилаю…');
     prog.hidden = !files[type]; prog.value = 0;
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/show');

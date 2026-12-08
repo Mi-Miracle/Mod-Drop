@@ -21,6 +21,8 @@
 (() => {
   const qs = new URLSearchParams(location.search);
   const KEY = qs.get('key') || '';
+  const REH = qs.get('rehearsal') === '1';
+  if (REH) { const bd = document.createElement('div'); bd.textContent = '🎭 РЕПЕТИЦІЯ — на стрім не йде'; bd.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:999;background:rgba(167,139,250,.95);color:#fff;font:800 20px Manrope,sans-serif;padding:8px 18px;border-radius:99px'; document.body.appendChild(bd); }
   const defaultPos = qs.get('pos') || 'center';
   const cardScale = Math.min(2, Math.max(0.5, parseFloat(qs.get('scale')) || 1));
   const stage = document.getElementById('stage');
@@ -59,12 +61,13 @@
   }
 
   function connect() {
-    const es = new EventSource('/overlay/events?key=' + encodeURIComponent(KEY));
+    const es = new EventSource((REH ? '/rehearsal/events' : '/overlay/events') + '?key=' + encodeURIComponent(KEY));
     es.addEventListener('show', e => show(JSON.parse(e.data)));
     es.addEventListener('hide', hide);
     es.addEventListener('draw', e => { draw.add(JSON.parse(e.data), true); if (mascotCfg.enabled && mascotCfg.drops) mascot.react('point', 1500); });
     es.addEventListener('mascot', e => { mascotCfg = JSON.parse(e.data); mascot.set(mascotCfg); mascot.sleep(!!mascotCfg.sleep); });
     es.addEventListener('mascotsay', e => { const d = JSON.parse(e.data); mascot.say(d.text, { from: d.from, audio: d.audio }); });
+    if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); } });
     es.addEventListener('drawremove', e => draw.remove(JSON.parse(e.data).id));
     es.addEventListener('drawclear', e => draw.clear(JSON.parse(e.data).login));
     es.addEventListener('drawsync', e => {
