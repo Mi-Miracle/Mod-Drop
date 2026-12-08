@@ -21,6 +21,7 @@ const { DropLog } = require('./lib/log');
 const { Hotkeys } = require('./lib/hotkeys');
 const { TwitchChat } = require('./lib/chat');
 const { ModChat } = require('./lib/modchat');
+const push = require('./lib/push');
 const APP_VERSION = (() => { try { return require('./package.json').version; } catch { return ''; } })();
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -56,6 +57,8 @@ const DEFAULTS = () => ({
   hotkeys: { skip: 'Ctrl+Alt+N', hide: 'Ctrl+Alt+H', pause: 'Ctrl+Alt+P', toggle: '', clear: '' },
   chatCommands: true,     // команди !drop у чаті Twitch
   broadcasterColor: '',   // колір плашки самого стрімера
+  vapidPublic: '', vapidPrivate: '',   // ключі пуш-сповіщень (створюються самі)
+  pushSubs: {},           // login → [підписки пристроїв]
   templates: DEFAULT_TEMPLATES(),
 });
 const DEFAULT_TEMPLATES = () => [
@@ -120,6 +123,9 @@ function sanitizeConfig(input, base) {
   c.hotkeys = Object.fromEntries(HOTKEY_ACTIONS.map(a => [a, String(hk[a] || '').replace(/[^\w+*.\-/=,;`'[\]\\ ]/g, '').trim().slice(0, 40)]));
   c.chatCommands = c.chatCommands !== false;
   c.broadcasterColor = hexColor(c.broadcasterColor);
+  c.vapidPublic = String(c.vapidPublic || '').replace(/[^\w-]/g, '').slice(0, 200);
+  c.vapidPrivate = String(c.vapidPrivate || '').replace(/[^\w-]/g, '').slice(0, 100);
+  c.pushSubs = push.sanitizeSubs(c.pushSubs);
   c.templates = (Array.isArray(c.templates) ? c.templates : DEFAULT_TEMPLATES()).filter(t => t && typeof t === 'object')
     .map(t => ({ id: String(t.id || rand(6)).replace(/[^\w-]/g, '').slice(0, 20), title: clamp(t.title, 40), text: String(t.text || '').trim().slice(0, 300), by: String(t.by || '').replace(/[^a-z0-9_]/g, '').slice(0, 25) }))
     .filter(t => t.id && (t.title || t.text)).slice(0, 40);
@@ -157,6 +163,16 @@ function hexColor(v) { const s = String(v || '').trim(); return /^#[0-9a-f]{6}$/
 // колір модера: заданий стрімером → колір ніка в чаті Twitch → без кольору (стандартний жовтий)
 const userColor = login => { const u = cfg && cfg.users[login]; return u ? (u.color || u.twitchColor || '') : ''; };
 const byOf = user => ({ login: user.login, name: user.name, avatar: user.avatar || '', color: user.role === 'broadcaster' ? (cfg.broadcasterColor || '') : userColor(user.login) });
+
+// ── пуш-сповіщення ──
+function notify(logins, cat, payload) {
+  if (!cfg || !push.available()) return;
+  const list = [...new Set(logins)].filter(l => cfg.pushSubs[l]);
+  if (list.length) push.send(cfg, list, cat, payload, persistSoon).catch(e => console.warn('push:', e.message));
+}
+const subLogins = () => (cfg ? Object.keys(cfg.pushSubs) : []);
+const hasAccessNow = l => l === cfg.channel || !!accessRole(l, false);
+const absUrl = src => (/^https?:\/\//.test(src || '') ? src : src && src.startsWith('/media/') ? publicUrl() + src : '');
 
 // ── доступ модерів ──
 function accessRole(login, twitchMod) {
@@ -227,11 +243,12 @@ function urls() {
 async function applyConfig(next, prev) {
   cfg = next;
   sessionMw = cookieSession({
-    name: 'moddrop', keys: [cfg.sessionSecret], maxAge: 12 * 60 * 60 * 1000,
+    name: 'moddrop', keys: [cfg.sessionSecret], maxAge: 30 * 24 * 60 * 60 * 1000,   // 30 днів: застосунок на телефоні не викидає щодня
     sameSite: 'lax', httpOnly: true,
   });
   if (!prev) { await dropLog.open(masterPassword); await modChat.open(masterPassword); }
   else if (dropLog.pw !== masterPassword) { dropLog.setPassword(masterPassword); modChat.setPassword(masterPassword); }
+  if (push.ensureKeys(cfg) === 'new') persistSoon();
   applyExtras(prev);
   const tunnelChanged = !prev || prev.ngrokEnabled !== cfg.ngrokEnabled || prev.ngrokAuthtoken !== cfg.ngrokAuthtoken || prev.ngrokDomain !== cfg.ngrokDomain;
   if (tunnelChanged) await restartTunnel();
@@ -348,7 +365,10 @@ function scheduleAdvance() {
   advanceTimer = setTimeout(async () => {
     if (state.current || !state.queue.length || state.queuePaused || !state.enabled || !cfg) return;
     const { qid, queuedAt, ...next } = state.queue.shift();
-    try { showItem(await freshen(next)); } catch (e) { console.error('queue:', e.message); broadcastPanels(); scheduleAdvance(); }
+    try {
+      showItem(await freshen(next));
+      if (next.by.login !== cfg.channel) notify([next.by.login], 'other', { title: '✅ Твій дроп на екрані', body: itemLabel(next).slice(0, 160), tag: 'md-shown', url: '/' });
+    } catch (e) { console.error('queue:', e.message); broadcastPanels(); scheduleAdvance(); }
   }, QUEUE_GAP);
 }
 function setQueuePaused(v) {
@@ -371,7 +391,11 @@ function control(action, src) {
     case 'toggle': case 'on': case 'off':
       state.enabled = action === 'toggle' ? !state.enabled : action === 'on';
       if (!state.enabled) hideCurrent('disabled'); else scheduleAdvance();
-      broadcastPanels(); break;
+      broadcastPanels();
+      if (was.enabled !== state.enabled) notify(subLogins().filter(l => l !== cfg.channel && hasAccessNow(l)), 'other', state.enabled
+        ? { title: '✅ Стрімер знову приймає дропи', body: 'Можна надсилати', tag: 'md-enabled' }
+        : { title: '⛔ Стрімер вимкнув прийом дропів', body: 'Поки що надіслати не вийде', tag: 'md-enabled' });
+      break;
     default: return { ok: false, error: 'unknown action' };
   }
   if (src) console.log(`⌨️  ${action} (${src})`);
@@ -419,6 +443,11 @@ function setAdminCookie(res) {
 app.use((req, res, next) => (sessionMw ? sessionMw(req, res, next) : next()));
 
 app.get('/favicon.ico', (req, res) => res.status(204).end());
+// ── застосунок (PWA) ──
+app.get('/manifest.webmanifest', (req, res) => { res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'manifest.webmanifest')); });
+app.get('/sw.js', (req, res) => { res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Service-Worker-Allowed', '/'); res.sendFile(path.join(__dirname, 'public', 'sw.js')); });
+// «Поділитися» обробляє service worker; якщо його ще нема — просто відкриваємо панель
+app.post('/share', (req, res) => res.redirect(303, '/?share=1'));
 app.use('/assets', express.static(path.join(__dirname, 'public', 'assets'), { maxAge: '1h' }));
 
 // ═════════════════════ Налаштування (тільки локально) ═════════════════════
@@ -839,9 +868,17 @@ function submit(item, user, via, now) {
   markSent(user);
   state.history.unshift(item);
   state.history = state.history.slice(0, 30);
-  const { shownAt, notify, ...clean } = item;
+  const { shownAt, notify: _n, ...clean } = item;
   dropLog.add({ id: item.id, via, private: !!item.private, type: item.type, by: { login: item.by.login, name: item.by.name, color: item.by.color || '' }, label: itemLabel(item).slice(0, 300), note: item.note || '', queued, item: clean });
   broadcastPanels();
+  if (user.role !== 'broadcaster') {
+    const TAG = { image: 'картинка', gif: 'гіфка', video: 'відео', audio: 'аудіо', text: 'повідомлення', article: 'стаття' }[item.type] || item.type;
+    notify([cfg.channel], 'other', {
+      title: item.private ? `🔒 ${item.by.name} — тільки тобі` : `📤 ${item.by.name}: ${TAG}${via === 'chat' ? ' (з чату)' : ''}`,
+      body: [itemLabel(item).slice(0, 140), item.note ? '💬 ' + item.note.slice(0, 120) : '', queued ? `📋 у черзі №${queued}` : ''].filter(Boolean).join('\n'),
+      tag: 'md-drop-' + item.id, url: '/', image: (item.type === 'image' || item.type === 'gif') ? absUrl(item.src) : '',
+    });
+  }
   console.log(`📤 ${user.login} → ${item.type}${item.private ? ' 🔒 тільки стрімеру' : ''}${queued ? ` (у черзі №${queued})` : ''}${via !== 'panel' ? ' [' + via + ']' : ''}`);
   return queued;
 }
@@ -960,6 +997,41 @@ app.get('/api/events', requireUser, (req, res) => {
   req.on('close', () => { panelClients.delete(res); notifyMods(); });
 });
 
+// ═════ Пуш-сповіщення ═════
+app.get('/api/push', requireUser, (req, res) => {
+  const ep = String(req.query.endpoint || '');
+  const mine = (cfg.pushSubs[req.user.login] || []).find(s => s.endpoint === ep);
+  res.json({ available: push.available() && !!cfg.vapidPublic, publicKey: cfg.vapidPublic, prefs: mine ? mine.prefs : null });
+});
+app.post('/api/push/subscribe', requireUser, (req, res) => {
+  const { sub, prefs, ua } = req.body || {};
+  const clean = push.sanitizeSubs({ [req.user.login]: [{ ...(sub || {}), prefs, ua, at: Date.now() }] })[req.user.login];
+  if (!clean) return res.status(400).json({ error: 'Браузер не дав підписку на сповіщення' });
+  // один пристрій = одна підписка; якщо цей пристрій раніше був під іншим логіном — переносимо
+  for (const l of Object.keys(cfg.pushSubs)) { cfg.pushSubs[l] = cfg.pushSubs[l].filter(s => s.endpoint !== clean[0].endpoint); if (!cfg.pushSubs[l].length) delete cfg.pushSubs[l]; }
+  cfg.pushSubs[req.user.login] = [...(cfg.pushSubs[req.user.login] || []), clean[0]].slice(-10);
+  persistSoon();
+  res.json({ ok: true, prefs: clean[0].prefs });
+});
+app.post('/api/push/unsubscribe', requireUser, (req, res) => {
+  const ep = String((req.body || {}).endpoint || '');
+  const l = req.user.login;
+  if (cfg.pushSubs[l]) { cfg.pushSubs[l] = cfg.pushSubs[l].filter(s => s.endpoint !== ep); if (!cfg.pushSubs[l].length) delete cfg.pushSubs[l]; persistSoon(); }
+  res.json({ ok: true });
+});
+app.post('/api/push/test', requireUser, async (req, res) => {
+  const ep = String((req.body || {}).endpoint || '');
+  const s = (cfg.pushSubs[req.user.login] || []).find(x => x.endpoint === ep);
+  if (!s) return res.status(404).json({ error: 'Цей пристрій ще не підписаний' });
+  const tmp = { ...cfg, pushSubs: { [req.user.login]: [{ ...s, prefs: { chat: true, other: true } }] } };
+  try {
+    const r = await push.send(tmp, [req.user.login], 'other', { title: '🌻 Mod Drop', body: 'Сповіщення працюють! Так виглядатимуть нові дропи й повідомлення.', tag: 'md-test' });
+    if (!r || !r.ok) return res.status(502).json({ error: 'Сервіс сповіщень не прийняв запит' + (r && r.error ? ` (${r.error})` : '') + '. Спробуй вимкнути й увімкнути перемикач' });
+    res.json({ ok: true });
+  }
+  catch (e) { res.status(502).json({ error: 'Не вдалося надіслати: ' + e.message }); }
+});
+
 // ═════ Свій колір плашки «від кого» (кожен модер і стрімер) ═════
 app.post('/api/me/color', requireUser, (req, res) => {
   const color = hexColor((req.body || {}).color);
@@ -994,7 +1066,15 @@ app.post('/api/mods/:login', requireUser, requireBroadcaster, (req, res) => {
   if (b.pauseMinutes != null) patch.pausedUntil = +b.pauseMinutes > 0 ? Date.now() + Math.min(+b.pauseMinutes, 60 * 24 * 7) * 60000 : 0;
   if ('cooldown' in b) patch.cooldown = b.cooldown === null || b.cooldown === '' ? null : b.cooldown;
   if ('color' in b) patch.color = hexColor(b.color);
+  const before = cfg.users[login] ? { ...cfg.users[login] } : {};
   const u = upsertUser(login, patch);
+  if (patch.pausedUntil != null) notify([login], 'other', patch.pausedUntil
+    ? { title: '⏸ Стрімер призупинив тобі надсилання', body: 'До ' + new Date(patch.pausedUntil).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' }), tag: 'md-me' }
+    : { title: '▶ Пауза знята', body: 'Можна знову надсилати', tag: 'md-me' });
+  if (patch.status && patch.status !== before.status) {
+    if (patch.status === 'block') notify([login], 'other', { title: '⛔ Стрімер закрив тобі доступ до Mod Drop', body: '', tag: 'md-me' });
+    if (patch.status === 'allow') notify([login], 'other', { title: '✅ Тобі дали доступ до Mod Drop', body: 'Відкрий панель і надсилай', tag: 'md-me' });
+  }
   if (u.status === 'block') sendToUser(login, 'kicked', {});
   else sendToUser(login, 'me', myLimits({ login, role: 'mod' }));
   notifyMods();
@@ -1054,7 +1134,7 @@ app.post('/api/show', requireUser, (req, res) => {
 app.post('/api/hide', requireUser, (req, res) => { hideCurrent('manual'); res.json({ ok: true }); });
 // повторний показ з «Нещодавніх»: новий запис (новий id), від того, хто натиснув, але з тим самим вмістом
 function cloneFor(src, user) {
-  const { shownAt, notify, qid, queuedAt, fid, savedBy, savedAt, lid, ...clean } = src;
+  const { shownAt, notify: _n, qid, queuedAt, fid, savedBy, savedAt, lid, ...clean } = src;
   return { ...clean, id: crypto.randomBytes(6).toString('hex'), by: byOf(user), createdAt: Date.now() };
 }
 app.post('/api/reshow/:id', requireUser, async (req, res) => {
@@ -1157,7 +1237,7 @@ app.post('/api/favorites', requireUser, (req, res) => {
   if (!src) return res.status(404).json({ error: 'Не знайдено в історії' });
   if (cfg.favorites.some(f => f.id === src.id)) return res.json({ ok: true, already: true });
   if (cfg.favorites.length >= 100) return res.status(400).json({ error: 'Максимум 100 улюблених — видали щось старе' });
-  const { shownAt, notify, ...clean } = src;
+  const { shownAt, notify: _n, ...clean } = src;
   cfg.favorites.unshift({ ...clean, fid: crypto.randomBytes(6).toString('hex'), savedBy: req.user.login, savedAt: Date.now() });
   persistSoon(); broadcastPanels();
   res.json({ ok: true });
@@ -1193,6 +1273,7 @@ app.post('/api/modchat', requireUser, (req, res) => {
   const by = byOf(req.user);
   const m = modChat.add({ login: by.login, name: by.name, avatar: by.avatar, color: by.color, role: req.user.role }, text);
   broadcastChat({ add: m });
+  notify(subLogins().filter(l => l !== req.user.login && hasAccessNow(l)), 'chat', { title: `💬 ${by.name}${req.user.role === 'broadcaster' ? ' 👑' : ''}`, body: text.slice(0, 300), tag: 'md-chat', url: '/#chat' });
   res.json({ ok: true });
 });
 app.delete('/api/modchat/:id', requireUser, (req, res) => {

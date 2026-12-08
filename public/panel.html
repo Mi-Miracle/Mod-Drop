@@ -7,6 +7,12 @@
 <title>Mod Drop — панель модерів</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌻</text></svg>">
 <script>try { if (matchMedia("(hover: none) and (pointer: coarse)").matches) document.documentElement.classList.add("touch"); } catch {}</script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mod Drop">
 <link rel="stylesheet" href="/assets/theme.css">
 <link rel="stylesheet" href="/assets/card.css">
 <style>
@@ -364,6 +370,17 @@
   .chatbtn { position: relative; }
   .chatbtn .unread { position: absolute; top: -6px; right: -6px; margin: 0; }
 
+  /* ── застосунок і сповіщення ── */
+  .appbox .inst { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: rgba(5,5,10,.35); border: 1px solid var(--line); margin-bottom: 10px; }
+  .appbox .inst img { width: 44px; height: 44px; border-radius: 11px; flex: none; }
+  .appbox .inst .t { flex: 1; min-width: 0; font-size: 13px; color: var(--mute); line-height: 1.4; }
+  .appbox .inst .t b { color: var(--text); display: block; font-size: 14px; }
+  .appbox .pstat { font-size: 12.5px; margin-top: 6px; color: var(--dim); }
+  .appbox .pstat.ok { color: var(--green); } .appbox .pstat.err { color: #ffb4b6; }
+  .appbox .ios-share { display: inline-block; padding: 0 5px; border-radius: 5px; background: rgba(255,255,255,.1); }
+  /* у встановленому застосунку — відступ під «чубчик» айфона */
+  @media (display-mode: standalone) { .shell { padding-top: max(10px, env(safe-area-inset-top)); } }
+
   /* ═════ Мобільна версія ═════ */
   .mbar { display: none; }
   .touch-only { display: none; }
@@ -685,6 +702,19 @@
           <form class="mform" id="mform" autocomplete="off"><textarea class="input" id="mtext" rows="1" maxlength="500" placeholder="Напиши модерам…" title="Enter — надіслати, Shift+Enter — новий рядок"></textarea><button class="btn sky" type="submit">➤</button></form>
         </div>
 
+        <div class="glass card appbox" id="appBox">
+          <div class="card-title">📱 Застосунок і сповіщення</div>
+          <div class="inst" id="instRow">
+            <img src="/assets/icons/icon-192.png" alt="">
+            <div class="t" id="instTxt"></div>
+            <button class="btn primary" type="button" id="instBtn" hidden>📲 Встановити</button>
+          </div>
+          <div class="row-switch"><div class="t"><b>💬 Чат модерів</b><span>Нові повідомлення від модерів</span></div><label class="switch"><input type="checkbox" id="pChat"><span></span></label></div>
+          <div class="row-switch"><div class="t"><b>🔔 Усе інше</b><span id="pOtherDesc">Дропи, черга, пауза, вимкнення прийому</span></div><label class="switch"><input type="checkbox" id="pOther"><span></span></label></div>
+          <div class="pstat" id="pStat"></div>
+          <button class="btn ghost" type="button" id="pTest" hidden style="margin-top:8px;padding:7px 12px;font-size:12.5px">🔔 Надіслати тестове</button>
+        </div>
+
         <div class="glass card">
           <div class="card-title">🕘 Нещодавні <span class="sub">↻ — показати ще раз</span></div>
           <ul class="hist" id="hist"></ul>
@@ -915,7 +945,11 @@
     info.querySelector('.nm').textContent = me.name;
     info.querySelector('.rl').textContent = me.role === 'broadcaster' ? 'стрімер' : 'модератор';
     ub.append(ava, info);
-    $('logoutBtn').onclick = async () => { await fetch('/auth/logout', { method: 'POST' }); location.href = '/'; };
+    $('logoutBtn').onclick = async () => {
+      // цей пристрій більше не отримує сповіщень для цього акаунта
+      try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription(); if (sub) { await api('/api/push/unsubscribe', { json: { endpoint: sub.endpoint } }); await sub.unsubscribe(); } } catch {}
+      await fetch('/auth/logout', { method: 'POST' }); location.href = '/';
+    };
 
     if (me.role === 'broadcaster') {
       $('manage').hidden = false;
@@ -941,6 +975,7 @@
     initPrivOpt();
     initVoice();
     initModChat();
+    initApp();
     initTemplates();
 
     // вкладки
@@ -1814,6 +1849,102 @@
     const save = color => api('/api/me/color', { json: { color } }).then(r => { cfg.myColor = r; draw(r); toast(color ? '🎨 Колір збережено: так тебе буде видно на стрімі' : '🎨 Колір скинуто'); schedule(true); }).catch(e => toast(e.message, true));
     inp.onchange = () => save(inp.value);
     rst.onclick = e => { e.preventDefault(); save(''); };
+  }
+
+  // ═════ 📱 застосунок (PWA): встановлення, сповіщення, «Поділитися» ═════
+  const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let installEvt = null, swReg = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; drawInstall(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('📲 Mod Drop встановлено'); drawInstall(); });
+  function drawInstall() {
+    const t = $('instTxt'), b = $('instBtn');
+    b.hidden = !installEvt;
+    if (isStandalone()) t.innerHTML = '<b>Встановлено ✓</b>Ти в застосунку Mod Drop';
+    else if (installEvt) t.innerHTML = '<b>Встанови Mod Drop</b>Іконка на екрані, повний екран, сповіщення';
+    else if (isIOS) t.innerHTML = '<b>Встанови на iPhone</b>У Safari: <span class="ios-share">⬆︎ Поділитися</span> → «На початковий екран». Сповіщення на iPhone працюють лише зі встановленого.';
+    else t.innerHTML = '<b>Встанови Mod Drop</b>Меню браузера ⋮ → «Встановити застосунок» або «Додати на головний екран»';
+  }
+  async function initApp() {
+    drawInstall();
+    $('instBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; drawInstall(); };
+    if (me.role === 'broadcaster') $('pOtherDesc').textContent = 'Нові дропи від модерів (і «тільки тобі»), дропи з чату';
+    else $('pOtherDesc').textContent = 'Твій дроп на екрані, пауза, стрімер вимкнув / увімкнув прийом';
+    navigator.serviceWorker?.addEventListener('message', e => { if (e.data && e.data.md === 'goto' && e.data.hash === '#chat') $('chatTop').click(); });
+    if (location.hash === '#chat') setTimeout(() => $('chatTop').click(), 600);
+    if ('serviceWorker' in navigator && isSecureContext) {
+      try { swReg = await navigator.serviceWorker.register('/sw.js', { scope: '/' }); } catch (e) { console.warn('sw', e); }
+    }
+    consumeShare();
+    await drawPush();
+    $('pChat').onchange = () => setPush();
+    $('pOther').onchange = () => setPush();
+    $('pTest').onclick = async () => {
+      const sub = await currentSub();
+      if (!sub) return toast('Спершу увімкни сповіщення', true);
+      api('/api/push/test', { json: { endpoint: sub.endpoint } }).then(() => toast('🔔 Надіслано. Якщо панель відкрита на цьому пристрої, згорни її, щоб побачити')).catch(e => toast(e.message, true));
+    };
+  }
+  const pushSupported = () => !!(swReg && 'PushManager' in window && 'Notification' in window);
+  const currentSub = async () => (swReg ? swReg.pushManager.getSubscription() : null);
+  function pStat(txt, cls) { $('pStat').textContent = txt; $('pStat').className = 'pstat' + (cls ? ' ' + cls : ''); }
+  async function drawPush() {
+    const off = why => { $('pChat').checked = $('pOther').checked = false; $('pChat').disabled = $('pOther').disabled = true; $('pTest').hidden = true; pStat(why, 'err'); };
+    if (!isSecureContext) return off('Сповіщення працюють лише через https-посилання панелі');
+    if (!pushSupported()) return off(isIOS && !isStandalone() ? 'На iPhone спершу встанови Mod Drop на початковий екран (див. вище) і відкрий звідти' : 'Цей браузер не підтримує сповіщення');
+    if (Notification.permission === 'denied') return off('Сповіщення заборонені для цього сайту. Дозволь їх у налаштуваннях браузера / телефону');
+    const sub = await currentSub();
+    let info = { available: false };
+    try { info = await api('/api/push' + (sub ? '?endpoint=' + encodeURIComponent(sub.endpoint) : '')); } catch {}
+    if (!info.available) return off('Сповіщення ще не готові: онови програму на ПК стрімера');
+    $('pChat').disabled = $('pOther').disabled = false;
+    const prefs = sub && info.prefs ? info.prefs : null;
+    $('pChat').checked = !!(prefs && prefs.chat); $('pOther').checked = !!(prefs && prefs.other);
+    $('pTest').hidden = !prefs;
+    pStat(prefs ? '✅ Цей пристрій отримує сповіщення' : 'Увімкни, що хочеш отримувати на цей пристрій', prefs ? 'ok' : '');
+    $('appBox')._key = info.publicKey;
+  }
+  function b64ToBytes(s) { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); }
+  async function setPush() {
+    const prefs = { chat: $('pChat').checked, other: $('pOther').checked };
+    $('pChat').disabled = $('pOther').disabled = true;
+    try {
+      let sub = await currentSub();
+      if (!prefs.chat && !prefs.other) {
+        if (sub) { await api('/api/push/unsubscribe', { json: { endpoint: sub.endpoint } }); await sub.unsubscribe().catch(() => {}); }
+        toast('🔕 Сповіщення на цьому пристрої вимкнено');
+      } else {
+        if (Notification.permission !== 'granted') {
+          const p = await Notification.requestPermission();
+          if (p !== 'granted') throw new Error('Без дозволу на сповіщення нічого не вийде');
+        }
+        if (!sub) sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes($('appBox')._key) });
+        await api('/api/push/subscribe', { json: { sub: sub.toJSON(), prefs, ua: navigator.userAgent.slice(0, 80) } });
+        toast('🔔 Збережено');
+      }
+    } catch (e) { toast(e.message || 'Не вдалося', true); }
+    $('pChat').disabled = $('pOther').disabled = false;
+    drawPush();
+  }
+  // «Поділитися → Mod Drop» з інших застосунків (Android): service worker поклав це в кеш
+  async function consumeShare() {
+    if (!('caches' in window)) return;
+    try {
+      const c = await caches.open('md-share');
+      const mr = await c.match('/__share/meta'); if (!mr) return;
+      const meta = await mr.json();
+      await c.delete('/__share/meta');
+      if (location.search.includes('share=1')) history.replaceState(null, '', '/');
+      if (Date.now() - meta.at > 30 * 60 * 1000) return;   // старе — ігноруємо
+      if (meta.file) {
+        const fr = await c.match('/__share/file'); await c.delete('/__share/file');
+        if (fr) { const blob = await fr.blob(); pickAny(new File([blob], meta.file.name, { type: meta.file.type || blob.type })); toast('📥 Отримано з «Поділитися» — дивись передпоказ'); return; }
+      }
+      const url = (String(meta.url || '').match(/https?:\/\/\S+/) || String(meta.text || '').match(/https?:\/\/\S+/) || [])[0];
+      if (url) { dropUrl(url); return; }
+      const txt = [meta.title, meta.text].filter(Boolean).join('\n').trim();
+      if (txt) { setType('text'); const ta = document.querySelector('[data-opt="text.text"]'); ta.value = txt.slice(0, 2000); ta.dispatchEvent(new Event('input')); toast('📥 Текст вставлено'); }
+    } catch (e) { console.warn('share', e); }
   }
 
   // ═════ 🔒 тільки для стрімера ═════
