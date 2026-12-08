@@ -65,7 +65,7 @@ const DEFAULTS = () => ({
   ttsChatDrop: false,     // озвучувати текстові !drop з чату Twitch
   obsHost: 'localhost', obsPort: 4455, obsPassword: '',   // OBS WebSocket (для «📸 Скрін моменту»)
   bcAuth: null,           // дозвіл стрімера на мітки в записі: { id, login, refresh }
-  mascot: { enabled: false, corner: 'bl', size: 'm', drops: true, voice: true },   // 🌻 маскот на оверлеї
+  mascot: { enabled: false, corner: 'bl', size: 'm', drops: true, voice: true, modsToggle: true },   // 🌻 маскот на оверлеї
   ttsModChat: false,      // читати стрімеру голосом чат модерів (у вікні «Тільки для тебе»)
   templates: DEFAULT_TEMPLATES(),
 });
@@ -141,7 +141,7 @@ function sanitizeConfig(input, base) {
   c.obsHost = String(c.obsHost || 'localhost').replace(/[^\w.\-:[\]]/g, '').slice(0, 100) || 'localhost';
   c.obsPort = Math.min(65535, Math.max(1, Number(c.obsPort) || 4455));
   { const m = c.mascot && typeof c.mascot === 'object' ? c.mascot : {};
-    c.mascot = { enabled: m.enabled === true, corner: m.corner === 'br' ? 'br' : 'bl', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', drops: m.drops !== false, voice: m.voice !== false }; }
+    c.mascot = { enabled: m.enabled === true, corner: m.corner === 'br' ? 'br' : 'bl', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', drops: m.drops !== false, voice: m.voice !== false, modsToggle: m.modsToggle !== false }; }
   c.obsPassword = String(c.obsPassword || '').slice(0, 200);
   c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300) } : null;
   c.templates = (Array.isArray(c.templates) ? c.templates : DEFAULT_TEMPLATES()).filter(t => t && typeof t === 'object')
@@ -336,6 +336,7 @@ function publicState() {
     chatCommands: cfg ? cfg.chatCommands : false,
     online: onlineList(),
     mascotOn: !!(cfg && cfg.mascot.enabled),
+    mascotModsToggle: !!(cfg && cfg.mascot.modsToggle),
     canMark: !!(cfg && cfg.bcAuth), canSnap: obsOk,
   };
 }
@@ -1440,8 +1441,21 @@ app.post('/api/mascot', requireUser, requireBroadcaster, (req, res) => {
   if (['s', 'm', 'l'].includes(b.size)) m.size = b.size;
   if (typeof b.drops === 'boolean') m.drops = b.drops;
   if (typeof b.voice === 'boolean') m.voice = b.voice;
+  if (typeof b.modsToggle === 'boolean') m.modsToggle = b.modsToggle;
   persistSoon(); broadcastPanels(); mascotSync(true);
   res.json({ ok: true, mascot: m });
+});
+// показати / сховати маскота — стрімер завжди, модери — якщо стрімер дозволив
+app.post('/api/mascot/toggle', requireUser, (req, res) => {
+  const u = req.user;
+  if (u.role !== 'broadcaster' && !cfg.mascot.modsToggle) return res.status(403).json({ error: 'Стрімер не дозволив модерам вмикати маскота' });
+  const on = typeof (req.body || {}).enabled === 'boolean' ? req.body.enabled : !cfg.mascot.enabled;
+  if (on === cfg.mascot.enabled) return res.json({ ok: true, enabled: on });
+  cfg.mascot.enabled = on;
+  persistSoon(); broadcastPanels(); mascotSync(true);
+  const by = byOf(u);
+  if (u.role !== 'broadcaster') chatSystem({ ...by, role: u.role }, on ? '🌻 показав маскота на стрімі' : '🌻 сховав маскота', { kind: 'mascot' });
+  res.json({ ok: true, enabled: on });
 });
 app.post('/api/mascot/say', requireUser, async (req, res) => {
   const u = req.user;
