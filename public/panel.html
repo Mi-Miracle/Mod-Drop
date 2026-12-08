@@ -381,6 +381,28 @@
   /* у встановленому застосунку — відступ під «чубчик» айфона */
   @media (display-mode: standalone) { .shell { padding-top: max(10px, env(safe-area-inset-top)); } }
 
+  /* ── ✏️ малювання ── */
+  .dtools { flex-wrap: wrap; }
+  .dcolors { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .dcolors button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); cursor: pointer; padding: 0; }
+  .dcolors button.on { outline: 3px solid var(--sun); outline-offset: 2px; }
+  .dcolors input { width: 34px; height: 34px; border: 0; padding: 0; background: none; cursor: pointer; }
+  .dact { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .dact .btn { padding: 8px 12px; font-size: 13px; }
+  #twPlayer { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; z-index: 0; pointer-events: none; }
+  #drawSurf { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; touch-action: none; cursor: crosshair; }
+  .screen.drawing { background: #0c0b12; }
+  .screen.drawing .lbl-live { pointer-events: none; }
+  .screen.drawing .lbl-live::before { content: "✏️"; color: inherit; }
+  .dbar { position: absolute; z-index: 5; right: 8px; top: 8px; display: flex; gap: 6px; }
+  .dbar button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(10,8,16,.72); color: #fff; font-size: 15px; cursor: pointer; display: grid; place-items: center; }
+  .dbar button.on { background: var(--sun); color: #231700; border-color: transparent; }
+  .dbar .fs-only { display: none; }
+  .screen.dfull { position: fixed; inset: 0; z-index: 300; border-radius: 0; aspect-ratio: auto; width: 100vw; height: 100dvh; border: 0; }
+  .screen.dfull .dbar { top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); }
+  .screen.dfull .dbar .fs-only { display: grid; }
+  .dhint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 99px; background: rgba(10,8,16,.7); color: #fff; pointer-events: none; white-space: nowrap; }
+
   /* ═════ Мобільна версія ═════ */
   .mbar { display: none; }
   .touch-only { display: none; }
@@ -600,6 +622,27 @@
             <textarea class="input" data-opt="article.description" maxlength="400" rows="2"></textarea>
           </div>
 
+          <!-- ✏️ Малювати -->
+          <div class="pane" data-pane="draw" hidden>
+            <div class="hint" style="margin:2px 0 8px">Малюй просто в передпоказі <span class="kb-only">праворуч</span><span class="touch-only">нижче</span>: під ним видно стрім (із затримкою в кілька секунд). Стрілки, кола й підписи з'являються поверх гри.</div>
+            <label class="lbl">Інструмент</label>
+            <div class="seg dtools" id="dTools"><button data-v="pen">✏️ Олівець</button><button data-v="hl">🖍 Маркер</button><button data-v="arrow">➜ Стрілка</button><button data-v="ell">◯ Коло</button><button data-v="rect">▭ Рамка</button><button data-v="text">🔤 Текст</button></div>
+            <label class="lbl">Колір</label>
+            <div class="dcolors" id="dColors"></div>
+            <label class="lbl">Товщина</label>
+            <div class="seg" id="dWidth"><button data-v="5">Тонка</button><button data-v="9">Середня</button><button data-v="16">Товста</button></div>
+            <label class="lbl">Скільки тримати на екрані</label>
+            <select class="input" id="dTtl"><option value="5">5 секунд</option><option value="10">10 секунд</option><option value="20">20 секунд</option><option value="60">1 хвилина</option><option value="0">Поки не зітруть</option></select>
+            <div class="row-switch"><div class="t"><b>⚡ Наживо</b><span>Кожна лінія одразу йде на стрім. Вимкни, щоб спершу намалювати все, а тоді показати разом</span></div><label class="switch"><input type="checkbox" id="dLive"><span></span></label></div>
+            <div class="row-switch"><div class="t"><b>📺 Стрім під малюнком</b><span>Плеєр Twitch у передпоказі, щоб влучати куди треба</span></div><label class="switch"><input type="checkbox" id="dPlayer"><span></span></label></div>
+            <div class="dact">
+              <button class="btn" type="button" id="dUndo">↶ Скасувати</button>
+              <button class="btn" type="button" id="dWipeMine">🧽 Стерти мої</button>
+              <button class="btn danger" type="button" id="dWipeAll" hidden>🧹 Стерти все</button>
+              <button class="btn" type="button" id="dFull">⛶ На весь екран</button>
+            </div>
+          </div>
+
           <!-- Улюблене -->
           <div class="pane" data-pane="fav" hidden>
             <div class="hint" style="margin:2px 0 10px">Натисни ⭐ біля будь-чого в «Нещодавніх», щоб зберегти сюди. Тут вибери, що показати, і тисни «Показати на стрімі».</div>
@@ -658,6 +701,15 @@
             <span class="lbl-live">LIVE</span>
             <div class="empty" id="pvEmpty">Додай щось ліворуч, і тут з'явиться передпоказ</div>
             <div class="md-stage" id="pvStage"></div>
+            <iframe id="twPlayer" hidden allow="autoplay; fullscreen" title="Стрім"></iframe>
+            <svg id="drawSurf" hidden viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid meet"><g id="dSent"></g><g id="dDraft"></g><g id="dTemp"></g></svg>
+            <div class="dbar" id="dBar" hidden>
+              <button type="button" class="fs-only" data-dt="pen" title="Олівець">✏️</button><button type="button" class="fs-only" data-dt="arrow" title="Стрілка">➜</button><button type="button" class="fs-only" data-dt="ell" title="Коло">◯</button><button type="button" class="fs-only" data-dt="text" title="Текст">🔤</button>
+              <button type="button" id="dbUndo" title="Скасувати (Ctrl+Z)">↶</button>
+              <button type="button" class="fs-only" id="dbSend" title="Показати малюнок" hidden>➤</button>
+              <button type="button" id="dbFull" title="На весь екран / назад">⛶</button>
+            </div>
+            <div class="dhint" id="dHint" hidden></div>
           </div>
           <div class="pv-help" id="pvHelp" hidden>✋ Перетягни плашку <span class="kb-only">мишкою</span><span class="touch-only">пальцем</span>, куди треба · тягни жовтий кутик ↘, щоб змінити розмір</div>
           <div class="pv-actions">
@@ -824,6 +876,7 @@
 </nav>
 
 <script src="/assets/render.js"></script>
+<script src="/assets/draw.js"></script>
 <script src="/assets/secret.js"></script>
 <script>
 (() => {
@@ -836,11 +889,12 @@
     text: '<path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/>',
     article: '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8M15 18h-5M10 6h8v4h-8Z"/>',
     gif: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M8.5 10.5H7a1.5 1.5 0 0 0-1.5 1.5v0A1.5 1.5 0 0 0 7 13.5h1.5V12M12 10v4M15.5 14v-4h3M15.5 12h2"/>',
+    draw: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     fav: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
   };
   const svg = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
-  const TABS = [['image', 'Картинка'], ['gif', 'GIF'], ['video', 'Відео'], ['audio', 'Аудіо'], ['text', 'Текст'], ['article', 'Стаття'], ['fav', 'Улюблене']];
+  const TABS = [['image', 'Картинка'], ['gif', 'GIF'], ['video', 'Відео'], ['audio', 'Аудіо'], ['text', 'Текст'], ['article', 'Стаття'], ['draw', 'Малювати'], ['fav', 'Улюблене']];
   const ACCEPT = {
     image: 'image/png,image/jpeg,image/gif,image/webp,image/avif',
     gif: 'image/gif,image/webp',
@@ -977,6 +1031,7 @@
     initModChat();
     initApp();
     initTemplates();
+    initDraw();
 
     // вкладки
     $('tabs').innerHTML = TABS.map(([k, n]) => `<button data-t="${k}" title="${n}">${svg(k)}<span>${n}</span></button>`).join('');
@@ -1052,6 +1107,10 @@
       toast(d.text ? `${who}: ${d.text}` : `${who}: ${d.label}${d.queued ? ` · у черзі №${d.queued}` : ''}`);
     });
     es.addEventListener('modchat', e => onModChat(JSON.parse(e.data)));
+    es.addEventListener('draw', e => { const d = JSON.parse(e.data); dSent.set(d.id, d); drawSentLayer(); });
+    es.addEventListener('drawremove', e => { dSent.delete(JSON.parse(e.data).id); drawSentLayer(); });
+    es.addEventListener('drawclear', e => { const l = JSON.parse(e.data).login; for (const [id, d] of dSent) if (!l || d.by.login === l) dSent.delete(id); drawSentLayer(); });
+    es.addEventListener('drawsync', e => { dSent.clear(); for (const d of JSON.parse(e.data).list || []) dSent.set(d.id, d); drawSentLayer(); });
     es.addEventListener('kicked', () => location.href = '/?err=' + encodeURIComponent('Стрімер закрив тобі доступ'));
     es.onerror = () => { es.close(); setTimeout(listen, 3000); };
   }
@@ -1116,7 +1175,8 @@
     if ($('posGrid')) setTimeout(() => setPos(pos));
     $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     $$('.pane').forEach(p => p.hidden = p.dataset.pane !== t);
-    $('designBox').hidden = t === 'fav';
+    $('designBox').hidden = t === 'fav' || t === 'draw';
+    setDrawMode(t === 'draw');
     if (t === 'gif') { const b = document.querySelector('[data-search="gif"]'); if (b && !b._loaded) { b._loaded = true; b._run(''); } }
     if (t === 'video' && cfg.twitchReady) { const b = document.querySelector('[data-search="video"]'); if (b && !b._loaded) { b._loaded = true; b._run(''); } }
     $$('.gwatch').forEach(x => x.hidden = !(gWatch > Date.now() && (t === 'image' || t === 'gif')));
@@ -1254,6 +1314,7 @@
   }
 
   function updatePreview() {
+    if (type === 'draw') { updateSend(!$('dLive').checked && dDraft.length > 0); return; }
     const item = draftItem();
     const empty = $('pvEmpty');
     if (!item || item === 'loading') {
@@ -1282,7 +1343,10 @@
     const paused = mod && limits && limits.pausedUntil > Date.now();
     const cd = mod && cdUntil > Date.now();
     $('sendBtn').disabled = !canSend || (st && !st.enabled && mod) || paused || cd;
-    $('sendTxt').textContent = cd ? `⏱ Зачекай ${Math.ceil((cdUntil - Date.now()) / 1000)} с` : paused ? '⏸ Призупинено' : $('privChk') && $('privChk').checked ? '🔒 Надіслати стрімеру' : 'Показати на стрімі';
+    $('sendTxt').textContent = cd ? `⏱ Зачекай ${Math.ceil((cdUntil - Date.now()) / 1000)} с` : paused ? '⏸ Призупинено'
+      : type === 'draw' ? ($('dLive').checked ? '⚡ Малюй — одразу на стрімі' : `Показати малюнок${dDraft.length ? ` (${dDraft.length})` : ''}`)
+      : $('privChk') && $('privChk').checked ? '🔒 Надіслати стрімеру' : 'Показати на стрімі';
+    if (type === 'draw') $('sendBtn').disabled = !canSend || (st && !st.enabled && mod) || paused;
   }
   function fitPreview() {
     const s = $('screen').clientWidth / 1920;
@@ -1314,7 +1378,7 @@
   }
   function placeEditor() {
     ensureEditor();
-    const on = !!pvHandle && pvHandle.el.isConnected && type !== 'fav' && $('pvEmpty').hidden;
+    const on = !!pvHandle && pvHandle.el.isConnected && type !== 'fav' && type !== 'draw' && $('pvEmpty').hidden;
     edEl.hidden = !on; $('pvHelp').hidden = !on;
     if (!on || dragging) return;
     syncEditorBox();
@@ -1823,7 +1887,7 @@
   function modAct(login, body) { return api('/api/mods/' + login, { json: body }).catch(er => toast(er.message, true)); }
 
   // ═════ спільне: колір модера, повідомлення після надсилання ═════
-  const CONTROL_TXT = { skip: '⏭ Прибрано з екрана', hide: '🙈 Сховано, черга на паузі', pause: '⏯ Пауза черги перемкнута', pauseon: '⏸ Черга на паузі', resume: '▶ Черга продовжується', clear: '🧹 Чергу очищено', toggle: '🔀 Прийом від модерів перемкнуто', on: '✅ Прийом увімкнено', off: '⛔ Прийом вимкнено' };
+  const CONTROL_TXT = { skip: '⏭ Прибрано з екрана', hide: '🙈 Сховано, черга на паузі', pause: '⏯ Пауза черги перемкнута', pauseon: '⏸ Черга на паузі', resume: '▶ Черга продовжується', clear: '🧹 Чергу очищено', toggle: '🔀 Прийом від модерів перемкнуто', on: '✅ Прийом увімкнено', off: '⛔ Прийом вимкнено', drawclear: '🧹 Малюнки стерто' };
   function whoEl(by) {
     const s = document.createElement('span');
     const dot = document.createElement('i'); dot.className = 'who-dot';
@@ -1849,6 +1913,155 @@
     const save = color => api('/api/me/color', { json: { color } }).then(r => { cfg.myColor = r; draw(r); toast(color ? '🎨 Колір збережено: так тебе буде видно на стрімі' : '🎨 Колір скинуто'); schedule(true); }).catch(e => toast(e.message, true));
     inp.onchange = () => save(inp.value);
     rst.onclick = e => { e.preventDefault(); save(''); };
+  }
+
+  // ═════ ✏️ малювання на екрані ═════
+  const dSent = new Map();          // малюнки, що зараз на стрімі (від усіх)
+  let dDraft = [];                  // чернетка (режим «не наживо»)
+  const dMine = [];                 // id моїх надісланих — для «Скасувати» в режимі наживо
+  let dTool = 'pen', dColor = '', dW = 9, dCur = null, dRaf = 0, drawOn = false;
+  const DCOLORS = ['#ffc531', '#ff3b5c', '#22c55e', '#38bdf8', '#a78bfa', '#ffffff', '#111111'];
+  const dSave = () => { try { localStorage.md_draw = JSON.stringify({ t: dTool, c: dColor, w: dW, ttl: $('dTtl').value, live: $('dLive').checked, pl: $('dPlayer').checked }); } catch {} };
+  function initDraw() {
+    let sv = {}; try { sv = JSON.parse(localStorage.md_draw || '{}'); } catch {}
+    const myCol = () => (cfg.myColor && (cfg.myColor.color || cfg.myColor.twitchColor)) || '#ffc531';
+    dTool = sv.t || 'pen'; dColor = sv.c || myCol(); dW = +sv.w || 9;
+    $('dTtl').value = sv.ttl != null ? String(sv.ttl) : '10';
+    $('dLive').checked = sv.live !== false; $('dPlayer').checked = sv.pl !== false;
+    const cols = $('dColors');
+    cols.innerHTML = [...new Set([myCol(), ...DCOLORS])].map(c => `<button type="button" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('') + '<input type="color" id="dColCustom" title="Свій колір">';
+    $('dColCustom').value = dColor;
+    const markColor = () => $$('#dColors button').forEach(b => b.classList.toggle('on', b.dataset.c === dColor));
+    cols.onclick = e => { const b = e.target.closest('button'); if (!b) return; dColor = b.dataset.c; $('dColCustom').value = dColor; markColor(); dSave(); };
+    $('dColCustom').oninput = e => { dColor = e.target.value; markColor(); dSave(); };
+    markColor();
+    const setTool = t => { dTool = t; $$('#dTools button').forEach(b => b.classList.toggle('on', b.dataset.v === t)); $$('#dBar [data-dt]').forEach(b => b.classList.toggle('on', b.dataset.dt === t)); dSave(); };
+    $('dTools').onclick = e => { const b = e.target.closest('button'); if (b) setTool(b.dataset.v); };
+    $('dBar').addEventListener('click', e => { const b = e.target.closest('[data-dt]'); if (b) setTool(b.dataset.dt); });
+    setTool(dTool);
+    $$('#dWidth button').forEach(b => b.classList.toggle('on', +b.dataset.v === dW));
+    $('dWidth').onclick = e => { const b = e.target.closest('button'); if (!b) return; dW = +b.dataset.v; $$('#dWidth button').forEach(x => x.classList.toggle('on', x === b)); dSave(); };
+    $('dTtl').onchange = dSave;
+    $('dLive').onchange = () => { dSave(); if ($('dLive').checked && dDraft.length) sendDraft(); updatePreview(); dHint(); };
+    $('dPlayer').onchange = () => { dSave(); setPlayer(); };
+    $('dUndo').onclick = $('dbUndo').onclick = undoDraw;
+    $('dWipeMine').onclick = () => { dDraft = []; drawDraft(); api('/api/draw/clear', { json: {} }).then(r => toast(r.removed ? `🧽 Стерто: ${r.removed}` : 'Твоїх малюнків на екрані немає')).catch(e => toast(e.message, true)); updatePreview(); };
+    if (me.role === 'broadcaster') { $('dWipeAll').hidden = false; $('dWipeAll').onclick = () => api('/api/draw/clear', { json: { all: true } }).then(r => toast(`🧹 Стерто всі малюнки (${r.removed})`)).catch(e => toast(e.message, true)); }
+    $('dFull').onclick = $('dbFull').onclick = () => toggleFull();
+    $('dbSend').onclick = () => sendDraft();
+    document.addEventListener('keydown', e => {
+      if (!drawOn) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.closest('input, textarea')) { e.preventDefault(); undoDraw(); }
+      if (e.key === 'Escape' && $('screen').classList.contains('dfull')) toggleFull(false);
+    });
+    const surf = $('drawSurf');
+    surf.addEventListener('pointerdown', dDown);
+    surf.addEventListener('pointermove', dMove);
+    surf.addEventListener('pointerup', dUp);
+    surf.addEventListener('pointercancel', () => { dCur = null; $('dTemp').innerHTML = ''; });
+  }
+  function setDrawMode(on) {
+    drawOn = on;
+    const scr = $('screen');
+    scr.classList.toggle('drawing', on);
+    $('drawSurf').toggleAttribute('hidden', !on); $('dBar').hidden = !on;   // у <svg> немає властивості hidden — тільки атрибут
+    $('pvStage').hidden = on;
+    if (on) { $('pvEmpty').hidden = true; if (pvHandle) { pvHandle.destroy(); pvHandle = null; pvKey = ''; } placeEditor(); }
+    $('privOpt').hidden = on;
+    if (me.role === 'broadcaster') $('nowOpt').hidden = on;
+    scr.querySelector('.lbl-live').textContent = on ? 'МАЛЮВАННЯ' : ($('privChk').checked ? 'ТІЛЬКИ СТРІМЕРУ' : 'LIVE');
+    if (!on && scr.classList.contains('dfull')) toggleFull(false);
+    setPlayer(); drawSentLayer(); drawDraft(); dHint();
+  }
+  function setPlayer() {
+    const f = $('twPlayer'), want = drawOn && $('dPlayer').checked && cfg.channel;
+    f.hidden = !want;
+    const src = want ? `https://player.twitch.tv/?channel=${encodeURIComponent(cfg.channel)}&parent=${encodeURIComponent(location.hostname)}&muted=true&autoplay=true&controls=false` : '';
+    if (want && f.getAttribute('src') !== src) f.src = src;
+    if (!want && f.getAttribute('src')) f.removeAttribute('src');
+  }
+  function dHint() {
+    const h = $('dHint');
+    h.hidden = !drawOn;
+    h.textContent = $('dLive').checked ? `⚡ Наживо: зникне через ${$('dTtl').value === '0' ? '— (поки не зітруть)' : $('dTtl').value + ' с'}` : '📝 Чернетка: натисни «Показати малюнок»';
+    $('dbSend').hidden = $('dLive').checked;
+  }
+  function toggleFull(force) {
+    const scr = $('screen'), on = force != null ? force : !scr.classList.contains('dfull');
+    scr.classList.toggle('dfull', on);
+    document.documentElement.style.overflow = on ? 'hidden' : '';
+    $('dbFull').textContent = on ? '✕' : '⛶';
+    // на телефоні — повернути горизонтально, якщо браузер дозволяє
+    if (on && screen.orientation && screen.orientation.lock && matchMedia('(pointer: coarse)').matches) screen.orientation.lock('landscape').catch(() => {});
+    if (!on && screen.orientation && screen.orientation.unlock) try { screen.orientation.unlock(); } catch {}
+  }
+  function dPt(e) {
+    const svg = $('drawSurf'), p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+    const q = p.matrixTransform(svg.getScreenCTM().inverse());
+    return [Math.round(Math.min(1920, Math.max(0, q.x))), Math.round(Math.min(1080, Math.max(0, q.y)))];
+  }
+  function dDown(e) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const p = dPt(e);
+    if (dTool === 'text') {
+      const txt = (prompt('Текст підпису (до 80 символів):') || '').trim().slice(0, 80);
+      if (txt) dCommit({ t: 'text', c: dColor, s: Math.round(dW * 4.5 + 22), a: p, txt });
+      return;
+    }
+    $('drawSurf').setPointerCapture(e.pointerId);
+    dCur = dTool === 'pen' || dTool === 'hl' ? { t: dTool, c: dColor, w: dW, p: [p] } : { t: dTool, c: dColor, w: dW, a: p, b: p };
+    dTempDraw();
+  }
+  function dMove(e) {
+    if (!dCur) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of evs) {
+      const p = dPt(ev);
+      if (dCur.p) { const l = dCur.p[dCur.p.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) >= 4) dCur.p.push(p); }
+      else dCur.b = p;
+    }
+    if (!dRaf) dRaf = requestAnimationFrame(() => { dRaf = 0; dTempDraw(); });
+  }
+  function dUp() {
+    if (!dCur) return;
+    const s = dCur; dCur = null; $('dTemp').innerHTML = '';
+    if (s.p) { if (s.p.length > 700) s.p = s.p.filter((_, i) => i % Math.ceil(s.p.length / 700) === 0 || i === s.p.length - 1); }
+    else if (Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) < 12) return;   // випадковий клік
+    dCommit(s);
+  }
+  function dTempDraw() { const g = $('dTemp'); g.innerHTML = ''; if (dCur) g.appendChild(MDDraw.shapeEl(dCur, false)); }
+  function dCommit(s) {
+    if ($('dLive').checked) {
+      // показуємо одразу локально (напівпрозоро), поки сервер не підтвердить
+      const tmp = MDDraw.shapeEl(s, false); tmp.setAttribute('opacity', '.55'); $('dDraft').appendChild(tmp);
+      api('/api/draw', { json: { shapes: [s], ttl: +$('dTtl').value } })
+        .then(r => { dMine.push(r.id); })
+        .catch(e => toast(e.message, true))
+        .finally(() => tmp.remove());
+    } else { dDraft.push(s); drawDraft(); updatePreview(); }
+  }
+  function sendDraft() {
+    if (!dDraft.length) return;
+    const shapes = dDraft.slice();
+    $('sendBtn').disabled = true;
+    api('/api/draw', { json: { shapes, ttl: +$('dTtl').value } })
+      .then(r => { dMine.push(r.id); dDraft = []; drawDraft(); toast('✏️ Малюнок на стрімі!'); })
+      .catch(e => toast(e.message, true))
+      .finally(() => updatePreview());
+  }
+  function undoDraw() {
+    if (!$('dLive').checked && dDraft.length) { dDraft.pop(); drawDraft(); updatePreview(); return; }
+    // наживо: прибрати з екрана мій останній малюнок, що ще висить
+    while (dMine.length && !dSent.has(dMine[dMine.length - 1])) dMine.pop();
+    const id = dMine.pop();
+    if (!id) return toast('Нічого скасовувати');
+    api(`/api/draw/${id}/delete`, { method: 'POST' }).catch(e => toast(e.message, true));
+  }
+  function drawDraft() { const g = $('dDraft'); g.innerHTML = ''; for (const s of dDraft) g.appendChild(MDDraw.shapeEl(s, false)); }
+  function drawSentLayer() {
+    const g = $('dSent'); if (!g) return; g.innerHTML = '';
+    for (const d of dSent.values()) { const el = MDDraw.groupEl(d.shapes, false); el.setAttribute('opacity', d.by.login === me.login ? '1' : '.85'); g.appendChild(el); }
   }
 
   // ═════ 📱 застосунок (PWA): встановлення, сповіщення, «Поділитися» ═════
@@ -2171,8 +2384,9 @@
     ['pause', 'Пауза / продовжити чергу', 'Нове чекає, поки не продовжиш'],
     ['toggle', 'Прийом від модерів', 'Увімкнути або вимкнути'],
     ['clear', 'Очистити чергу', 'Прибрати все, що чекає'],
+    ['drawclear', 'Стерти малюнки', 'Прибрати всі малюнки модерів з екрана'],
   ];
-  const SD = [['skip', 'Прибрати з екрана'], ['hide', 'Сховати все'], ['pause', 'Пауза / продовжити'], ['pauseon', 'Пауза'], ['resume', 'Продовжити'], ['clear', 'Очистити чергу'], ['toggle', 'Прийом увімк./вимк.'], ['on', 'Прийом увімкнути'], ['off', 'Прийом вимкнути']];
+  const SD = [['skip', 'Прибрати з екрана'], ['hide', 'Сховати все'], ['pause', 'Пауза / продовжити'], ['pauseon', 'Пауза'], ['resume', 'Продовжити'], ['clear', 'Очистити чергу'], ['toggle', 'Прийом увімк./вимк.'], ['on', 'Прийом увімкнути'], ['off', 'Прийом вимкнути'], ['drawclear', 'Стерти малюнки']];
   let extras = null;
   const KEYNAME = c => {
     if (/^Key[A-Z]$/.test(c)) return c.slice(3);
@@ -2335,6 +2549,7 @@
   // ═════ надсилання ═════
   function send() {
     if ($('sendBtn').disabled) return;
+    if (type === 'draw') return sendDraft();
     const fd = new FormData();
     fd.append('type', type);
     fd.append('note', $('note').value);

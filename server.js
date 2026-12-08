@@ -54,7 +54,7 @@ const DEFAULTS = () => ({
   notify: { where: 'overlay', sound: 'chime', volume: 70 },
   filterRu: true,   // приховувати російський контент у пошуку
   controlKey: rand(18),   // ключ для посилань Stream Deck (/control/…)
-  hotkeys: { skip: 'Ctrl+Alt+N', hide: 'Ctrl+Alt+H', pause: 'Ctrl+Alt+P', toggle: '', clear: '' },
+  hotkeys: { skip: 'Ctrl+Alt+N', hide: 'Ctrl+Alt+H', pause: 'Ctrl+Alt+P', toggle: '', clear: '', drawclear: 'Ctrl+Alt+D' },
   chatCommands: true,     // команди !drop у чаті Twitch
   broadcasterColor: '',   // колір плашки самого стрімера
   vapidPublic: '', vapidPrivate: '',   // ключі пуш-сповіщень (створюються самі)
@@ -69,7 +69,7 @@ const DEFAULT_TEMPLATES = () => [
   ['💸 Донат!', 'Тобі задонатили, глянь сповіщення'],
   ['⏰ Час перерви?', 'Ти вже довго без перерви 🙂'],
 ].map(([title, text], i) => ({ id: 'd' + i, title, text, by: '' }));
-const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear'];
+const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear'];
 const CONTROL_ACTIONS = [...HOTKEY_ACTIONS, 'resume', 'pauseon', 'on', 'off'];
 
 // ───────────────────────── Runtime-стан ─────────────────────────
@@ -79,7 +79,7 @@ let adminToken = null;       // сесія сторінки налаштуван
 let sessionMw = null;
 const tunnel = { status: 'off', url: '', error: '', listener: null };
 
-const state = { enabled: true, current: null, history: [], queue: [], queuePaused: false, privateFeed: [] };
+const state = { enabled: true, current: null, history: [], queue: [], queuePaused: false, privateFeed: [], drawings: [] };
 let hideTimer = null, advanceTimer = null;
 const dropLog = new DropLog(path.join(DATA_DIR, 'log.enc'));
 const modChat = new ModChat(path.join(DATA_DIR, 'modchat.enc'));
@@ -120,7 +120,7 @@ function sanitizeConfig(input, base) {
   c.controlKey = String(c.controlKey || '').replace(/[^\w-]/g, '').slice(0, 64);
   if (c.controlKey.length < 12) c.controlKey = rand(18);
   const hk = c.hotkeys && typeof c.hotkeys === 'object' ? c.hotkeys : {};
-  c.hotkeys = Object.fromEntries(HOTKEY_ACTIONS.map(a => [a, String(hk[a] || '').replace(/[^\w+*.\-/=,;`'[\]\\ ]/g, '').trim().slice(0, 40)]));
+  c.hotkeys = Object.fromEntries(HOTKEY_ACTIONS.map(a => [a, String((a in hk ? hk[a] : (a === 'drawclear' ? 'Ctrl+Alt+D' : '')) || '').replace(/[^\w+*.\-/=,;`'[\]\\ ]/g, '').trim().slice(0, 40)]));
   c.chatCommands = c.chatCommands !== false;
   c.broadcasterColor = hexColor(c.broadcasterColor);
   c.vapidPublic = String(c.vapidPublic || '').replace(/[^\w-]/g, '').slice(0, 200);
@@ -297,7 +297,7 @@ function lockService() {
   hotkeys.stop(); chat.stop(); dropLog.close(); modChat.close();
   for (const c of privateClients) { try { c.end(); } catch {} } privateClients.clear();
   cfg = null; masterPassword = null; adminToken = null; sessionMw = null;
-  state.current = null; state.queue = []; state.queuePaused = false; state.privateFeed = [];
+  state.current = null; state.queue = []; state.queuePaused = false; state.privateFeed = []; clearDrawings();
   clearTimeout(persistTimer);
   for (const c of [...overlayClients, ...panelClients.keys()]) { try { c.end(); } catch {} }
   overlayClients.clear(); panelClients.clear();
@@ -388,6 +388,7 @@ function control(action, src) {
     case 'pauseon': setQueuePaused(true); break;
     case 'resume': setQueuePaused(false); break;
     case 'clear': state.queue = []; broadcastPanels(); break;
+    case 'drawclear': clearDrawings(); break;                                   // стерти всі малюнки з екрана
     case 'toggle': case 'on': case 'off':
       state.enabled = action === 'toggle' ? !state.enabled : action === 'on';
       if (!state.enabled) hideCurrent('disabled'); else scheduleAdvance();
@@ -992,6 +993,7 @@ app.get('/api/events', requireUser, (req, res) => {
   sse(res, 'me', myLimits(req.user));
   panelClients.set(res, { login: req.user.login, role: req.user.role });
   sse(res, 'modchat', { messages: modChat.recent() });
+  sse(res, 'drawsync', { list: state.drawings });
   if (req.user.role === 'broadcaster') sse(res, 'mods', { mods: modsList(), defaultCooldown: cfg.defaultCooldown });
   notifyMods();
   req.on('close', () => { panelClients.delete(res); notifyMods(); });
@@ -1259,6 +1261,84 @@ app.post('/api/favorites/:fid/send', requireUser, async (req, res) => {
     const queued = submit(it, req.user, 'fav', nowFlag(req));
     res.json({ ok: true, queued, private: !!it.private });
   } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Щось пішло не так' }); }
+});
+
+// ═════ ✏️ Малювання на екрані (указка модера) ═════
+// Малюнки — окремий шар поверх стріму, не займають чергу. Кожен зникає сам через ttl секунд (0 — поки не зітруть).
+const DRAW_MAX_GROUPS = 60, DRAW_MAX_SHAPES = 80, DRAW_MAX_POINTS = 800;
+const drawTimers = new Map();
+const lastDraw = new Map();
+const num = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };
+const pt = p => (Array.isArray(p) && p.length === 2 && num(p[0], -200, 2120) != null && num(p[1], -200, 1280) != null) ? [num(p[0], -200, 2120), num(p[1], -200, 1280)] : null;
+function cleanShapes(list, fallbackColor) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const s of list.slice(0, DRAW_MAX_SHAPES)) {
+    if (!s || typeof s !== 'object') continue;
+    const c = hexColor(s.c) || fallbackColor || '#ffc531';
+    const w = num(s.w, 2, 40) || 8;
+    if (s.t === 'pen' || s.t === 'hl') {
+      const p = (Array.isArray(s.p) ? s.p : []).slice(0, DRAW_MAX_POINTS).map(pt).filter(Boolean);
+      if (p.length) out.push({ t: s.t, c, w, p });
+    } else if (s.t === 'arrow' || s.t === 'ell' || s.t === 'rect') {
+      const a = pt(s.a), b = pt(s.b);
+      if (a && b) out.push({ t: s.t, c, w, a, b });
+    } else if (s.t === 'text') {
+      const a = pt(s.a), txt = String(s.txt || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 80);
+      if (a && txt) out.push({ t: 'text', c, s: num(s.s, 20, 160) || 56, a, txt });
+    }
+  }
+  return out;
+}
+function removeDrawing(id) {
+  clearTimeout(drawTimers.get(id)); drawTimers.delete(id);
+  const n = state.drawings.length;
+  state.drawings = state.drawings.filter(d => d.id !== id);
+  if (n !== state.drawings.length) { broadcastOverlay('drawremove', { id }); for (const r of panelClients.keys()) sse(r, 'drawremove', { id }); }
+}
+function clearDrawings(login) {
+  const gone = state.drawings.filter(d => !login || d.by.login === login);
+  for (const d of gone) { clearTimeout(drawTimers.get(d.id)); drawTimers.delete(d.id); }
+  state.drawings = state.drawings.filter(d => !gone.includes(d));
+  if (!gone.length) return 0;
+  broadcastOverlay('drawclear', { login: login || '' });
+  for (const r of panelClients.keys()) sse(r, 'drawclear', { login: login || '' });
+  return gone.length;
+}
+app.post('/api/draw', requireUser, (req, res) => {
+  const u = req.user;
+  if (u.role !== 'broadcaster') {
+    if (!state.enabled) return res.status(400).json({ error: 'Стрімер зараз вимкнув показ' });
+    const lim = myLimits(u);
+    if (lim.pausedUntil) return res.status(400).json({ error: 'Тебе призупинено' });
+  }
+  const now = Date.now(), prev = lastDraw.get(u.login) || [];
+  const recent = prev.filter(t => now - t < 3000);
+  if (recent.length >= 15) return res.status(429).json({ error: 'Забагато й надто швидко 🙂 Зачекай секунду' });
+  lastDraw.set(u.login, [...recent, now]);
+  const by = byOf(u);
+  const shapes = cleanShapes((req.body || {}).shapes, by.color);
+  if (!shapes.length) return res.status(400).json({ error: 'Порожній малюнок' });
+  const ttl = num((req.body || {}).ttl, 0, 600) ?? 10;
+  const d = { id: crypto.randomBytes(6).toString('hex'), by: { login: by.login, name: by.name, color: by.color }, shapes, ttl, at: now };
+  state.drawings.push(d);
+  while (state.drawings.length > DRAW_MAX_GROUPS) removeDrawing(state.drawings[0].id);
+  if (ttl > 0) drawTimers.set(d.id, setTimeout(() => removeDrawing(d.id), ttl * 1000));
+  broadcastOverlay('draw', d);
+  for (const r of panelClients.keys()) sse(r, 'draw', d);
+  if (u.role !== 'broadcaster' && cfg.users[u.login]) { cfg.users[u.login].lastSeen = now; }
+  res.json({ ok: true, id: d.id });
+});
+app.post('/api/draw/:id/delete', requireUser, (req, res) => {
+  const d = state.drawings.find(x => x.id === req.params.id);
+  if (!d) return res.json({ ok: true, gone: true });
+  if (req.user.role !== 'broadcaster' && d.by.login !== req.user.login) return res.status(403).json({ error: 'Стерти може автор або стрімер' });
+  removeDrawing(d.id); res.json({ ok: true });
+});
+app.post('/api/draw/clear', requireUser, (req, res) => {
+  const all = isTrue((req.body || {}).all) && req.user.role === 'broadcaster';
+  const n = clearDrawings(all ? '' : req.user.login);
+  res.json({ ok: true, removed: n });
 });
 
 // ═════ Секретний чат модерів ═════
@@ -1597,6 +1677,7 @@ app.get('/overlay', (req, res) => res.sendFile(path.join(__dirname, 'public', 'o
 app.get('/overlay/events', checkKey, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   if (state.current) sse(res, 'show', state.current);
+  sse(res, 'drawsync', { list: state.drawings });
   overlayClients.add(res); broadcastPanels();
   req.on('close', () => { overlayClients.delete(res); broadcastPanels(); });
 });

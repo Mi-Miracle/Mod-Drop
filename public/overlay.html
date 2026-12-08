@@ -13,8 +13,9 @@
 </style>
 </head>
 <body>
-<div id="root"><div class="md-stage" id="stage"></div></div>
+<div id="root"><div class="md-stage" id="stage"></div><div id="drawRoot" style="position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;pointer-events:none"></div></div>
 <script src="/assets/render.js"></script>
+<script src="/assets/draw.js"></script>
 <script>
 (() => {
   const qs = new URLSearchParams(location.search);
@@ -26,10 +27,14 @@
   // Сцена 1920×1080 підганяється під розмір Browser Source
   function fit() {
     const s = Math.min(innerWidth / 1920, innerHeight / 1080);
-    stage.style.transform = `translate(${(innerWidth - 1920 * s) / 2}px, ${(innerHeight - 1080 * s) / 2}px) scale(${s})`;
+    const tf = `translate(${(innerWidth - 1920 * s) / 2}px, ${(innerHeight - 1080 * s) / 2}px) scale(${s})`;
+    stage.style.transform = tf;
+    document.getElementById('drawRoot').style.transform = tf;
   }
   addEventListener('resize', fit); fit();
 
+  // ✏️ малюнки модерів — окремий шар поверх усього
+  const draw = MDDraw.layer(document.getElementById('drawRoot'));
   let current = null, currentKey = null;
   const ended = item => fetch('/overlay/ended?key=' + encodeURIComponent(KEY), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }),
@@ -52,6 +57,14 @@
     const es = new EventSource('/overlay/events?key=' + encodeURIComponent(KEY));
     es.addEventListener('show', e => show(JSON.parse(e.data)));
     es.addEventListener('hide', hide);
+    es.addEventListener('draw', e => draw.add(JSON.parse(e.data), true));
+    es.addEventListener('drawremove', e => draw.remove(JSON.parse(e.data).id));
+    es.addEventListener('drawclear', e => draw.clear(JSON.parse(e.data).login));
+    es.addEventListener('drawsync', e => {
+      const list = JSON.parse(e.data).list || [], ids = new Set(list.map(d => d.id));
+      for (const id of draw.ids()) if (!ids.has(id)) draw.remove(id);
+      for (const d of list) draw.add(d, false);
+    });
     es.onerror = () => { es.close(); setTimeout(connect, 3000); };
   }
   connect();
