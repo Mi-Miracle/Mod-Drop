@@ -16,6 +16,7 @@
 <div id="root"><div class="md-stage" id="stage"></div><div id="drawRoot" style="position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;pointer-events:none"></div></div>
 <script src="/assets/render.js"></script>
 <script src="/assets/draw.js"></script>
+<script src="/assets/mascot.js"></script>
 <script>
 (() => {
   const qs = new URLSearchParams(location.search);
@@ -35,6 +36,9 @@
 
   // ✏️ малюнки модерів — окремий шар поверх усього
   const draw = MDDraw.layer(document.getElementById('drawRoot'));
+  // 🌻 маскот живе в тому ж шарі 1920×1080, що й малюнки
+  const mascot = MDMascot.create(document.getElementById('drawRoot'), { enabled: false });
+  let mascotCfg = { enabled: false };
   let current = null, currentKey = null;
   const ended = item => fetch('/overlay/ended?key=' + encodeURIComponent(KEY), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }),
@@ -44,6 +48,7 @@
     const key = item.id + ':' + item.shownAt;
     if (key === currentKey && current) return;   // повтор після перепідключення
     currentKey = key;
+    if (mascotCfg.enabled && mascotCfg.drops) mascot.react(item.type === 'text' || item.type === 'article' ? 'wave' : 'drop');
     if (item.notify) MDRender.chime(item.notify.sound, item.notify.volume);
     if (current) current.destroy(false);
     current = MDRender.render(item, stage, { defaultPos, cardScale, onEnded: ended });
@@ -57,7 +62,9 @@
     const es = new EventSource('/overlay/events?key=' + encodeURIComponent(KEY));
     es.addEventListener('show', e => show(JSON.parse(e.data)));
     es.addEventListener('hide', hide);
-    es.addEventListener('draw', e => draw.add(JSON.parse(e.data), true));
+    es.addEventListener('draw', e => { draw.add(JSON.parse(e.data), true); if (mascotCfg.enabled && mascotCfg.drops) mascot.react('point', 1500); });
+    es.addEventListener('mascot', e => { mascotCfg = JSON.parse(e.data); mascot.set(mascotCfg); mascot.sleep(!!mascotCfg.sleep); });
+    es.addEventListener('mascotsay', e => { const d = JSON.parse(e.data); mascot.say(d.text, { from: d.from, audio: d.audio }); });
     es.addEventListener('drawremove', e => draw.remove(JSON.parse(e.data).id));
     es.addEventListener('drawclear', e => draw.clear(JSON.parse(e.data).login));
     es.addEventListener('drawsync', e => {

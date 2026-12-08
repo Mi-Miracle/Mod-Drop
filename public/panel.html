@@ -436,6 +436,13 @@
   #drawBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: 1; pointer-events: none; }
   @media (max-width: 640px) { .mycolor button { display: none; } .mycolor { padding: 3px; } .mycolor input { width: 26px; height: 26px; } .qb span { display: none; } .quickbar { margin-bottom: 12px; } .online .lbl3 { display: none; } }
 
+  /* ── 🌻 маскот: передпоказ у налаштуваннях ── */
+  .mprev { position: relative; height: 230px; margin: 10px 0 4px; border-radius: 16px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #2d3a52, #121019); border: 1px solid var(--line); }
+  .mprev .mdm { transform-origin: bottom center; }
+  .mprev .mdm.bl { left: 14px; } .mprev .mdm.br { right: 14px; }
+  .mprev .mdm-bubble { font-size: 15px; padding: 9px 13px; max-width: 220px; }
+  .mprev .mdm-bubble small { font-size: 11px; }
+
   /* ═════ Мобільна версія ═════ */
   .mbar { display: none; }
   .touch-only { display: none; }
@@ -571,6 +578,7 @@
       <div class="spacer"></div>
       <button class="btn qb" type="button" id="markBtn" title="Поставити мітку в записі стріму (для нарізок)">🔖 <span>Мітка</span></button>
       <button class="btn qb" type="button" id="snapBtn" title="Скрін того, що зараз на стрімі → у чат модерів">📸 <span>Скрін</span></button>
+      <button class="btn qb" type="button" id="mascotBtn" hidden title="Маскот-соняшник скаже твій текст на стрімі">🌻 <span>Сказати</span></button>
       <button class="btn qb ptt" type="button" id="pttBtn" title="Затисни й говори: стрімер чує тебе наживо, глядачі — ні">📻 <span>Рація</span></button>
     </div>
 
@@ -879,6 +887,19 @@
         <div class="hint">У Stream Deck: дія <b>System → Website</b>, встав посилання й увімкни <b>«GET request in background»</b>, щоб не відкривався браузер. Посилання працюють лише на цьому ПК. <button class="link-reset" id="sdRegen" type="button">🔑 Новий ключ</button> (старі посилання перестануть працювати)</div>
       </div>
 
+      <div class="glass card" id="mascotBox">
+        <div class="card-title">🌻 Маскот <span class="sub">соняшник у кутку стріму</span></div>
+        <div class="row-switch"><div class="t"><b>Показувати маскота</b><span>Живе в кутку, радіє дропам, засинає, коли прийом вимкнено або черга на паузі</span></div><label class="switch"><input type="checkbox" id="mEnabled"><span></span></label></div>
+        <div class="mprev" id="mPrev"></div>
+        <label class="lbl">Куток</label>
+        <div class="seg" id="mCorner"><button data-v="bl">↙ Ліворуч</button><button data-v="br">↘ Праворуч</button></div>
+        <label class="lbl">Розмір</label>
+        <div class="seg" id="mSize"><button data-v="s">S</button><button data-v="m">M</button><button data-v="l">L</button></div>
+        <div class="row-switch"><div class="t"><b>Радіє новим дропам</b><span>Підстрибує й махає, коли щось з'являється; показує на малюнки модерів</span></div><label class="switch"><input type="checkbox" id="mDrops"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>Говорить голосом</b><span>Модери кнопкою «🌻 Сказати» — маскот промовляє голосом з «Озвучки»</span></div><label class="switch"><input type="checkbox" id="mVoice"><span></span></label></div>
+        <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="mHello">👋 Привітатися на стрімі</button></div>
+      </div>
+
       <div class="glass card" id="ttsBox">
         <div class="card-title">🗣 Озвучка <span class="sub">українські голоси, безкоштовно</span></div>
         <label class="lbl">Голос за замовчуванням</label>
@@ -950,6 +971,7 @@
 
 <script src="/assets/render.js"></script>
 <script src="/assets/draw.js"></script>
+<script src="/assets/mascot.js"></script>
 <script src="/assets/secret.js"></script>
 <script>
 (() => {
@@ -1094,6 +1116,7 @@
       $('nowOpt').hidden = false;
       initPrivateView();
       initLink();
+      initMascotCfg();
       $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
       $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
     }
@@ -1108,6 +1131,7 @@
     initDraw();
     initTts();
     initQuick();
+    initMascotSay();
 
     // вкладки
     $('tabs').innerHTML = TABS.map(([k, n]) => `<button data-t="${k}" title="${n}">${svg(k)}<span>${n}</span></button>`).join('');
@@ -1225,6 +1249,7 @@
     renderQueue(s);
     renderTemplates();
     renderQuick(s);
+    $('mascotBtn').hidden = !s.mascotOn;
     if (me.role === 'broadcaster') {
       $('enabled').checked = s.enabled;
       if (!document.activeElement?.closest?.('#ownerBox')) $('chatCmd').checked = !!s.chatCommands;
@@ -2112,6 +2137,43 @@
     if (src) { img.src = src; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); }
     $('dBgOff').hidden = !src;
     setPlayer();
+  }
+
+  // ═════ 🌻 маскот ═════
+  function initMascotSay() {
+    $('mascotBtn').onclick = () => {
+      const text = (prompt('Що скаже соняшник на стрімі? (до 200 символів)', '') || '').trim();
+      if (!text) return;
+      $('mascotBtn').disabled = true;
+      api('/api/mascot/say', { json: { text } }).then(r => toast(r.voiced ? '🌻 Говорить!' : '🌻 Сказав (без голосу)')).catch(e => toast(e.message, true)).finally(() => { $('mascotBtn').disabled = false; });
+    };
+  }
+  let mPrev = null, mCfg = null;
+  function initMascotCfg() {
+    // передпоказ у картці: той самий маскот, зменшений
+    mPrev = MDMascot.create($('mPrev'), { enabled: true, size: 's' });
+    const set = body => api('/api/mascot', { json: body }).then(r => { mCfg = r.mascot; drawMascotCfg(); }).catch(e => toast(e.message, true));
+    $('mEnabled').onchange = e => set({ enabled: e.target.checked }).then(() => toast(e.target.checked ? '🌻 Маскот на стрімі' : 'Маскот сховався'));
+    $('mCorner').onclick = e => { const b = e.target.closest('button'); if (b) set({ corner: b.dataset.v }); };
+    $('mSize').onclick = e => { const b = e.target.closest('button'); if (b) set({ size: b.dataset.v }); };
+    $('mDrops').onchange = e => set({ drops: e.target.checked });
+    $('mVoice').onchange = e => set({ voice: e.target.checked });
+    $('mHello').onclick = () => api('/api/mascot/say', { json: { text: 'Привіт усім! Я соняшник цього стріму 🌻' } }).then(() => toast('🌻 Привітався')).catch(e => toast(e.message, true));
+    $('mPrev').onclick = () => { mPrev.react('cheer'); };
+    $('mPrev').title = 'Клацни — і він порадіє';
+    api('/api/mascot').then(r => { mCfg = r.mascot; drawMascotCfg(); }).catch(() => {});
+  }
+  function drawMascotCfg() {
+    if (!mCfg) return;
+    $('mEnabled').checked = mCfg.enabled; $('mDrops').checked = mCfg.drops; $('mVoice').checked = mCfg.voice;
+    $$('#mCorner button').forEach(b => b.classList.toggle('on', b.dataset.v === mCfg.corner));
+    $$('#mSize button').forEach(b => b.classList.toggle('on', b.dataset.v === mCfg.size));
+    $('mHello').disabled = !mCfg.enabled;
+    // у передпоказі розмір умовний (картка мала): S/M/L → 120/150/180
+    mPrev.set({ enabled: true, corner: mCfg.corner, size: 's' });
+    mPrev.el.style.width = ({ s: 120, m: 150, l: 180 }[mCfg.size]) + 'px';
+    mPrev.el.style.opacity = mCfg.enabled ? '1' : '.35';
+    mPrev.sleep(!!(st && (!st.enabled || st.queuePaused)));
   }
 
   // ═════ 🗣 озвучка ═════

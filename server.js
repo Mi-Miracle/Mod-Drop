@@ -65,6 +65,7 @@ const DEFAULTS = () => ({
   ttsChatDrop: false,     // озвучувати текстові !drop з чату Twitch
   obsHost: 'localhost', obsPort: 4455, obsPassword: '',   // OBS WebSocket (для «📸 Скрін моменту»)
   bcAuth: null,           // дозвіл стрімера на мітки в записі: { id, login, refresh }
+  mascot: { enabled: false, corner: 'bl', size: 'm', drops: true, voice: true },   // 🌻 маскот на оверлеї
   ttsModChat: false,      // читати стрімеру голосом чат модерів (у вікні «Тільки для тебе»)
   templates: DEFAULT_TEMPLATES(),
 });
@@ -139,6 +140,8 @@ function sanitizeConfig(input, base) {
   c.ttsChatDrop = c.ttsChatDrop === true; c.ttsModChat = c.ttsModChat === true;
   c.obsHost = String(c.obsHost || 'localhost').replace(/[^\w.\-:[\]]/g, '').slice(0, 100) || 'localhost';
   c.obsPort = Math.min(65535, Math.max(1, Number(c.obsPort) || 4455));
+  { const m = c.mascot && typeof c.mascot === 'object' ? c.mascot : {};
+    c.mascot = { enabled: m.enabled === true, corner: m.corner === 'br' ? 'br' : 'bl', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', drops: m.drops !== false, voice: m.voice !== false }; }
   c.obsPassword = String(c.obsPassword || '').slice(0, 200);
   c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300) } : null;
   c.templates = (Array.isArray(c.templates) ? c.templates : DEFAULT_TEMPLATES()).filter(t => t && typeof t === 'object')
@@ -332,10 +335,19 @@ function publicState() {
     templates: cfg ? cfg.templates : [],
     chatCommands: cfg ? cfg.chatCommands : false,
     online: onlineList(),
+    mascotOn: !!(cfg && cfg.mascot.enabled),
     canMark: !!(cfg && cfg.bcAuth), canSnap: obsOk,
   };
 }
-function broadcastPanels() { const s = publicState(); for (const c of panelClients.keys()) sse(c, 'state', s); }
+function broadcastPanels() { const s = publicState(); for (const c of panelClients.keys()) sse(c, 'state', s); mascotSync(); }
+// 🌻 стан маскота для оверлею: налаштування + чи «спить» (прийом вимкнено або черга на паузі)
+const mascotState = () => (cfg ? { ...cfg.mascot, sleep: !state.enabled || state.queuePaused } : { enabled: false });
+let lastMascot = '';
+function mascotSync(force) {
+  const m = mascotState(), k = JSON.stringify(m);
+  if (!force && k === lastMascot) return;
+  lastMascot = k; broadcastOverlay('mascot', m);
+}
 
 function onlineList() {
   const seen = new Map();
@@ -1418,6 +1430,39 @@ app.post('/api/draw/clear', requireUser, (req, res) => {
   res.json({ ok: true, removed: n });
 });
 
+// ═════ 🌻 Маскот ═════
+const lastMascotSay = new Map();
+app.get('/api/mascot', requireUser, requireBroadcaster, (req, res) => res.json({ mascot: cfg.mascot }));
+app.post('/api/mascot', requireUser, requireBroadcaster, (req, res) => {
+  const b = req.body || {}, m = cfg.mascot;
+  if (typeof b.enabled === 'boolean') m.enabled = b.enabled;
+  if (b.corner === 'bl' || b.corner === 'br') m.corner = b.corner;
+  if (['s', 'm', 'l'].includes(b.size)) m.size = b.size;
+  if (typeof b.drops === 'boolean') m.drops = b.drops;
+  if (typeof b.voice === 'boolean') m.voice = b.voice;
+  persistSoon(); broadcastPanels(); mascotSync(true);
+  res.json({ ok: true, mascot: m });
+});
+app.post('/api/mascot/say', requireUser, async (req, res) => {
+  const u = req.user;
+  if (!cfg.mascot.enabled) return res.status(400).json({ error: 'Маскот вимкнений' });
+  if (u.role !== 'broadcaster') {
+    if (!state.enabled) return res.status(400).json({ error: 'Стрімер зараз вимкнув показ' });
+    if (myLimits(u).pausedUntil) return res.status(400).json({ error: 'Тебе призупинено' });
+  }
+  const now = Date.now();
+  if (now - (lastMascotSay.get(u.login) || 0) < 4000) return res.status(429).json({ error: 'Маскот ще говорить, зачекай пару секунд' });
+  lastMascotSay.set(u.login, now);
+  const text = String((req.body || {}).text || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!text) return res.status(400).json({ error: 'Що сказати?' });
+  let audio = '';
+  if (cfg.mascot.voice) { try { audio = (await tts.speak(text, cfg.ttsVoice, cfg.ttsRate)).src; } catch (e) { console.warn('🌻 голос:', e.message); } }
+  const by = byOf(u);
+  broadcastOverlay('mascotsay', { text, from: '🌻 від ' + by.name, audio });
+  dropLog.add({ id: rand(6), via: 'mascot', type: 'text', by: { login: by.login, name: by.name, color: by.color || '' }, label: '🌻 ' + text, note: '', queued: 0, item: null });
+  res.json({ ok: true, voiced: !!audio });
+});
+
 // ═════ 🔖 Мітки в записі (Twitch stream markers) ═════
 function chatSystem(by, text, extra = {}) {
   const m = modChat.add({ login: by.login, name: by.name, avatar: by.avatar || '', color: by.color || '', role: by.role || 'mod' }, text);
@@ -1858,6 +1903,7 @@ app.get('/overlay/events', checkKey, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   if (state.current) sse(res, 'show', state.current);
   sse(res, 'drawsync', { list: state.drawings });
+  sse(res, 'mascot', mascotState());
   overlayClients.add(res); broadcastPanels();
   req.on('close', () => { overlayClients.delete(res); broadcastPanels(); });
 });
