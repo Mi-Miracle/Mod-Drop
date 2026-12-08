@@ -344,6 +344,12 @@
       cleanups.push(...reuse._cleanups); reuse._cleanups.length = 0;
     } else if (opts.reuse && opts.reuse !== reuse) opts.reuse.destroy();
     olds.forEach(o => o.remove());
+    // 🗣 озвучка тексту: грає трохи після появи картки (після звуку сповіщення)
+    if (item.tts && item.tts.src && !preview && !item.muted) {
+      const voice = new Audio(item.tts.src); applySink(voice);
+      const t = setTimeout(() => voice.play().catch(() => {}), item.notify ? 650 : 250);
+      cleanups.push(() => { clearTimeout(t); try { voice.pause(); voice.src = ''; } catch {} });
+    }
     return {
       el: card, root: anchor || card, mediaKey: mk, mediaNode, _cleanups: cleanups,
       destroy(animated) {

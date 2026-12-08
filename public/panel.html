@@ -403,6 +403,39 @@
   .screen.dfull .dbar .fs-only { display: grid; }
   .dhint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 99px; background: rgba(10,8,16,.7); color: #fff; pointer-events: none; white-space: nowrap; }
 
+  /* ── 🗣 озвучка ── */
+  .ttsrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(5,5,10,.3); border: 1px solid var(--line); }
+  .ttsopt { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px; cursor: pointer; flex: 1; min-width: 150px; }
+  .ttsopt input { accent-color: var(--sun); width: 17px; height: 17px; margin: 0; }
+  .ttsrow select { width: auto; flex: 0 1 160px; padding: 8px 10px; }
+  .ttsrow .btn { padding: 8px 12px; font-size: 12.5px; }
+  .tts-eng { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(5,5,10,.3); border: 1px solid var(--line); font-size: 12.5px; color: var(--mute); line-height: 1.5; }
+  .tts-eng b { color: var(--text); }
+  .tts-eng .btn { margin-top: 8px; padding: 7px 12px; font-size: 12.5px; }
+  .tts-eng progress { width: 100%; margin-top: 8px; }
+
+  /* ── швидкі дії, хто онлайн, рація ── */
+  .quickbar { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; margin-bottom: 18px; border-radius: 18px; flex-wrap: wrap; }
+  .quickbar .spacer { flex: 1; }
+  .online { display: flex; align-items: center; }
+  .online .av { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #15131d; margin-left: -8px; object-fit: cover; background: linear-gradient(135deg, var(--sun), var(--sky)); display: grid; place-items: center; font: 800 12px "Manrope", sans-serif; color: #111; position: relative; box-shadow: 0 0 0 2px var(--c, transparent); }
+  .online .av:first-child { margin-left: 0; }
+  .online .more { margin-left: 6px; font-size: 12px; font-weight: 800; color: var(--mute); }
+  .online .lbl3 { margin-left: 8px; font-size: 12.5px; color: var(--mute); font-weight: 700; white-space: nowrap; }
+  .talking { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; color: #ffb4b6; }
+  .talking::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #ef4444; animation: recp 1s infinite; }
+  .qb { padding: 8px 12px; font-size: 13px; }
+  .qb[disabled] { opacity: .45; }
+  .ptt { user-select: none; -webkit-user-select: none; touch-action: none; -webkit-touch-callout: none; }
+  .ptt.on { background: linear-gradient(135deg, #ef4444, #b91c1c) !important; color: #fff !important; border-color: transparent !important; box-shadow: 0 0 0 4px rgba(239,68,68,.25); }
+  /* системні повідомлення й скріни в чаті модерів */
+  .mmsg.sys .mt { color: var(--mute); }
+  .mmsg .mimg { display: block; max-width: 100%; border-radius: 10px; margin-top: 6px; border: 1px solid var(--line); cursor: zoom-in; }
+  .mmsg .mimg-act { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .mmsg .mimg-act .btn { padding: 5px 10px; font-size: 12px; }
+  #drawBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: 1; pointer-events: none; }
+  @media (max-width: 640px) { .mycolor button { display: none; } .mycolor { padding: 3px; } .mycolor input { width: 26px; height: 26px; } .qb span { display: none; } .quickbar { margin-bottom: 12px; } .online .lbl3 { display: none; } }
+
   /* ═════ Мобільна версія ═════ */
   .mbar { display: none; }
   .touch-only { display: none; }
@@ -532,6 +565,15 @@
       </button>
     </header>
 
+    <div class="glass quickbar" id="quickBar">
+      <div class="online" id="onlineBox" title="Хто зараз у панелі"></div>
+      <div class="talking" id="talkBox" hidden></div>
+      <div class="spacer"></div>
+      <button class="btn qb" type="button" id="markBtn" title="Поставити мітку в записі стріму (для нарізок)">🔖 <span>Мітка</span></button>
+      <button class="btn qb" type="button" id="snapBtn" title="Скрін того, що зараз на стрімі → у чат модерів">📸 <span>Скрін</span></button>
+      <button class="btn qb ptt" type="button" id="pttBtn" title="Затисни й говори: стрімер чує тебе наживо, глядачі — ні">📻 <span>Рація</span></button>
+    </div>
+
     <div class="glass off-banner" id="pauseBanner" hidden></div>
     <div class="glass off-banner" id="offBanner" hidden>⏸ Стрімер тимчасово вимкнув показ. Надіслати поки не вийде.</div>
 
@@ -605,6 +647,11 @@
             <label class="lbl">Текст</label>
             <textarea class="input" data-opt="text.text" maxlength="2000" rows="7" placeholder="Що треба пояснити стрімеру…"></textarea>
             <div class="counter"><span data-count="text.text">0</span> / 2000</div>
+            <div class="ttsrow" id="ttsRow" hidden>
+              <label class="ttsopt"><input type="checkbox" id="ttsChk"><span>🗣 Озвучити голосом</span></label>
+              <select class="input" id="ttsVoice" title="Голос"></select>
+              <button class="btn" type="button" id="ttsPlay" title="Прослухати, як звучатиме">▶ Прослухати</button>
+            </div>
             <div class="tpl-tools"><button class="btn" type="button" id="tplSave">💾 Зберегти як шаблон</button><span class="dim" style="font-size:12px">Шаблони спільні для всіх модерів</span></div>
           </div>
 
@@ -640,6 +687,7 @@
               <button class="btn" type="button" id="dWipeMine">🧽 Стерти мої</button>
               <button class="btn danger" type="button" id="dWipeAll" hidden>🧹 Стерти все</button>
               <button class="btn" type="button" id="dFull">⛶ На весь екран</button>
+              <button class="btn ghost" type="button" id="dBgOff" hidden>✕ Прибрати скрін з фону</button>
             </div>
           </div>
 
@@ -702,6 +750,7 @@
             <div class="empty" id="pvEmpty">Додай щось ліворуч, і тут з'явиться передпоказ</div>
             <div class="md-stage" id="pvStage"></div>
             <iframe id="twPlayer" hidden allow="autoplay; fullscreen" title="Стрім"></iframe>
+            <img id="drawBg" hidden alt="">
             <svg id="drawSurf" hidden viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid meet"><g id="dSent"></g><g id="dDraft"></g><g id="dTemp"></g></svg>
             <div class="dbar" id="dBar" hidden>
               <button type="button" class="fs-only" data-dt="pen" title="Олівець">✏️</button><button type="button" class="fs-only" data-dt="arrow" title="Стрілка">➜</button><button type="button" class="fs-only" data-dt="ell" title="Коло">◯</button><button type="button" class="fs-only" data-dt="text" title="Текст">🔤</button>
@@ -828,6 +877,30 @@
         <div class="card-title">🎛 Stream Deck <span class="sub">або будь-яка кнопка, що вміє відкрити посилання</span></div>
         <div class="sd" id="sdList"></div>
         <div class="hint">У Stream Deck: дія <b>System → Website</b>, встав посилання й увімкни <b>«GET request in background»</b>, щоб не відкривався браузер. Посилання працюють лише на цьому ПК. <button class="link-reset" id="sdRegen" type="button">🔑 Новий ключ</button> (старі посилання перестануть працювати)</div>
+      </div>
+
+      <div class="glass card" id="ttsBox">
+        <div class="card-title">🗣 Озвучка <span class="sub">українські голоси, безкоштовно</span></div>
+        <label class="lbl">Голос за замовчуванням</label>
+        <div style="display:flex;gap:8px"><select class="input" id="ttsDefVoice"></select><button class="btn" type="button" id="ttsDefPlay">▶</button></div>
+        <label class="lbl">Швидкість</label>
+        <div class="seg" id="ttsRate"><button data-v="slow">Повільно</button><button data-v="normal">Звичайно</button><button data-v="fast">Швидко</button></div>
+        <div class="row-switch"><div class="t"><b>💬 Озвучувати <code>!drop текст</code> з чату</b><span>Текстові команди модерів з чату Twitch читатимуться вголос на стрімі</span></div><label class="switch"><input type="checkbox" id="ttsChatDrop"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🤫 Читати мені чат модерів</b><span>Нові повідомлення модерів звучать тільки у вікні «Тільки для тебе» (не на стрімі)</span></div><label class="switch"><input type="checkbox" id="ttsModChat"><span></span></label></div>
+        <div class="tts-eng" id="ttsEng"></div>
+      </div>
+
+      <div class="glass card" id="linkBox">
+        <div class="card-title">🔗 Twitch і OBS <span class="sub">для міток і скрінів</span></div>
+        <label class="lbl">🔖 Мітки в записі стріму</label>
+        <div class="hint" id="markSt" style="margin-top:0"></div>
+        <div class="actions" style="margin-top:8px"><a class="btn" id="markConnect" href="/auth/login?connect=1">🔗 Підключити Twitch</a><button class="btn ghost" type="button" id="markOff" hidden>Відключити</button></div>
+        <label class="lbl" style="margin-top:16px">📸 OBS WebSocket (скрін моменту)</label>
+        <div class="hint" style="margin-top:0">В OBS: <b>Інструменти → Налаштування сервера WebSocket</b> → увімкни сервер, натисни «Показати дані підключення» і скопіюй пароль сюди.</div>
+        <div style="display:grid;grid-template-columns:1fr 90px;gap:8px;margin-top:8px"><input class="input" id="obsHost" placeholder="localhost"><input class="input" id="obsPort" placeholder="4455" inputmode="numeric"></div>
+        <input class="input" id="obsPass" type="password" placeholder="Пароль WebSocket" style="margin-top:8px" autocomplete="off">
+        <div class="actions" style="margin-top:8px"><button class="btn sky" type="button" id="obsSave">Зберегти й перевірити</button></div>
+        <div class="hint" id="obsSt"></div>
       </div>
 
       <div class="glass card" id="hkBox">
@@ -1020,6 +1093,7 @@
       initLog();
       $('nowOpt').hidden = false;
       initPrivateView();
+      initLink();
       $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
       $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
     }
@@ -1032,6 +1106,8 @@
     initApp();
     initTemplates();
     initDraw();
+    initTts();
+    initQuick();
 
     // вкладки
     $('tabs').innerHTML = TABS.map(([k, n]) => `<button data-t="${k}" title="${n}">${svg(k)}<span>${n}</span></button>`).join('');
@@ -1107,6 +1183,7 @@
       toast(d.text ? `${who}: ${d.text}` : `${who}: ${d.label}${d.queued ? ` · у черзі №${d.queued}` : ''}`);
     });
     es.addEventListener('modchat', e => onModChat(JSON.parse(e.data)));
+    es.addEventListener('talk', e => onTalk(JSON.parse(e.data)));
     es.addEventListener('draw', e => { const d = JSON.parse(e.data); dSent.set(d.id, d); drawSentLayer(); });
     es.addEventListener('drawremove', e => { dSent.delete(JSON.parse(e.data).id); drawSentLayer(); });
     es.addEventListener('drawclear', e => { const l = JSON.parse(e.data).login; for (const [id, d] of dSent) if (!l || d.by.login === l) dSent.delete(id); drawSentLayer(); });
@@ -1147,6 +1224,7 @@
     updateSend();
     renderQueue(s);
     renderTemplates();
+    renderQuick(s);
     if (me.role === 'broadcaster') {
       $('enabled').checked = s.enabled;
       if (!document.activeElement?.closest?.('#ownerBox')) $('chatCmd').checked = !!s.chatCommands;
@@ -1915,6 +1993,182 @@
     rst.onclick = e => { e.preventDefault(); save(''); };
   }
 
+  // ═════ ⚡ швидкі дії: хто онлайн, мітка, скрін, рація ═════
+  function renderQuick(s) {
+    const box = $('onlineBox'), on = s.online || [];
+    const key = JSON.stringify(on);
+    if (box._key !== key) {
+      box._key = key; box.innerHTML = '';
+      for (const u of on.slice(0, 7)) {
+        const a = u.avatar ? Object.assign(document.createElement('img'), { className: 'av', src: u.avatar, alt: '' }) : Object.assign(document.createElement('span'), { className: 'av', textContent: (u.name || '?')[0].toUpperCase() });
+        a.title = u.name + (u.role === 'broadcaster' ? ' 👑 стрімер' : '') + (u.login === me.login ? ' (ти)' : '');
+        if (u.color) a.style.setProperty('--c', u.color);
+        box.appendChild(a);
+      }
+      if (on.length > 7) box.insertAdjacentHTML('beforeend', `<span class="more">+${on.length - 7}</span>`);
+      const others = on.filter(u => u.login !== me.login).length;
+      box.insertAdjacentHTML('beforeend', `<span class="lbl3">${others ? `онлайн: ${on.length}` : 'ти тут сам(а)'}</span>`);
+    }
+    $('markBtn').disabled = !s.canMark;
+    $('markBtn').title = s.canMark ? 'Поставити мітку в записі стріму (для нарізок)' : 'Мітки вимкнені: стрімер ще не підключив Twitch (Керування → Twitch і OBS)';
+    $('snapBtn').disabled = !s.canSnap;
+    $('snapBtn').title = s.canSnap ? 'Скрін того, що зараз на стрімі → у чат модерів' : 'Скріни вимкнені: OBS не підключено (Керування → Twitch і OBS)';
+    if (me.role === 'broadcaster') drawLinkState(s);
+  }
+  function initQuick() {
+    $('markBtn').onclick = () => {
+      const desc = prompt('Що за момент? (необов\'язково, напр. «епічний фейл»)', '');
+      if (desc === null) return;
+      $('markBtn').disabled = true;
+      api('/api/marker', { json: { desc } }).then(r => toast(`🔖 Мітку поставлено на ${r.at}`)).catch(e => toast(e.message, true)).finally(() => { $('markBtn').disabled = !(st && st.canMark); });
+    };
+    $('snapBtn').onclick = () => {
+      $('snapBtn').disabled = true;
+      api('/api/snap', { method: 'POST' }).then(() => toast('📸 Скрін у чаті модерів')).catch(e => toast(e.message, true)).finally(() => { $('snapBtn').disabled = !(st && st.canSnap); });
+    };
+    initPtt();
+  }
+  // хтось говорить у рацію — видно всім у панелі
+  const talking = new Map();
+  function onTalk(d) {
+    if (d.on) talking.set(d.sid, d.by); else talking.delete(d.sid);
+    const names = [...talking.values()].map(b => b.name);
+    $('talkBox').hidden = !names.length;
+    $('talkBox').textContent = names.length ? `📻 ${names.join(', ')} говор${names.length > 1 ? 'ять' : 'ить'}…` : '';
+  }
+  // 📻 рація: затисни — говори, відпусти — кінець. Аудіо йде шматочками по ~0,25 с
+  function initPtt() {
+    const b = $('pttBtn');
+    if (!navigator.mediaDevices || !window.MediaRecorder) { b.hidden = true; return; }
+    let stream = null, rec = null, sid = null, chain = Promise.resolve(), idle = null, active = false, startedAt = 0;
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+    const releaseMic = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
+    async function start(e) {
+      e.preventDefault();
+      if (active) return;
+      active = true; startedAt = Date.now();
+      b.classList.add('on'); b.querySelector('span').textContent = 'Говори…';
+      clearTimeout(idle);
+      try {
+        if (!stream) stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        if (!active) return;   // вже відпустили, поки браузер питав мікрофон
+        const r = await api('/api/ptt/start', { json: { mime: mime || 'audio/webm' } });
+        sid = r.sid;
+        if (!r.listeners) toast('📻 Стрімер зараз не слухає: у нього закрите вікно «Тільки для тебе»', true);
+        rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 48000 } : undefined);
+        const mySid = sid;
+        rec.ondataavailable = ev => {
+          if (!ev.data.size) return;
+          chain = chain.then(() => fetch(`/api/ptt/${mySid}/chunk`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: ev.data }).catch(() => {}));
+        };
+        rec.onstop = () => { chain = chain.then(() => fetch(`/api/ptt/${mySid}/end`, { method: 'POST' }).catch(() => {})); };
+        rec.start(250);
+        if (!active) stop();
+      } catch (err) {
+        active = false; b.classList.remove('on'); b.querySelector('span').textContent = 'Рація';
+        toast(err && err.name === 'NotAllowedError' ? 'Дозволь браузеру доступ до мікрофона' : (err.message || 'Мікрофон недоступний'), true);
+      }
+    }
+    function stop() {
+      if (!active && !(rec && rec.state === 'recording')) return;
+      active = false;
+      b.classList.remove('on'); b.querySelector('span').textContent = 'Рація';
+      if (rec && rec.state === 'recording') rec.stop();
+      rec = null; sid = null;
+      // мікрофон тримаємо ще 20 с, щоб наступне натискання було миттєвим
+      clearTimeout(idle); idle = setTimeout(releaseMic, 20000);
+      if (Date.now() - startedAt < 400) toast('📻 Затисни кнопку й говори, поки тримаєш');
+    }
+    b.addEventListener('pointerdown', start);
+    b.addEventListener('pointerup', stop);
+    b.addEventListener('pointercancel', stop);
+    b.addEventListener('pointerleave', () => { if (active) stop(); });
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    // з клавіатури: затиснути пробіл на кнопці
+    b.addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat) start(e); });
+    b.addEventListener('keyup', e => { if (e.code === 'Space') stop(); });
+  }
+  // 🔗 стрімер: Twitch для міток і OBS для скрінів
+  function initLink() {
+    $('markOff').onclick = () => confirm('Відключити мітки? Модери не зможуть їх ставити, поки не підключиш знову.') && api('/api/marker/disconnect', { method: 'POST' }).catch(e => toast(e.message, true));
+    api('/api/obs').then(o => { $('obsHost').value = o.host; $('obsPort').value = o.port; $('obsPass').placeholder = o.hasPassword ? '•••••••• (збережено)' : 'Пароль WebSocket'; }).catch(() => {});
+    $('obsSave').onclick = () => {
+      const body = { host: $('obsHost').value.trim() || 'localhost', port: +$('obsPort').value || 4455 };
+      if ($('obsPass').value) body.password = $('obsPass').value;
+      $('obsSt').textContent = '⏳ Підключаюсь до OBS…';
+      api('/api/obs', { json: body }).then(r => { $('obsSt').textContent = `✅ OBS ${r.obs} підключено, зараз сцена «${r.scene}»`; $('obsPass').value = ''; $('obsPass').placeholder = '•••••••• (збережено)'; })
+        .catch(e => { $('obsSt').textContent = '⚠️ ' + e.message; });
+    };
+  }
+  function drawLinkState(s) {
+    $('markSt').textContent = s.canMark ? '✅ Підключено: модери ставлять мітки кнопкою 🔖, а ти знаходиш їх у менеджері відео Twitch (Highlighter / Stream Markers)' : 'Модери зможуть одним кліком позначати класні моменти для нарізок. Потрібен одноразовий дозвіл Twitch «керування трансляцією».';
+    $('markConnect').textContent = s.canMark ? '🔄 Підключити знову' : '🔗 Підключити Twitch';
+    $('markOff').hidden = !s.canMark;
+    if (!$('obsSt').textContent) $('obsSt').textContent = s.canSnap ? '✅ OBS підключено' : '';
+  }
+  // ✏️ скрін як фон для малювання
+  function setDrawBg(src) {
+    const img = $('drawBg');
+    if (src) { img.src = src; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); }
+    $('dBgOff').hidden = !src;
+    setPlayer();
+  }
+
+  // ═════ 🗣 озвучка ═════
+  let ttsInfo = null, ttsAudio = null;
+  async function loadTts() { try { ttsInfo = await api('/api/tts'); } catch { ttsInfo = null; } drawTts(); return ttsInfo; }
+  function playUrl(src) { if (ttsAudio) ttsAudio.pause(); ttsAudio = new Audio(src); ttsAudio.play().catch(() => toast('Натисни ще раз, щоб браузер дозволив звук', true)); }
+  async function previewTts(text, voice, btn) {
+    text = (text || '').trim();
+    if (!text) return toast('Спершу напиши текст', true);
+    const old = btn.textContent; btn.disabled = true; btn.textContent = '⏳';
+    try { const r = await api('/api/tts/preview', { json: { text, voice } }); playUrl(r.src); }
+    catch (e) { toast(e.message, true); }
+    btn.disabled = false; btn.textContent = old;
+  }
+  function voiceOptions(sel, cur) {
+    const vs = (ttsInfo && ttsInfo.voices) || [];
+    sel.innerHTML = vs.map(v => `<option value="${v.id}">${v.engine === 'edge' ? '🎙' : '💾'} ${esc(v.name)}</option>`).join('');
+    if (vs.some(v => v.id === cur)) sel.value = cur;
+  }
+  function initTts() {
+    let sv = {}; try { sv = JSON.parse(localStorage.md_tts || '{}'); } catch {}
+    $('ttsChk').checked = !!sv.on;
+    const save = () => { try { localStorage.md_tts = JSON.stringify({ on: $('ttsChk').checked, v: $('ttsVoice').value }); } catch {} };
+    $('ttsChk').onchange = save; $('ttsVoice').onchange = save;
+    $('ttsPlay').onclick = () => previewTts([opt('text.title').trim(), opt('text.text').trim()].filter(Boolean).join('. '), $('ttsVoice').value, $('ttsPlay'));
+    if (me.role === 'broadcaster') {
+      const set = body => api('/api/tts/settings', { json: body }).then(loadTts).catch(e => toast(e.message, true));
+      $('ttsDefVoice').onchange = () => set({ voice: $('ttsDefVoice').value });
+      $('ttsDefPlay').onclick = () => previewTts('Привіт! Так звучатиме озвучка на стрімі.', $('ttsDefVoice').value, $('ttsDefPlay'));
+      $('ttsRate').onclick = e => { const b = e.target.closest('button'); if (b) set({ rate: b.dataset.v }); };
+      $('ttsChatDrop').onchange = e => set({ chatDrop: e.target.checked });
+      $('ttsModChat').onchange = e => set({ modChat: e.target.checked });
+    }
+    loadTts().then(() => { voiceOptions($('ttsVoice'), sv.v || (ttsInfo && ttsInfo.settings.voice)); });
+  }
+  let ttsPoll = null;
+  function drawTts() {
+    const ok = ttsInfo && ttsInfo.voices && ttsInfo.voices.length;
+    $('ttsRow').hidden = !ok;
+    if (!ttsInfo || me.role !== 'broadcaster') return;
+    const S = ttsInfo.settings;
+    voiceOptions($('ttsDefVoice'), S.voice);
+    $$('#ttsRate button').forEach(b => b.classList.toggle('on', b.dataset.v === S.rate));
+    $('ttsChatDrop').checked = S.chatDrop; $('ttsModChat').checked = S.modChat;
+    const I = ttsInfo.install, box = $('ttsEng');
+    const edge = !ttsInfo.edge ? '⚠️ модуль Edge ще не встановлено (онови програму)' : ttsInfo.edgeOk ? '✅ працюють (потрібен інтернет)' : '⚠️ зараз не відповідають, тимчасово говорить Piper';
+    let piper;
+    if (ttsInfo.piper) piper = '✅ встановлено: Тетяна, Микита, Лада. Підхоплюють самі, якщо Edge не відповідає';
+    else if (I.state === 'running') piper = `⏳ встановлюю (${I.step || ''})… <progress max="100" value="${I.progress}"></progress>`;
+    else piper = (I.state === 'error' ? `⚠️ Не вдалося: ${esc(I.error)}<br>` : '') + 'не встановлено. Голос гірший, зате працює без інтернету й не залежить від Microsoft<br><button class="btn" type="button" id="piperInst">⬇️ Встановити запасний голос (~100 МБ)</button>';
+    box.innerHTML = `<div><b>🎙 Остап і Поліна (Edge)</b> — ${edge}</div><div style="margin-top:6px"><b>💾 Запасний Piper (офлайн)</b> — ${piper}</div>`;
+    const ib = $('piperInst');
+    if (ib) ib.onclick = () => api('/api/tts/install-piper', { method: 'POST' }).then(() => { toast('⬇️ Завантажую Piper…'); loadTts(); }).catch(e => toast(e.message, true));
+    clearTimeout(ttsPoll);
+    if (I.state === 'running') ttsPoll = setTimeout(loadTts, 1500);
+  }
+
   // ═════ ✏️ малювання на екрані ═════
   const dSent = new Map();          // малюнки, що зараз на стрімі (від усіх)
   let dDraft = [];                  // чернетка (режим «не наживо»)
@@ -1949,6 +2203,7 @@
     if (me.role === 'broadcaster') { $('dWipeAll').hidden = false; $('dWipeAll').onclick = () => api('/api/draw/clear', { json: { all: true } }).then(r => toast(`🧹 Стерто всі малюнки (${r.removed})`)).catch(e => toast(e.message, true)); }
     $('dFull').onclick = $('dbFull').onclick = () => toggleFull();
     $('dbSend').onclick = () => sendDraft();
+    $('dBgOff').onclick = () => setDrawBg('');
     document.addEventListener('keydown', e => {
       if (!drawOn) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.closest('input, textarea')) { e.preventDefault(); undoDraw(); }
@@ -1974,7 +2229,9 @@
     setPlayer(); drawSentLayer(); drawDraft(); dHint();
   }
   function setPlayer() {
-    const f = $('twPlayer'), want = drawOn && $('dPlayer').checked && cfg.channel;
+    const bg = !$('drawBg').hidden && !!$('drawBg').getAttribute('src');
+    $('drawBg').style.display = drawOn ? '' : 'none';
+    const f = $('twPlayer'), want = drawOn && !bg && $('dPlayer').checked && cfg.channel;
     f.hidden = !want;
     const src = want ? `https://player.twitch.tv/?channel=${encodeURIComponent(cfg.channel)}&parent=${encodeURIComponent(location.hostname)}&muted=true&autoplay=true&controls=false` : '';
     if (want && f.getAttribute('src') !== src) f.src = src;
@@ -2178,7 +2435,7 @@
       if (e.origin !== location.origin || !e.data || !e.data.md) return;
       if (e.data.md === 'height') $('privFrame').style.height = Math.min(900, Math.max(160, e.data.h)) + 'px';
       if (e.data.md === 'privfeed') $('privBox').hidden = false;
-      if (e.data.md === 'private') { $('privBox').hidden = false; toast('🔒 Модер надіслав щось тільки тобі'); }
+      if (e.data.md === 'private') { $('privBox').hidden = false; if (e.data.id !== 'ptt') toast('🔒 Модер надіслав щось тільки тобі'); }
     });
   }
 
@@ -2292,7 +2549,15 @@
       const nm = document.createElement('b'); nm.textContent = m.by.name + (m.by.role === 'broadcaster' ? ' 👑' : ''); if (m.by.color) nm.style.color = m.by.color;
       const tm = document.createElement('span'); tm.textContent = new Date(m.at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
       h.append(nm, tm);
+      if (m.kind) d.classList.add('sys');
       const t = document.createElement('div'); t.className = 'mt'; linkify(t, m.text);
+      if (m.img) {
+        const im = document.createElement('img'); im.className = 'mimg'; im.src = m.img; im.alt = 'скрін'; im.loading = 'lazy';
+        im.onclick = () => window.open(m.img, '_blank');
+        const act = document.createElement('div'); act.className = 'mimg-act';
+        act.appendChild(btn('✏️ Малювати поверх', '', () => { setDrawBg(m.img); setType('draw'); $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 'Відкрити «Малювати» з цим кадром замість плеєра'));
+        t.append(im, act);
+      }
       if (me.role === 'broadcaster' || m.by.login === me.login) {
         const x = document.createElement('button'); x.className = 'mdel'; x.textContent = '✕'; x.title = 'Видалити';
         x.onclick = () => api('/api/modchat/' + m.id, { method: 'DELETE' }).catch(er => toast(er.message, true));
@@ -2563,6 +2828,7 @@
     if (nowBody().now) fd.append('now', '1');
     if ($('privChk').checked) fd.append('private', '1');
     if (type === 'text' && tplSel && tplSelMatches()) fd.append('via', 'template');
+    if (type === 'text' && $('ttsChk').checked) fd.append('tts', $('ttsVoice').value);
     if (type === 'fav') {
       if (!favSel) return;
       $('sendBtn').disabled = true;

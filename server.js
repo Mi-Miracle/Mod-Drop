@@ -22,6 +22,8 @@ const { Hotkeys } = require('./lib/hotkeys');
 const { TwitchChat } = require('./lib/chat');
 const { ModChat } = require('./lib/modchat');
 const push = require('./lib/push');
+const { TTS, VOICES: TTS_VOICES } = require('./lib/tts');
+const obs = require('./lib/obs');
 const APP_VERSION = (() => { try { return require('./package.json').version; } catch { return ''; } })();
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -59,6 +61,11 @@ const DEFAULTS = () => ({
   broadcasterColor: '',   // колір плашки самого стрімера
   vapidPublic: '', vapidPrivate: '',   // ключі пуш-сповіщень (створюються самі)
   pushSubs: {},           // login → [підписки пристроїв]
+  ttsVoice: 'edge:ostap', ttsRate: 'normal',   // голос за замовчуванням
+  ttsChatDrop: false,     // озвучувати текстові !drop з чату Twitch
+  obsHost: 'localhost', obsPort: 4455, obsPassword: '',   // OBS WebSocket (для «📸 Скрін моменту»)
+  bcAuth: null,           // дозвіл стрімера на мітки в записі: { id, login, refresh }
+  ttsModChat: false,      // читати стрімеру голосом чат модерів (у вікні «Тільки для тебе»)
   templates: DEFAULT_TEMPLATES(),
 });
 const DEFAULT_TEMPLATES = () => [
@@ -83,7 +90,8 @@ const state = { enabled: true, current: null, history: [], queue: [], queuePause
 let hideTimer = null, advanceTimer = null;
 const dropLog = new DropLog(path.join(DATA_DIR, 'log.enc'));
 const modChat = new ModChat(path.join(DATA_DIR, 'modchat.enc'));
-const privateClients = new Set();   // вікна «тільки для стрімера» (док OBS / панель)
+const privateClients = new Set();
+const tts = new TTS({ dataDir: DATA_DIR, outDir: UPLOAD_DIR });   // вікна «тільки для стрімера» (док OBS / панель)
 const hotkeys = new Hotkeys((action, src) => control(action, src));
 const chat = new TwitchChat(msg => onChatMessage(msg));
 const lastSend = new Map();
@@ -126,6 +134,13 @@ function sanitizeConfig(input, base) {
   c.vapidPublic = String(c.vapidPublic || '').replace(/[^\w-]/g, '').slice(0, 200);
   c.vapidPrivate = String(c.vapidPrivate || '').replace(/[^\w-]/g, '').slice(0, 100);
   c.pushSubs = push.sanitizeSubs(c.pushSubs);
+  c.ttsVoice = TTS_VOICES.some(v => v.id === c.ttsVoice) ? c.ttsVoice : 'edge:ostap';
+  c.ttsRate = ['slow', 'normal', 'fast'].includes(c.ttsRate) ? c.ttsRate : 'normal';
+  c.ttsChatDrop = c.ttsChatDrop === true; c.ttsModChat = c.ttsModChat === true;
+  c.obsHost = String(c.obsHost || 'localhost').replace(/[^\w.\-:[\]]/g, '').slice(0, 100) || 'localhost';
+  c.obsPort = Math.min(65535, Math.max(1, Number(c.obsPort) || 4455));
+  c.obsPassword = String(c.obsPassword || '').slice(0, 200);
+  c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300) } : null;
   c.templates = (Array.isArray(c.templates) ? c.templates : DEFAULT_TEMPLATES()).filter(t => t && typeof t === 'object')
     .map(t => ({ id: String(t.id || rand(6)).replace(/[^\w-]/g, '').slice(0, 20), title: clamp(t.title, 40), text: String(t.text || '').trim().slice(0, 300), by: String(t.by || '').replace(/[^a-z0-9_]/g, '').slice(0, 25) }))
     .filter(t => t.id && (t.title || t.text)).slice(0, 40);
@@ -257,6 +272,7 @@ async function applyConfig(next, prev) {
 function applyExtras(prev) {
   if (!prev || JSON.stringify(prev.hotkeys) !== JSON.stringify(cfg.hotkeys)) hotkeys.start(cfg.hotkeys);
   if (cfg.chatCommands && cfg.channel) chat.start(cfg.channel); else chat.stop();
+  if (!prev) setTimeout(probeObs, 3000);
 }
 
 async function restartTunnel() {
@@ -315,10 +331,20 @@ function publicState() {
     queuePaused: state.queuePaused,
     templates: cfg ? cfg.templates : [],
     chatCommands: cfg ? cfg.chatCommands : false,
+    online: onlineList(),
+    canMark: !!(cfg && cfg.bcAuth), canSnap: obsOk,
   };
 }
 function broadcastPanels() { const s = publicState(); for (const c of panelClients.keys()) sse(c, 'state', s); }
 
+function onlineList() {
+  const seen = new Map();
+  for (const c of panelClients.values()) {
+    if (seen.has(c.login)) continue;
+    seen.set(c.login, { login: c.login, name: c.name || c.login, avatar: c.avatar || '', role: c.role, color: c.role === 'broadcaster' ? ((cfg && cfg.broadcasterColor) || '') : userColor(c.login) });
+  }
+  return [...seen.values()].sort((a, b) => (a.role === 'broadcaster' ? -1 : 0) - (b.role === 'broadcaster' ? -1 : 0));
+}
 function itemLabel(i) {
   if (i.type === 'text') return (i.title ? i.title + ' — ' : '') + (i.text || '');
   if (i.type === 'audio') return '🎵 ' + (i.artist ? i.artist + ' — ' : '') + (i.title || '');
@@ -675,12 +701,14 @@ app.get('/auth/login', (req, res) => {
   req.session.oauthState = st;
   // ?sync=1 — стрімер дає дозвіл прочитати список модерів каналу
   req.session.oauthSync = req.query.sync === '1';
+  // ?connect=1 — стрімер дозволяє ставити мітки в записі (channel:manage:broadcast); токен зберігається
+  req.session.oauthConnect = req.query.connect === '1';
   const u = new URL('https://id.twitch.tv/oauth2/authorize');
   u.searchParams.set('client_id', cfg.twitchClientId);
   u.searchParams.set('redirect_uri', redirectUri());
   u.searchParams.set('response_type', 'code');
-  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : ''));
-  if (req.session.oauthSync) u.searchParams.set('force_verify', 'true');
+  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast' : ''));
+  if (req.session.oauthSync || req.session.oauthConnect) u.searchParams.set('force_verify', 'true');
   u.searchParams.set('state', st);
   res.redirect(u.toString());
 });
@@ -699,7 +727,7 @@ app.get('/auth/callback', async (req, res) => {
       body: new URLSearchParams({ client_id: cfg.twitchClientId, client_secret: cfg.twitchClientSecret, code, grant_type: 'authorization_code', redirect_uri: redirectUri() }),
     });
     if (!tokRes.ok) throw new Error('token ' + tokRes.status + ' ' + await tokRes.text());
-    const { access_token } = await tokRes.json();
+    const { access_token, refresh_token } = await tokRes.json();
     const H = { 'Client-Id': cfg.twitchClientId, Authorization: `Bearer ${access_token}` };
 
     const meRes = await fetch('https://api.twitch.tv/helix/users', { headers: H });
@@ -707,6 +735,13 @@ app.get('/auth/callback', async (req, res) => {
     const me = (await meRes.json()).data[0];
 
     const sync = !!req.session.oauthSync; req.session.oauthSync = null;
+    const connect = !!req.session.oauthConnect; req.session.oauthConnect = null;
+    let connected = false;
+    if (connect && me.login === cfg.channel && refresh_token) {
+      cfg.bcAuth = { id: me.id, login: me.login, refresh: refresh_token };
+      bcToken = { token: access_token, exp: Date.now() + 3 * 60 * 60 * 1000 };
+      persistSoon(); connected = true;
+    }
     let twitchMod = false;
     if (me.login !== cfg.channel) twitchMod = await isModOf(H, me.id, cfg.channel);
     const role = accessRole(me.login, twitchMod);
@@ -715,7 +750,7 @@ app.get('/auth/callback', async (req, res) => {
       try { synced = await syncModerators(H, me.id); } catch (e) { console.error('sync mods:', e.message); synced = -1; }
     }
 
-    fetch('https://id.twitch.tv/oauth2/revoke', {
+    if (!connected) fetch('https://id.twitch.tv/oauth2/revoke', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ client_id: cfg.twitchClientId, token: access_token }),
     }).catch(() => {});
@@ -733,12 +768,29 @@ app.get('/auth/callback', async (req, res) => {
     }
     req.session.user = { id: me.id, login: me.login, name: me.display_name, avatar: me.profile_image_url, role };
     console.log(`✅ Вхід: ${me.login} (${role})`);
+    if (connected) return res.redirect('/?msg=' + encodeURIComponent('🔖 Twitch підключено: модери можуть ставити мітки в записі'));
     res.redirect(synced == null ? '/' : synced < 0 ? '/?msg=' + encodeURIComponent('Не вдалося отримати список модерів з Twitch') : '/?msg=' + encodeURIComponent(`Синхронізовано модерів: ${synced}`));
   } catch (e) {
     console.error('OAuth error:', e.message);
     res.redirect('/?err=' + encodeURIComponent('Помилка входу через Twitch. Перевір Client ID / Secret і Redirect URL.'));
   }
 });
+
+// токен стрімера (з refresh) для міток у записі
+let bcToken = null;
+async function bcHeaders() {
+  if (!cfg.bcAuth) throw new UserError('Стрімер ще не підключив Twitch для міток');
+  if (!bcToken || bcToken.exp < Date.now() + 60000) {
+    const r = await fetch('https://id.twitch.tv/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: cfg.twitchClientId, client_secret: cfg.twitchClientSecret, grant_type: 'refresh_token', refresh_token: cfg.bcAuth.refresh }) });
+    if (!r.ok) { cfg.bcAuth = null; persistSoon(); broadcastPanels(); throw new UserError('Дозвіл Twitch для міток закінчився — стрімеру треба підключити знову'); }
+    const j = await r.json();
+    bcToken = { token: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+    if (j.refresh_token && j.refresh_token !== cfg.bcAuth.refresh) { cfg.bcAuth.refresh = j.refresh_token; persistSoon(); }
+  }
+  return { 'Client-Id': cfg.twitchClientId, Authorization: `Bearer ${bcToken.token}`, 'Content-Type': 'application/json' };
+}
+const hms = s => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n, i) => (i ? String(n).padStart(2, '0') : n)).join(':');
 
 async function isModOf(headers, userId, channelLogin) {
   let cursor = '';
@@ -928,7 +980,7 @@ async function onChatMessage(msg) {
       const url = safeHttpUrl(um[1]);
       body = { type: guessType(url), url, note: um[2], ...CHAT_LOOK };
     } else {
-      body = { type: 'text', text: arg, ...CHAT_LOOK };
+      body = { type: 'text', text: arg, ...CHAT_LOOK, ...(cfg.ttsChatDrop ? { tts: cfg.ttsVoice } : {}) };
     }
     const item = await buildItem({ body, user, file: null });
     const queued = submit(item, user, 'chat', role === 'broadcaster' && !state.enabled);
@@ -991,12 +1043,37 @@ app.get('/api/events', requireUser, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   sse(res, 'state', publicState());
   sse(res, 'me', myLimits(req.user));
-  panelClients.set(res, { login: req.user.login, role: req.user.role });
+  panelClients.set(res, { login: req.user.login, role: req.user.role, name: req.user.name, avatar: req.user.avatar || '' });
   sse(res, 'modchat', { messages: modChat.recent() });
   sse(res, 'drawsync', { list: state.drawings });
   if (req.user.role === 'broadcaster') sse(res, 'mods', { mods: modsList(), defaultCooldown: cfg.defaultCooldown });
-  notifyMods();
-  req.on('close', () => { panelClients.delete(res); notifyMods(); });
+  notifyMods(); broadcastPanels();
+  req.on('close', () => { panelClients.delete(res); notifyMods(); broadcastPanels(); });
+});
+
+// ═════ 🗣 Озвучка ═════
+const lastTts = new Map();
+app.get('/api/tts', requireUser, (req, res) => {
+  res.json({ ...tts.status(), settings: { voice: cfg.ttsVoice, rate: cfg.ttsRate, chatDrop: cfg.ttsChatDrop, modChat: cfg.ttsModChat } });
+});
+app.post('/api/tts/preview', requireUser, async (req, res) => {
+  const now = Date.now();
+  if (now - (lastTts.get(req.user.login) || 0) < 1200) return res.status(429).json({ error: 'Зачекай секунду' });
+  lastTts.set(req.user.login, now);
+  try { res.json(await tts.speak(String((req.body || {}).text || '').slice(0, 600), String((req.body || {}).voice || cfg.ttsVoice), cfg.ttsRate)); }
+  catch (e) { res.status(502).json({ error: e.message }); }
+});
+app.post('/api/tts/settings', requireUser, requireBroadcaster, (req, res) => {
+  const b = req.body || {};
+  if (b.voice && TTS_VOICES.some(v => v.id === b.voice)) cfg.ttsVoice = b.voice;
+  if (['slow', 'normal', 'fast'].includes(b.rate)) cfg.ttsRate = b.rate;
+  if (typeof b.chatDrop === 'boolean') cfg.ttsChatDrop = b.chatDrop;
+  if (typeof b.modChat === 'boolean') cfg.ttsModChat = b.modChat;
+  persistSoon(); res.json({ ok: true });
+});
+app.post('/api/tts/install-piper', requireUser, requireBroadcaster, (req, res) => {
+  tts.installPiper();   // у фоні; стан — у GET /api/tts
+  res.json({ ok: true });
 });
 
 // ═════ Пуш-сповіщення ═════
@@ -1341,6 +1418,97 @@ app.post('/api/draw/clear', requireUser, (req, res) => {
   res.json({ ok: true, removed: n });
 });
 
+// ═════ 🔖 Мітки в записі (Twitch stream markers) ═════
+function chatSystem(by, text, extra = {}) {
+  const m = modChat.add({ login: by.login, name: by.name, avatar: by.avatar || '', color: by.color || '', role: by.role || 'mod' }, text);
+  Object.assign(m, extra); modChat.saveSoon();
+  broadcastChat({ add: m });
+  return m;
+}
+let lastMarker = 0;
+app.post('/api/marker', requireUser, async (req, res) => {
+  if (Date.now() - lastMarker < 4000) return res.status(429).json({ error: 'Мітку щойно поставили, зачекай кілька секунд' });
+  lastMarker = Date.now();
+  const desc = String((req.body || {}).desc || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  try {
+    const H = await bcHeaders();
+    const r = await fetch('https://api.twitch.tv/helix/streams/markers', { method: 'POST', headers: H, body: JSON.stringify({ user_id: cfg.bcAuth.id, description: `${req.user.name}: ${desc || 'момент'}`.slice(0, 140) }) });
+    if (r.status === 404) throw new UserError('Стрім зараз не в ефірі — мітку не поставити');
+    if (r.status === 401 || r.status === 403) { bcToken = null; throw new UserError('Twitch відмовив. Стрімеру варто підключити мітки знову'); }
+    if (!r.ok) throw new UserError('Twitch не прийняв мітку (' + r.status + ')');
+    const d = ((await r.json()).data || [])[0] || {};
+    const at = hms(Number(d.position_seconds) || 0);
+    const by = byOf(req.user);
+    chatSystem({ ...by, role: req.user.role }, `🔖 Мітка ${at}${desc ? ' — ' + desc : ''}`, { kind: 'marker' });
+    res.json({ ok: true, at });
+  } catch (e) { lastMarker = 0; res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося поставити мітку' }); }
+});
+app.post('/api/marker/disconnect', requireUser, requireBroadcaster, (req, res) => { cfg.bcAuth = null; bcToken = null; persistSoon(); broadcastPanels(); res.json({ ok: true }); });
+
+// ═════ 🎥 OBS: скрін моменту ═════
+let obsOk = false;   // OBS відповідав на останню перевірку
+const obsOpts = () => ({ host: cfg.obsHost, port: cfg.obsPort, password: cfg.obsPassword });
+let lastSnap = 0;
+app.post('/api/snap', requireUser, async (req, res) => {
+  if (Date.now() - lastSnap < 3000) return res.status(429).json({ error: 'Скрін щойно зробили, зачекай пару секунд' });
+  lastSnap = Date.now();
+  try {
+    const { jpg, scene } = await obs.screenshot(obsOpts());
+    if (!jpg.length) throw new Error('OBS повернув порожній кадр');
+    const name = `snap-${Date.now().toString(36)}-${rand(4).replace(/[^\w]/g, 'x')}.jpg`;
+    fs.writeFileSync(path.join(UPLOAD_DIR, name), jpg);
+    const by = byOf(req.user);
+    const m = chatSystem({ ...by, role: req.user.role }, `📸 Скрін моменту${scene ? ' · сцена «' + scene + '»' : ''}`, { kind: 'snap', img: '/media/' + name });
+    notify(subLogins().filter(l => l !== req.user.login && hasAccessNow(l)), 'chat', { title: `📸 ${by.name}: скрін моменту`, body: 'Відкрий чат модерів', tag: 'md-chat', url: '/#chat', image: absUrl('/media/' + name) });
+    if (!obsOk) { obsOk = true; broadcastPanels(); }
+    res.json({ ok: true, id: m.id });
+  } catch (e) { lastSnap = 0; res.status(400).json({ error: e.message }); }
+});
+app.get('/api/obs', requireUser, requireBroadcaster, (req, res) => res.json({ host: cfg.obsHost, port: cfg.obsPort, hasPassword: !!cfg.obsPassword, ok: !!obsOk }));
+app.post('/api/obs', requireUser, requireBroadcaster, async (req, res) => {
+  const b = req.body || {};
+  if (b.host != null) cfg.obsHost = String(b.host).replace(/[^\w.\-:[\]]/g, '').slice(0, 100) || 'localhost';
+  if (b.port != null) cfg.obsPort = Math.min(65535, Math.max(1, Number(b.port) || 4455));
+  if (b.password != null) cfg.obsPassword = String(b.password).slice(0, 200);
+  persistSoon();
+  try { const t = await obs.test(obsOpts()); obsOk = true; broadcastPanels(); res.json({ ok: true, ...t }); }
+  catch (e) { obsOk = false; broadcastPanels(); res.status(400).json({ error: e.message }); }
+});
+// тихо перевіряємо OBS (після запуску й раз на 2 хв), щоб кнопка «📸» була активна, коли OBS запущено
+function probeObs() { if (cfg) obs.test(obsOpts()).then(() => { if (!obsOk) { obsOk = true; broadcastPanels(); } }, () => { if (obsOk) { obsOk = false; broadcastPanels(); } }); }
+setInterval(probeObs, 2 * 60 * 1000);
+
+// ═════ 📻 Рація: модер говорить — стрімер чує наживо у вікні «Тільки для тебе» ═════
+const ptt = new Map();   // sid → { by, mime, seq, t }
+function pttEnd(sid) {
+  const s = ptt.get(sid); if (!s) return;
+  ptt.delete(sid); clearTimeout(s.t);
+  for (const c of privateClients) sse(c, 'pttend', { sid });
+  for (const r of panelClients.keys()) sse(r, 'talk', { sid, by: s.by, on: false });
+}
+app.post('/api/ptt/start', requireUser, (req, res) => {
+  const mime = String((req.body || {}).mime || 'audio/webm').replace(/[^\w/;=.,\- ]/g, '').slice(0, 60);
+  for (const [sid, s] of ptt) if (s.by.login === req.user.login) pttEnd(sid);
+  const sid = rand(8).replace(/[^\w]/g, 'x');
+  const by = byOf(req.user);
+  ptt.set(sid, { by: { login: by.login, name: by.name, color: by.color, avatar: by.avatar }, mime, seq: 0, t: setTimeout(() => pttEnd(sid), 130000) });
+  for (const r of panelClients.keys()) sse(r, 'talk', { sid, by: ptt.get(sid).by, on: true });
+  res.json({ ok: true, sid, listeners: privateClients.size });
+});
+app.post('/api/ptt/:sid/chunk', requireUser, express.raw({ type: () => true, limit: '400kb' }), (req, res) => {
+  const s = ptt.get(req.params.sid);
+  if (!s || s.by.login !== req.user.login) return res.status(404).json({ error: 'Розмова вже завершилась' });
+  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (buf.length) for (const c of privateClients) sse(c, 'ptt', { sid: req.params.sid, seq: s.seq, by: s.by, mime: s.mime, data: buf.toString('base64') });
+  s.seq++;
+  res.json({ ok: true });
+});
+app.post('/api/ptt/:sid/end', requireUser, (req, res) => {
+  const s = ptt.get(req.params.sid);
+  if (s && s.by.login === req.user.login) pttEnd(req.params.sid);
+  res.json({ ok: true });
+});
+
 // ═════ Секретний чат модерів ═════
 const lastChat = new Map();
 function broadcastChat(data) { for (const res of panelClients.keys()) sse(res, 'modchat', data); }
@@ -1353,6 +1521,11 @@ app.post('/api/modchat', requireUser, (req, res) => {
   const by = byOf(req.user);
   const m = modChat.add({ login: by.login, name: by.name, avatar: by.avatar, color: by.color, role: req.user.role }, text);
   broadcastChat({ add: m });
+  if (cfg.ttsModChat && req.user.role !== 'broadcaster' && privateClients.size) {
+    tts.speak(`${by.name}: ${text}`, cfg.ttsVoice, cfg.ttsRate)
+      .then(a => { for (const c of privateClients) sse(c, 'say', { src: a.src, by: m.by, text }); })
+      .catch(e => console.warn('🗣 чат модерів:', e.message));
+  }
   notify(subLogins().filter(l => l !== req.user.login && hasAccessNow(l)), 'chat', { title: `💬 ${by.name}${req.user.role === 'broadcaster' ? ' 👑' : ''}`, body: text.slice(0, 300), tag: 'md-chat', url: '/#chat' });
   res.json({ ok: true });
 });
@@ -1636,7 +1809,14 @@ async function buildItem(req) {
   if (type === 'text') {
     const text = String(b.text || '').trim().slice(0, 2000);
     if (!text) throw new UserError('Текст порожній');
-    return { ...base, title: clamp(b.title, 120), text };
+    const title = clamp(b.title, 120);
+    const out = { ...base, title, text };
+    const voice = String(b.tts || '');
+    if (voice && voice !== 'off') {
+      try { out.tts = await tts.speak((title ? title + '. ' : '') + text, voice, cfg.ttsRate); }
+      catch (e) { throw new UserError('Озвучка не вдалася: ' + e.message + '. Зніми «🗣 Озвучити» або спробуй ще раз'); }
+    }
+    return out;
   }
 
   if (type === 'article') {
@@ -1704,8 +1884,11 @@ app.get('/', (req, res) => {
 
 setInterval(() => { for (const c of [...overlayClients, ...privateClients, ...panelClients.keys()]) c.write(': ping\n\n'); }, 25000);
 setInterval(() => {
-  const keep = new Set([...state.history, ...state.queue, ...state.privateFeed, ...(cfg ? cfg.favorites : [])].map(i => i.local).filter(Boolean));
-  if (state.current && state.current.local) keep.add(state.current.local);
+  const all = [...state.history, ...state.queue, ...state.privateFeed, ...(cfg ? cfg.favorites : []), ...(state.current ? [state.current] : [])];
+  const keep = new Set(all.map(i => i.local).filter(Boolean));
+  // озвучка й скріни в чаті модерів теж потрібні, поки на них посилаються
+  for (const i of all) if (i.tts && i.tts.src) keep.add(i.tts.src.replace('/media/', ''));
+  for (const m of modChat.messages) if (m.img) keep.add(m.img.replace('/media/', ''));
   for (const f of fs.readdirSync(UPLOAD_DIR)) {
     if (keep.has(f)) continue;
     const p = path.join(UPLOAD_DIR, f);

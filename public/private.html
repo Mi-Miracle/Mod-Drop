@@ -130,6 +130,70 @@
     const es = new EventSource('/private/events?key=' + encodeURIComponent(KEY));
     es.onopen = () => $('live').classList.add('on');
     es.addEventListener('feed', e => { feed = JSON.parse(e.data).items || []; drawList(); try { parent !== window && feed.length && parent.postMessage({ md: 'privfeed', n: feed.length }, location.origin); } catch {} });
+    // 📻 рація: шматочки аудіо програються одразу (MediaSource), а якщо браузер не вміє — цілим записом у кінці
+    const talks = new Map();
+    function talkBanner() {
+      const names = [...talks.values()].map(t => t.by.name);
+      let el = $('talkBan');
+      if (!el) { el = document.createElement('div'); el.id = 'talkBan'; el.style.cssText = 'position:absolute;left:10px;top:10px;z-index:7;padding:6px 12px;border-radius:99px;background:rgba(239,68,68,.92);color:#fff;font-weight:800;font-size:13px'; $('screen').appendChild(el); }
+      el.hidden = !names.length; el.textContent = '📻 ' + names.join(', ') + ' говорить…';
+    }
+    function talkOf(d) {
+      let t = talks.get(d.sid);
+      if (t) return t;
+      t = { by: d.by, mime: d.mime, q: [], all: [], ended: false, ms: null, sb: null, audio: null };
+      talks.set(d.sid, t);
+      const mse = window.MediaSource && MediaSource.isTypeSupported(d.mime);
+      if (mse) {
+        t.ms = new MediaSource();
+        t.audio = new Audio(); t.audio.src = URL.createObjectURL(t.ms);
+        if ($('sink').value && t.audio.setSinkId) t.audio.setSinkId($('sink').value).catch(() => {});
+        t.ms.addEventListener('sourceopen', () => { try { t.sb = t.ms.addSourceBuffer(d.mime); t.sb.mode = 'sequence'; t.sb.addEventListener('updateend', () => pump(t)); pump(t); } catch { t.ms = null; } });
+        t.audio.play().catch(() => { $('gate').hidden = false; });
+      }
+      try { parent !== window && parent.postMessage({ md: 'private', id: 'ptt' }, location.origin); } catch {}
+      talkBanner();
+      return t;
+    }
+    function pump(t) {
+      if (!t.sb || t.sb.updating) return;
+      if (t.q.length) {
+        try { t.sb.appendBuffer(t.q.shift()); } catch { t.ms = null; }
+        // якщо відстаємо більше ніж на секунду — наздоганяємо
+        const a = t.audio, br = a.buffered;
+        if (br.length && br.end(br.length - 1) - a.currentTime > 1.2) a.currentTime = br.end(br.length - 1) - 0.3;
+        if (a.paused) a.play().catch(() => {});
+      } else if (t.ended && t.ms.readyState === 'open') { try { t.ms.endOfStream(); } catch {} }
+    }
+    es.addEventListener('ptt', e => {
+      const d = JSON.parse(e.data), t = talkOf(d);
+      const bytes = Uint8Array.from(atob(d.data), c => c.charCodeAt(0));
+      t.all.push(bytes);
+      if (t.ms) { t.q.push(bytes); pump(t); }
+    });
+    es.addEventListener('pttend', e => {
+      const { sid } = JSON.parse(e.data), t = talks.get(sid);
+      if (!t) return;
+      t.ended = true; talks.delete(sid); talkBanner();
+      if (t.ms && t.sb) pump(t);
+      else if (t.all.length) {   // запасний варіант: програти весь запис
+        const a = new Audio(URL.createObjectURL(new Blob(t.all, { type: t.mime.split(';')[0] })));
+        if ($('sink').value && a.setSinkId) a.setSinkId($('sink').value).catch(() => {});
+        a.play().catch(() => { $('gate').hidden = false; });
+      }
+    });
+
+    // 🗣 чат модерів голосом (якщо стрімер увімкнув «Читати мені чат модерів»)
+    let sayQ = Promise.resolve();
+    es.addEventListener('say', e => {
+      const d = JSON.parse(e.data);
+      sayQ = sayQ.then(() => new Promise(done => {
+        const a = new Audio(d.src); MDRender.setSink($('sink').value); if (a.setSinkId && $('sink').value) a.setSinkId($('sink').value).catch(() => {});
+        a.onended = a.onerror = () => done();
+        a.play().catch(() => { $('gate').hidden = false; done(); });
+        setTimeout(done, 30000);
+      }));
+    });
     es.addEventListener('item', e => {
       const it = JSON.parse(e.data);
       feed = [it, ...feed.filter(f => f.id !== it.id)].slice(0, 20);
