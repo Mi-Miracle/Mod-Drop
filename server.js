@@ -171,7 +171,7 @@ function sanitizeUsers(u) {
       pausedUntil: Number(v.pausedUntil) || 0,
       cooldown: v.cooldown == null || v.cooldown === '' ? null : Math.min(3600, Math.max(0, Math.round(+v.cooldown) || 0)),
       lastSeen: Number(v.lastSeen) || 0, addedAt: Number(v.addedAt) || 0, sent: Number(v.sent) || 0,
-      color: hexColor(v.color), twitchColor: hexColor(v.twitchColor),
+      color: hexColor(v.color), twitchColor: hexColor(v.twitchColor), super: !!v.super,
     };
   }
   return out;
@@ -202,7 +202,7 @@ function accessRole(login, twitchMod) {
   return twitchMod || (u && u.twitchMod) ? 'mod' : null;
 }
 function upsertUser(login, patch) {
-  const prev = cfg.users[login] || { login, name: login, avatar: '', status: 'default', twitchMod: false, source: 'login', pausedUntil: 0, cooldown: null, lastSeen: 0, addedAt: Date.now(), sent: 0 };
+  const prev = cfg.users[login] || { login, name: login, avatar: '', status: 'default', twitchMod: false, source: 'login', pausedUntil: 0, cooldown: null, lastSeen: 0, addedAt: Date.now(), sent: 0, super: false };
   cfg.users[login] = sanitizeUsers({ [login]: { ...prev, ...patch } })[login];
   persistSoon();
   return cfg.users[login];
@@ -335,6 +335,7 @@ function publicState() {
     templates: cfg ? cfg.templates : [],
     chatCommands: cfg ? cfg.chatCommands : false,
     online: onlineList(),
+    defaultCooldown: cfg ? cfg.defaultCooldown : 0,
     mascotOn: !!(cfg && cfg.mascot.enabled),
     mascotModsToggle: !!(cfg && cfg.mascot.modsToggle),
     canMark: !!(cfg && cfg.bcAuth), canSnap: obsOk,
@@ -1005,6 +1006,10 @@ async function onChatMessage(msg) {
 }
 
 const requireBroadcaster = (req, res, next) => (req.user.role === 'broadcaster' ? next() : res.status(403).json({ error: 'Тільки для стрімера' }));
+// супер-модератор: стрімер видав права на налаштування-перемикачі (без ключів і без керування людьми)
+const isSuper = login => !!(cfg && cfg.users[login] && cfg.users[login].super && cfg.users[login].status !== 'block');
+const canSettings = req => req.user.role === 'broadcaster' || isSuper(req.user.login);
+const requireSettings = (req, res, next) => (canSettings(req) ? next() : res.status(403).json({ error: 'Потрібні права супер-модератора' }));
 
 // ═════════════════════ Файли ═════════════════════
 const MIME_EXT = {
@@ -1048,6 +1053,7 @@ app.get('/api/me', (req, res) => {
     updateAvailable: !!(u && u.role === 'broadcaster' && local && upd.available),
     version: APP_VERSION,
     myColor: u ? (u.role === 'broadcaster' ? { color: cfg.broadcasterColor || '', twitchColor: '' } : { color: (cfg.users[u.login] || {}).color || '', twitchColor: (cfg.users[u.login] || {}).twitchColor || '' }) : null,
+    super: !!(u && u.role === 'mod' && isSuper(u.login)),
   });
 });
 
@@ -1076,7 +1082,7 @@ app.post('/api/tts/preview', requireUser, async (req, res) => {
   try { res.json(await tts.speak(String((req.body || {}).text || '').slice(0, 600), String((req.body || {}).voice || cfg.ttsVoice), cfg.ttsRate)); }
   catch (e) { res.status(502).json({ error: e.message }); }
 });
-app.post('/api/tts/settings', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/tts/settings', requireUser, requireSettings, (req, res) => {
   const b = req.body || {};
   if (b.voice && TTS_VOICES.some(v => v.id === b.voice)) cfg.ttsVoice = b.voice;
   if (['slow', 'normal', 'fast'].includes(b.rate)) cfg.ttsRate = b.rate;
@@ -1084,7 +1090,7 @@ app.post('/api/tts/settings', requireUser, requireBroadcaster, (req, res) => {
   if (typeof b.modChat === 'boolean') cfg.ttsModChat = b.modChat;
   persistSoon(); res.json({ ok: true });
 });
-app.post('/api/tts/install-piper', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/tts/install-piper', requireUser, requireSettings, (req, res) => {
   tts.installPiper();   // у фоні; стан — у GET /api/tts
   res.json({ ok: true });
 });
@@ -1158,6 +1164,7 @@ app.post('/api/mods/:login', requireUser, requireBroadcaster, (req, res) => {
   if (b.pauseMinutes != null) patch.pausedUntil = +b.pauseMinutes > 0 ? Date.now() + Math.min(+b.pauseMinutes, 60 * 24 * 7) * 60000 : 0;
   if ('cooldown' in b) patch.cooldown = b.cooldown === null || b.cooldown === '' ? null : b.cooldown;
   if ('color' in b) patch.color = hexColor(b.color);
+  if (typeof b.super === 'boolean') patch.super = b.super;
   const before = cfg.users[login] ? { ...cfg.users[login] } : {};
   const u = upsertUser(login, patch);
   if (patch.pausedUntil != null) notify([login], 'other', patch.pausedUntil
@@ -1166,6 +1173,12 @@ app.post('/api/mods/:login', requireUser, requireBroadcaster, (req, res) => {
   if (patch.status && patch.status !== before.status) {
     if (patch.status === 'block') notify([login], 'other', { title: '⛔ Стрімер закрив тобі доступ до Mod Drop', body: '', tag: 'md-me' });
     if (patch.status === 'allow') notify([login], 'other', { title: '✅ Тобі дали доступ до Mod Drop', body: 'Відкрий панель і надсилай', tag: 'md-me' });
+  }
+  if ('super' in patch && patch.super !== before.super) {
+    notify([login], 'other', patch.super
+      ? { title: '⭐ Тобі дали права супер-модератора', body: 'Відкрий панель: тепер доступні налаштування стріму', tag: 'md-me' }
+      : { title: 'Права супер-модератора знято', body: '', tag: 'md-me' });
+    if (u.status !== 'block') sendToUser(login, 'reload', { reason: 'super' });   // панель перезавантажиться з новими правами
   }
   if (u.status === 'block') sendToUser(login, 'kicked', {});
   else sendToUser(login, 'me', myLimits({ login, role: 'mod' }));
@@ -1239,17 +1252,17 @@ app.post('/api/reshow/:id', requireUser, async (req, res) => {
     res.json({ ok: true, queued, private: !!it.private });
   } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Щось пішло не так' }); }
 });
-app.post('/api/toggle', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/toggle', requireUser, requireSettings, (req, res) => {
   control((req.body || {}).enabled ? 'on' : 'off');
   res.json({ ok: true, enabled: state.enabled });
 });
 
 // ═════ Черга ═════
-app.post('/api/control/:action', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/control/:action', requireUser, requireSettings, (req, res) => {
   if (!CONTROL_ACTIONS.includes(req.params.action)) return res.status(400).json({ error: 'Невідома дія' });
   res.json(control(req.params.action));
 });
-app.post('/api/queue/:qid/now', requireUser, requireBroadcaster, async (req, res) => {
+app.post('/api/queue/:qid/now', requireUser, requireSettings, async (req, res) => {
   const q = state.queue.find(x => x.qid === req.params.qid);
   if (!q) return res.status(404).json({ error: 'Вже не в черзі' });
   state.queue = state.queue.filter(x => x !== q);
@@ -1257,7 +1270,7 @@ app.post('/api/queue/:qid/now', requireUser, requireBroadcaster, async (req, res
   showItem(await freshen(item));
   res.json({ ok: true });
 });
-app.post('/api/queue/:qid/move', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/queue/:qid/move', requireUser, requireSettings, (req, res) => {
   const i = state.queue.findIndex(x => x.qid === req.params.qid);
   if (i < 0) return res.status(404).json({ error: 'Вже не в черзі' });
   const to = Math.min(state.queue.length - 1, Math.max(0, (req.body || {}).to === 'first' ? 0 : i + (Number((req.body || {}).delta) || 0)));
@@ -1284,13 +1297,13 @@ app.get('/control/:action', (req, res) => {
 
 // ═════ Гарячі клавіші й команди в чаті (налаштування стрімера) ═════
 const controlUrls = () => Object.fromEntries(CONTROL_ACTIONS.map(a => [a, `${localUrl()}/control/${a}?key=${encodeURIComponent(cfg.controlKey)}`]));
-app.get('/api/extras', requireUser, requireBroadcaster, (req, res) => {
+app.get('/api/extras', requireUser, requireSettings, (req, res) => {
   res.json({
     hotkeys: cfg.hotkeys, hotkeyStatus: hotkeys.status, hotkeysSupported: hotkeys.supported,
-    controlUrls: controlUrls(), chatCommands: cfg.chatCommands, chatStatus: { status: chat.status, error: chat.error, channel: chat.channel },
+    controlUrls: req.user.role === 'broadcaster' ? controlUrls() : null, chatCommands: cfg.chatCommands, chatStatus: { status: chat.status, error: chat.error, channel: chat.channel },
   });
 });
-app.post('/api/extras', requireUser, requireBroadcaster, async (req, res) => {
+app.post('/api/extras', requireUser, requireSettings, async (req, res) => {
   const b = req.body || {};
   const prev = { ...cfg, hotkeys: { ...cfg.hotkeys } };
   if (b.hotkeys && typeof b.hotkeys === 'object') {
@@ -1306,13 +1319,13 @@ app.post('/api/extras', requireUser, requireBroadcaster, async (req, res) => {
     cfg.hotkeys = sanitizeConfig({ hotkeys: merged }, cfg).hotkeys;
   }
   if (typeof b.chatCommands === 'boolean') cfg.chatCommands = b.chatCommands;
-  if (b.regenControlKey) cfg.controlKey = rand(18);
+  if (b.regenControlKey && req.user.role === 'broadcaster') cfg.controlKey = rand(18);
   applyExtras(prev);
   persistSoon(); broadcastPanels();
   await new Promise(r => setTimeout(r, 1200));   // дати PowerShell зареєструвати клавіші
   res.json({ ok: true });
 });
-app.post('/api/settings', requireUser, requireBroadcaster, async (req, res) => {
+app.post('/api/settings', requireUser, requireSettings, async (req, res) => {
   const b = req.body || {};
   if (b.defaultCooldown != null) cfg.defaultCooldown = Math.min(3600, Math.max(0, Math.round(+b.defaultCooldown) || 0));
   if (typeof b.filterRu === 'boolean') { cfg.filterRu = b.filterRu; searchCache.clear(); }
@@ -1433,8 +1446,8 @@ app.post('/api/draw/clear', requireUser, (req, res) => {
 
 // ═════ 🌻 Маскот ═════
 const lastMascotSay = new Map();
-app.get('/api/mascot', requireUser, requireBroadcaster, (req, res) => res.json({ mascot: cfg.mascot }));
-app.post('/api/mascot', requireUser, requireBroadcaster, (req, res) => {
+app.get('/api/mascot', requireUser, requireSettings, (req, res) => res.json({ mascot: cfg.mascot }));
+app.post('/api/mascot', requireUser, requireSettings, (req, res) => {
   const b = req.body || {}, m = cfg.mascot;
   if (typeof b.enabled === 'boolean') m.enabled = b.enabled;
   if (b.corner === 'bl' || b.corner === 'br') m.corner = b.corner;
@@ -1595,7 +1608,7 @@ app.delete('/api/modchat/:id', requireUser, (req, res) => {
   modChat.remove(m.id); broadcastChat({ remove: m.id });
   res.json({ ok: true });
 });
-app.post('/api/modchat/clear', requireUser, requireBroadcaster, (req, res) => { modChat.clear(); broadcastChat({ messages: [] }); res.json({ ok: true }); });
+app.post('/api/modchat/clear', requireUser, requireSettings, (req, res) => { modChat.clear(); broadcastChat({ messages: [] }); res.json({ ok: true }); });
 
 // ═════ Шаблони тексту ═════
 app.post('/api/templates', requireUser, (req, res) => {
@@ -1618,10 +1631,10 @@ app.delete('/api/templates/:id', requireUser, (req, res) => {
 });
 
 // ═════ Журнал і статистика (стрімер) ═════
-app.get('/api/log', requireUser, requireBroadcaster, (req, res) => {
+app.get('/api/log', requireUser, requireSettings, (req, res) => {
   res.json(dropLog.query({ q: req.query.q, mod: String(req.query.mod || ''), type: String(req.query.type || ''), limit: +req.query.limit || 150 }));
 });
-app.post('/api/log/:lid/reshow', requireUser, requireBroadcaster, async (req, res) => {
+app.post('/api/log/:lid/reshow', requireUser, requireSettings, async (req, res) => {
   const e = dropLog.get(req.params.lid);
   if (!e || !e.item) return res.status(404).json({ error: 'Цей запис не можна показати знову' });
   if (e.item.local && !fs.existsSync(path.join(UPLOAD_DIR, e.item.local))) return res.status(410).json({ error: 'Файл уже видалено з ПК (завантажені файли зберігаються недовго)' });
@@ -1631,7 +1644,7 @@ app.post('/api/log/:lid/reshow', requireUser, requireBroadcaster, async (req, re
     res.json({ ok: true, queued, private: !!it.private });
   } catch (er) { res.status(400).json({ error: er instanceof UserError ? er.message : 'Щось пішло не так' }); }
 });
-app.post('/api/log/clear', requireUser, requireBroadcaster, (req, res) => { dropLog.clear(); res.json({ ok: true }); });
+app.post('/api/log/clear', requireUser, requireSettings, (req, res) => { dropLog.clear(); res.json({ ok: true }); });
 
 // ═════ Пошук (проксі, щоб не було CORS і ключі не світились у браузері) ═════
 const searchCache = new Map();
@@ -1708,7 +1721,7 @@ app.get('/api/search', requireUser, async (req, res) => {
   res.json(v);
 });
 
-app.post('/api/history/clear', requireUser, requireBroadcaster, (req, res) => { state.history = []; broadcastPanels(); res.json({ ok: true }); });
+app.post('/api/history/clear', requireUser, requireSettings, (req, res) => { state.history = []; broadcastPanels(); res.json({ ok: true }); });
 
 class UserError extends Error {}
 

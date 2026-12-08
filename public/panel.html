@@ -859,6 +859,7 @@
         <label class="lbl">Гучність</label>
         <div class="vol"><input type="range" min="0" max="100" value="70" id="nVol"><output id="nVolOut">70</output></div>
         <div class="hint" id="nHint">Звучить щоразу, коли модер щось показує. Так ти точно помітиш.</div>
+        <div id="ownerLinks">
         <label class="lbl">Посилання для OBS → Browser Source (1920×1080)</label>
         <div class="copyline"><input class="input" id="obsUrl" data-secret readonly><button class="btn primary" data-copy="obsUrl">Копіювати</button></div>
         <div class="hint" id="overlayState"></div>
@@ -867,6 +868,7 @@
         <div class="hint">Сюди приходить те, що модери надіслали з галочкою «🔒 Тільки для стрімера». На стрім не йде. Те саме вікно є і в цій панелі.</div>
         <label class="lbl">Посилання для модерів</label>
         <div class="copyline"><input class="input" id="modUrl" data-secret readonly><button class="btn" data-copy="modUrl">Копіювати</button></div>
+        </div><!-- /ownerLinks -->
         <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
           <a class="btn" href="/setup" id="setupLink" hidden>⚙️ Налаштування</a>
           <button class="btn ghost" id="clearHist">Очистити історію</button>
@@ -1001,6 +1003,7 @@
   const DROP_TXT = { image: 'картинку', gif: 'гіфку', video: 'відео', audio: 'аудіофайл' };
 
   let me = null, cfg = null, type = 'image', size = 'm', pos = 'auto', st = null, limits = null, cdUntil = 0;
+  const canSet = () => !!(me && (me.role === 'broadcaster' || me.super));   // стрімер або супер-модератор
   let cx = .5, cy = .5, scale = 1;
   let frame = 'full';   // full | noname | none — запам'ятовується окремо для кожної вкладки
   const frameKey = t => 'md_frame_' + t;
@@ -1040,6 +1043,7 @@
     cfg = await (await fetch('/api/me')).json();
     if (!cfg.ready) { $('lockedView').hidden = false; return; }
     me = cfg.user;
+    if (me) me.super = !!cfg.super;
     const qp = new URLSearchParams(location.search);
     const err = qp.get('err'), msg = qp.get('msg');
     if (err || msg) history.replaceState(null, '', '/');
@@ -1121,6 +1125,8 @@
       initMascotCfg();
       $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
       $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
+    } else if (me.super) {
+      initSuperMod();
     }
     $$('[data-copy]').forEach(b => b.onclick = () => copy($(b.dataset.copy).value));
     if (cfg.version) $('verTxt').textContent = 'v' + cfg.version;
@@ -1214,6 +1220,7 @@
     es.addEventListener('drawremove', e => { dSent.delete(JSON.parse(e.data).id); drawSentLayer(); });
     es.addEventListener('drawclear', e => { const l = JSON.parse(e.data).login; for (const [id, d] of dSent) if (!l || d.by.login === l) dSent.delete(id); drawSentLayer(); });
     es.addEventListener('drawsync', e => { dSent.clear(); for (const d of JSON.parse(e.data).list || []) dSent.set(d.id, d); drawSentLayer(); });
+    es.addEventListener('reload', () => { toast('Права змінено, оновлюю панель…'); setTimeout(() => location.reload(), 900); });
     es.addEventListener('kicked', () => location.href = '/?err=' + encodeURIComponent('Стрімер закрив тобі доступ'));
     es.onerror = () => { es.close(); setTimeout(listen, 3000); };
   }
@@ -1232,7 +1239,7 @@
     if (lastShownKey !== undefined && key && key !== lastShownKey && me.role === 'broadcaster' && s.notify && (s.notify.where === 'panel' || s.notify.where === 'both'))
       MDRender.chime(s.notify.sound, s.notify.volume);
     lastShownKey = key;
-    if (me.role === 'broadcaster' && s.notify && !document.activeElement?.closest?.('#ownerBox')) {
+    if (canSet() && s.notify && !document.activeElement?.closest?.('#ownerBox')) {
       $('filterRu').checked = s.filterRu !== false;
       $('nWhere').value = s.notify.where; $('nSound').value = s.notify.sound; $('nVol').value = s.notify.volume; $('nVolOut').textContent = s.notify.volume;
     }
@@ -1258,9 +1265,10 @@
     $('mascotTgl').classList.toggle('primary', !!s.mascotOn);
     $('mascotTgl').querySelector('span').textContent = s.mascotOn ? 'Сховати' : 'Маскот';
     $('mascotTgl').title = s.mascotOn ? 'Сховати маскота-соняшника зі стріму' : 'Показати маскота-соняшника на стрімі';
-    if (me.role === 'broadcaster' && mCfg && mCfg.enabled !== !!s.mascotOn) { mCfg.enabled = !!s.mascotOn; drawMascotCfg(); }
-    if (me.role === 'broadcaster') {
+    if (canSet() && mCfg && mCfg.enabled !== !!s.mascotOn) { mCfg.enabled = !!s.mascotOn; drawMascotCfg(); }
+    if (canSet()) {
       $('enabled').checked = s.enabled;
+      if (me.super && $('defCd').value !== String(s.defaultCooldown) && document.activeElement !== $('defCd')) $('defCd').value = String(s.defaultCooldown);
       if (!document.activeElement?.closest?.('#ownerBox')) $('chatCmd').checked = !!s.chatCommands;
       const top = (s.history[0] || {}).id + ':' + s.history.length;
       if (top !== lastHistTop) { lastHistTop = top; logSoon(); }
@@ -1923,6 +1931,26 @@
   // ═════ модератори (стрімер) ═════
   const CD_OPTS = [0, 3, 5, 10, 15, 30, 60, 120, 300, 600];
   let modsData = { mods: [], defaultCooldown: 5 };
+  // супер-модератор: ті самі налаштування, що в стрімера, але без ключів, людей і особистого вікна
+  function initSuperMod() {
+    $('manage').hidden = false;
+    MDSecret.enhance($('manage'));
+    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox']) { const el = $(id); if (el) el.hidden = true; }
+    $('setupLink').hidden = true; $('setupTop').hidden = true;
+    const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = '⭐ супер-модератор';
+    const note = document.createElement('div'); note.className = 'hint'; note.style.margin = '0 0 10px';
+    note.textContent = 'Тобі видали права супер-модератора: доступні налаштування стріму. Ключі, список модерів і особисте вікно стрімера сховані.';
+    $('ownerBox').insertBefore(note, $('ownerBox').firstChild.nextSibling);
+    $('defCd').innerHTML = CD_OPTS.map(v => `<option value="${v}">${v ? fmtCd(v) : 'без кулдауну'}</option>`).join('');
+    $('defCd').onchange = e => api('/api/settings', { json: { defaultCooldown: +e.target.value } }).then(() => toast('Збережено')).catch(er => toast(er.message, true));
+    initNotify();
+    initQueueOwner();
+    initExtras();
+    initLog();
+    initMascotCfg();
+    $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
+    $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
+  }
   function initMods() {
     $('defCd').innerHTML = CD_OPTS.map(v => `<option value="${v}">${v ? fmtCd(v) : 'без кулдауну'}</option>`).join('');
     $('defCd').onchange = e => api('/api/settings', { json: { defaultCooldown: +e.target.value } }).then(() => toast('Збережено')).catch(er => toast(er.message, true));
@@ -1985,6 +2013,7 @@
           pz.onchange = () => pz.value && modAct(m.login, { pauseMinutes: +pz.value });
           ctl.appendChild(pz);
         }
+        ctl.appendChild(btn(m.super ? '⭐ Супер ✓' : '☆ Супер', m.super ? 'sky' : 'ghost', () => modAct(m.login, { super: !m.super }).then(() => toast(m.super ? 'Права супер-модератора знято' : `⭐ @${m.login} — супер-модератор`)), m.super ? 'Супер-модератор: має доступ до налаштувань. Натисни, щоб зняти' : 'Дати доступ до налаштувань стріму (без ключів і керування людьми)'));
         ctl.appendChild(btn('Забрати доступ', 'danger', () => confirm(`Забрати доступ у @${m.login}? Його одразу викине з панелі.`) && modAct(m.login, { status: 'block' })));
       } else {
         ctl.appendChild(btn('Дати доступ', 'sky', () => modAct(m.login, { status: 'allow' })));
@@ -2214,7 +2243,7 @@
     const save = () => { try { localStorage.md_tts = JSON.stringify({ on: $('ttsChk').checked, v: $('ttsVoice').value }); } catch {} };
     $('ttsChk').onchange = save; $('ttsVoice').onchange = save;
     $('ttsPlay').onclick = () => previewTts([opt('text.title').trim(), opt('text.text').trim()].filter(Boolean).join('. '), $('ttsVoice').value, $('ttsPlay'));
-    if (me.role === 'broadcaster') {
+    if (canSet()) {
       const set = body => api('/api/tts/settings', { json: body }).then(loadTts).catch(e => toast(e.message, true));
       $('ttsDefVoice').onchange = () => set({ voice: $('ttsDefVoice').value });
       $('ttsDefPlay').onclick = () => previewTts('Привіт! Так звучатиме озвучка на стрімі.', $('ttsDefVoice').value, $('ttsDefPlay'));
@@ -2228,7 +2257,7 @@
   function drawTts() {
     const ok = ttsInfo && ttsInfo.voices && ttsInfo.voices.length;
     $('ttsRow').hidden = !ok;
-    if (!ttsInfo || me.role !== 'broadcaster') return;
+    if (!ttsInfo || !canSet()) return;
     const S = ttsInfo.settings;
     voiceOptions($('ttsDefVoice'), S.voice);
     $$('#ttsRate button').forEach(b => b.classList.toggle('on', b.dataset.v === S.rate));
@@ -2277,7 +2306,7 @@
     $('dPlayer').onchange = () => { dSave(); setPlayer(); };
     $('dUndo').onclick = $('dbUndo').onclick = undoDraw;
     $('dWipeMine').onclick = () => { dDraft = []; drawDraft(); api('/api/draw/clear', { json: {} }).then(r => toast(r.removed ? `🧽 Стерто: ${r.removed}` : 'Твоїх малюнків на екрані немає')).catch(e => toast(e.message, true)); updatePreview(); };
-    if (me.role === 'broadcaster') { $('dWipeAll').hidden = false; $('dWipeAll').onclick = () => api('/api/draw/clear', { json: { all: true } }).then(r => toast(`🧹 Стерто всі малюнки (${r.removed})`)).catch(e => toast(e.message, true)); }
+    if (canSet()) { $('dWipeAll').hidden = false; $('dWipeAll').onclick = () => api('/api/draw/clear', { json: { all: true } }).then(r => toast(`🧹 Стерто всі малюнки (${r.removed})`)).catch(e => toast(e.message, true)); }
     $('dFull').onclick = $('dbFull').onclick = () => toggleFull();
     $('dbSend').onclick = () => sendDraft();
     $('dBgOff').onclick = () => setDrawBg('');
@@ -2578,7 +2607,7 @@
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); $('mform').requestSubmit(); } });
     ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight + 2) + 'px'; });
     $('chatTop').onclick = () => { $('chatBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => ta.focus(), 400); };
-    if (me.role === 'broadcaster') { $('chatClear').hidden = false; $('chatClear').onclick = () => confirm('Очистити весь чат модерів?') && api('/api/modchat/clear', { method: 'POST' }).catch(er => toast(er.message, true)); }
+    if (canSet()) { $('chatClear').hidden = false; $('chatClear').onclick = () => confirm('Очистити весь чат модерів?') && api('/api/modchat/clear', { method: 'POST' }).catch(er => toast(er.message, true)); }
     // непрочитане скидається, коли чат видно
     new IntersectionObserver(es => { if (es[0].isIntersecting && !document.hidden) setUnread(0); }, { threshold: .4 }).observe($('mchat'));
     document.addEventListener('visibilitychange', () => { if (!document.hidden && chatVisible()) setUnread(0); });
@@ -2652,7 +2681,7 @@
     $('qClear').onclick = () => st && st.queue.length && confirm(`Прибрати з черги все (${st.queue.length})?`) && api('/api/control/clear', { method: 'POST' }).catch(e => toast(e.message, true));
   }
   function renderQueue(s) {
-    const q = s.queue || [], owner = me.role === 'broadcaster';
+    const q = s.queue || [], owner = canSet();
     $('qCount').textContent = q.length ? `чекає: ${q.length}` : '';
     $('qPaused').hidden = !s.queuePaused;
     $('qEmpty').hidden = !!q.length;
@@ -2744,7 +2773,7 @@
   }
   function initExtras() {
     $('chatCmd').onchange = e => saveExtras({ chatCommands: e.target.checked }, e.target.checked ? '💬 Команди в чаті увімкнено' : 'Команди в чаті вимкнено');
-    $('sdRegen').onclick = () => confirm('Зробити новий ключ? Старі посилання в Stream Deck перестануть працювати, їх треба буде вставити знову.') && saveExtras({ regenControlKey: true }, '🔑 Новий ключ готовий');
+    if ($('sdRegen')) $('sdRegen').onclick = () => confirm('Зробити новий ключ? Старі посилання в Stream Deck перестануть працювати, їх треба буде вставити знову.') && saveExtras({ regenControlKey: true }, '🔑 Новий ключ готовий');
     loadExtras();
     setInterval(() => { if (!document.hidden && extras && (extras.chatStatus.status !== 'on' || extras.hotkeyStatus.state === 'starting')) loadExtras(); }, 8000);
   }
@@ -2782,7 +2811,8 @@
     else if (hs.state === 'starting') { st2.className = 'hk-st warn'; st2.textContent = '⏳ Вмикаю…'; }
     else if (hs.state === 'error') { st2.className = 'hk-st err'; st2.textContent = '⚠️ Не вдалося ввімкнути: ' + hs.error; }
     else { st2.className = 'hk-st'; st2.textContent = 'Жодної комбінації не задано'; }
-    // Stream Deck
+    // Stream Deck (ключ бачить лише стрімер)
+    if (!x.controlUrls) { const b = $('sdBox'); if (b) b.hidden = true; return; }
     const sd = $('sdList'); sd.innerHTML = '';
     for (const [a, name] of SD) {
       const l = document.createElement('div'); l.className = 'lbl2'; l.textContent = name;
