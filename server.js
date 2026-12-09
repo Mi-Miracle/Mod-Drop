@@ -1998,7 +1998,7 @@ async function diagnose() {
   const scMiss = sc ? ['channel:manage:predictions', 'clips:edit'].filter(x => !sc.includes(x)) : ['clips:edit'];
   add('twitch', 'Дозволи стрімера', !cfg.bcAuth ? 'warn' : scMiss.length ? 'warn' : 'ok',
     !cfg.bcAuth ? 'не підключено' : sc ? sc.join(', ') : 'підключено',
-    !cfg.bcAuth ? 'Потрібні для міток і прогнозів: Налаштування дропу → OBS і посилання' : sc && !sc.includes('channel:manage:predictions') ? 'Перепідключи Twitch, щоб увімкнути прогнози' : '');
+    !cfg.bcAuth ? 'Потрібні для міток, кліпів і прогнозів: Налаштування дропу → OBS і посилання' : scMiss.length ? 'Натисни «Підключити Twitch» ще раз, щоб увімкнути ' + scMiss.map(x => x === 'clips:edit' ? 'кліпи' : 'прогнози').join(' і ') : '');
   // мережа
   if (cfg.ngrokEnabled) add('net', 'Тунель ngrok', tunnel.status === 'on' ? 'ok' : tunnel.status === 'starting' ? 'warn' : 'bad', tunnel.status === 'on' ? tunnel.url : (tunnel.error || tunnel.status), tunnel.status === 'on' ? '' : 'Перевір authtoken і домен на сторінці налаштувань');
   const pub = publicUrl();
