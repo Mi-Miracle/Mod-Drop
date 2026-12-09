@@ -395,6 +395,23 @@
   .obbar { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 9px 10px 9px 14px; border-radius: 12px; background: rgba(255,196,61,.1); border: 1px solid rgba(255,196,61,.4); font-size: 13px; font-weight: 600; }
   .obbar .t { flex: 1; min-width: 0; }
   .obbar .btn { padding: 6px 10px; font-size: 12px; }
+  .lk-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 6px; }
+  .lk-row b { min-width: 90px; }
+  .lk-h { margin: 2px 0 6px; }
+  .lk-fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .lk-fonts button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--glass2); color: var(--text); cursor: pointer; text-align: left; }
+  .lk-fonts button i { font-style: normal; font-size: 20px; line-height: 1.15; }
+  .lk-fonts button small { color: var(--dim); font-size: 11.5px; font-weight: 700; }
+  .lk-fonts button.on { border-color: var(--sun); box-shadow: 0 0 0 2px rgba(255,197,49,.35); }
+  .lk-fonts button[disabled] { opacity: .4; cursor: default; }
+  .lk-ranks { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .lk-ranks .r { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 12px; background: var(--glass2); font-size: 13px; }
+  .lk-ranks .r b { flex: 1; }
+  .md-rank.p { font-size: 15px; }
+  .rankchip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 5px; border-radius: 99px; background: var(--glass2); border: 1px solid var(--line); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+  .rankchip .pb { width: 54px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .rankchip .pb i { display: block; height: 100%; background: linear-gradient(90deg, var(--sun), #ff9f1c); }
+  @media (max-width: 640px) { .rankchip .t { display: none; } }
   .zn-ed { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000 url('/assets/bg-preview.jpg') center / cover; cursor: crosshair; touch-action: none; user-select: none; border: 1px solid var(--line); }
   .zn-ed img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
   .zn-ed img:not([src]) { display: none; }
@@ -689,6 +706,7 @@
 
     <div class="glass quickbar" id="quickBar">
       <div class="online" id="onlineBox" title="Хто зараз у панелі"></div>
+      <span class="rankchip" id="rankChip" hidden></span>
       <div class="talking" id="talkBox" hidden></div>
       <div class="spacer"></div>
       <span class="livepill" id="livePill" hidden></span>
@@ -1019,7 +1037,7 @@
       <button type="button" data-g="mods">👥 <span>Модератори</span></button>
       <button type="button" data-g="links">🔗 <span>OBS і посилання</span></button>
       <button type="button" data-g="voice">🌻 <span>Маскот і голос</span></button>
-      <button type="button" data-g="zones">🚫 <span>Зони</span></button>
+      <button type="button" data-g="zones">🎨 <span>Вигляд</span></button>
       <button type="button" data-g="keys">⌨️ <span>Кнопки й клавіші</span></button>
       <button type="button" data-g="log">📊 <span>Журнал</span></button>
       <button type="button" data-g="diag">🩺 <span>Діагностика</span></button>
@@ -1048,6 +1066,7 @@
             </select></div>
           <div><label class="lbl">Звук</label>
             <div class="copyline"><select class="input" id="nSound">
+              <option value="bandura">🪕 Бандура</option><option value="sopilka">🎶 Сопілка</option>
               <option value="chime">Дзвіночок</option><option value="ping">Пінг</option><option value="pop">Поп</option>
               <option value="harp">Арфа</option><option value="bell">Дзвін</option><option value="alert">Увага!</option>
             </select><button class="btn" id="nTest" type="button" title="Прослухати">▶</button></div></div>
@@ -1132,6 +1151,26 @@
         <div class="hk" id="hkList"></div>
         <div class="hk-st" id="hkSt"></div>
         <div class="hint">Натисни на поле й затисни комбінацію: Ctrl, Alt, Shift або Win + клавіша. ✕ вимикає. Клавіші ловить сама програма на цьому ПК, тож панель можна закрити.</div>
+      </div>
+
+      <div class="glass card" id="lookBox" data-group="zones">
+        <div class="card-title">🎨 Вигляд дропів <span class="sub">так їх бачать глядачі</span></div>
+        <div class="lk-row"><b>Стиль</b><div class="seg" id="lkStyle"><button type="button" data-v="vysh">🪡 Вишиванка</button><button type="button" data-v="classic">◻️ Класичний</button></div></div>
+        <div class="hint lk-h">Вишиванка: рамка вишивається хрестиком, картка розкривається з соняшника і йде пелюстками, а «від кого» — стрічка з віночка.</div>
+        <div class="lk-row"><b>Шрифт</b></div>
+        <div class="lk-fonts" id="lkFonts">
+          <button type="button" data-v="ruslan"><i style="font-family:'Ruslan Display'">Привіт, чат!</i><small>Руслан + Філософ</small></button>
+          <button type="button" data-v="philosopher"><i style="font-family:'Philosopher';font-weight:700">Привіт, чат!</i><small>Філософ</small></button>
+          <button type="button" data-v="marck"><i style="font-family:'Marck Script'">Привіт, чат!</i><small>Рукопис</small></button>
+          <button type="button" data-v="classic"><i style="font-family:'Manrope';font-weight:800">Привіт, чат!</i><small>Класичний</small></button>
+          <button type="button" data-v="custom" id="lkCustom"><i style="font-family:'MDCustom'">Привіт, чат!</i><small id="lkCustomName">Свій файл</small></button>
+        </div>
+        <div class="btns" style="margin-top:8px"><label class="btn ghost" style="cursor:pointer">📁 Завантажити свій шрифт<input type="file" id="lkFontFile" accept=".woff2,.woff,.ttf,.otf" hidden></label><button class="btn ghost" type="button" id="lkFontDel" hidden>✕ Прибрати свій</button></div>
+        <div class="hint lk-h">Свій файл: .woff2, .ttf чи .otf, наприклад безкоштовний KyivType. Живе лише на твоєму ПК і показується на стрімі.</div>
+        <div class="row-switch"><div class="t"><b>❄️ Сезонні теми</b><span id="lkSeasonNow">Самі за датою: зима — сніг, Різдво — зірка й сніг, 23–25 серпня — синьо-жовта стрічка, день народження каналу — конфеті</span></div><label class="switch"><input type="checkbox" id="lkSeasonal"><span></span></label></div>
+        <div class="lk-row"><b>🎂 День народження каналу</b><input class="input" type="date" id="lkBday" style="max-width:190px"><button class="btn ghost" type="button" id="lkBdayX" title="Прибрати">✕</button></div>
+        <div class="row-switch"><div class="t"><b>🧵 Шеврони модерів</b><span>Вишита нашивка біля імені, що росте з кількістю дропів: 🌱 → 🌿 → 🌼 → 🌻 → ✨ → 👑</span></div><label class="switch"><input type="checkbox" id="lkRanks"><span></span></label></div>
+        <div class="lk-ranks" id="lkRankList"></div>
       </div>
 
       <div class="glass card" id="zonesBox" data-group="zones">
@@ -1222,7 +1261,16 @@
     "📶 Немає зв'язку — дроп відправиться сам, щойно мережа повернеться": "📶 No connection — the drop will send itself once the network is back",
     "Зв'язок є — дроп надіслано": "Back online — drop sent", "у черзі": "in queue", "↻ Зараз": "↻ Now",
     "Скасувати дроп, що чекає відправки?": "Cancel the drop that's waiting to send?",
-    "Кліп": "Clip", "Зони": "Zones", "🚫 Заборонені зони": "🚫 No-go zones", "🔳 QR-код на посиланнях": "🔳 QR code on links",
+    "Кліп": "Clip", "Вигляд": "Look", "🎨 Вигляд дропів": "🎨 Drop look", "так їх бачать глядачі": "as viewers see them", "Стиль": "Style", "Шрифт": "Font",
+    "🪡 Вишиванка": "🪡 Vyshyvanka", "◻️ Класичний": "◻️ Classic", "Класичний": "Classic", "Рукопис": "Handwritten", "Свій файл": "Own file", "Свій файл — завантаж нижче": "Own file — upload below",
+    "Вишиванка: рамка вишивається хрестиком, картка розкривається з соняшника і йде пелюстками, а «від кого» — стрічка з віночка.": "Vyshyvanka: the frame is cross-stitched in, the card blooms out of a sunflower, and “from” is a wreath ribbon.",
+    "📁 Завантажити свій шрифт": "📁 Upload your font", "✕ Прибрати свій": "✕ Remove yours", "Шрифт збережено": "Font saved", "Прибрати свій шрифт?": "Remove your font?",
+    "Свій файл: .woff2, .ttf чи .otf, наприклад безкоштовний KyivType. Живе лише на твоєму ПК і показується на стрімі.": "Own file: .woff2, .ttf or .otf, e.g. the free KyivType. It stays on your PC and is shown on stream.",
+    "❄️ Сезонні теми": "❄️ Seasonal themes", "🎂 День народження каналу": "🎂 Channel birthday", "🧵 Шеврони модерів": "🧵 Mod badges",
+    "Вишита нашивка біля імені, що росте з кількістю дропів: 🌱 → 🌿 → 🌼 → 🌻 → ✨ → 👑": "An embroidered patch by the name that grows with drops: 🌱 → 🌿 → 🌼 → 🌻 → ✨ → 👑",
+    "Вимкнено": "Off", "Зараз без сезонної теми": "No seasonal theme right now", "зима, Різдво, 23–25 серпня, день народження каналу": "winter, Christmas, Aug 23–25, channel birthday",
+    "❄️ зараз зима — на картках сніг": "❄️ it's winter — snow on cards", "⭐ зараз Різдво — зірка й сніг": "⭐ it's Christmas — star and snow", "💙💛 зараз День Незалежності": "💙💛 Independence Day", "🎂 сьогодні день народження каналу!": "🎂 it's the channel's birthday!",
+    "До": "To", "дропів": "drops", "Найвищий шеврон!": "Top badge!", "🪕 Бандура": "🪕 Bandura", "🎶 Сопілка": "🎶 Sopilka", "Зони": "Zones", "🚫 Заборонені зони": "🚫 No-go zones", "🔳 QR-код на посиланнях": "🔳 QR code on links",
     "На статтях і відео з посилання в кутку з'являється QR-код, щоб глядачі відкрили їх з телефона": "Articles and linked videos get a QR code in the corner so viewers can open them on their phone",
     "Кліп останніх секунд ефіру на Twitch — посилання прийде в чат модерів": "Clip the last seconds of the stream on Twitch — the link goes to the mod chat",
     "Для кліпів стрімеру треба ще раз натиснути «Підключити Twitch» (Налаштування дропу → OBS і посилання)": "For clips the streamer needs to press “Connect Twitch” again (Drop settings → OBS & links)",
@@ -1299,7 +1347,7 @@
   let me = null, cfg = null, type = 'image', size = 'm', pos = 'auto', st = null, limits = null, cdUntil = 0;
   let outbox = null, lastCanSnap = null, lastPvFlags = '';
   // налаштування стрімера, від яких залежить вигляд дропу: смужка, QR, заборонені зони
-  const pvFlags = s => ({ bar: !s || s.countdownBar !== false, qr: !s || s.qrLinks !== false, zones: (s && s.avoidZones) || [] });   // 🔁 дроп, що чекає мережі · 🎬 чи є OBS для кадру стріму
+  const pvFlags = s => { const l = (s && s.look) || {}; return { bar: !s || s.countdownBar !== false, qr: !s || s.qrLinks !== false, zones: (s && s.avoidZones) || [], style: l.style || 'classic', font: l.font || 'classic', fontV: l.fontV || '', season: l.season || '' }; };   // 🔁 дроп, що чекає мережі · 🎬 чи є OBS для кадру стріму
   const canSet = () => !!(me && (me.role === 'broadcaster' || me.super));   // стрімер або супер-модератор
   let cx = .5, cy = .5, scale = 1;
   let frame = 'full';   // full | noname | none — запам'ятовується окремо для кожної вкладки
@@ -1418,6 +1466,7 @@
       initLog();
       initDiag();
       initZones();
+      initLook();
       $('nowOpt').hidden = false;
       initPrivateView();
       initLink();
@@ -2323,7 +2372,7 @@
     const shown = cards.filter(c => c.dataset.group === g && !c.hidden);
     $('manage').classList.toggle('one', shown.length < 2 || g === 'log' || g === 'diag');
     if (g === 'diag' && view === 'manage' && me && me.role === 'broadcaster') runDiag();
-    if (g === 'zones' && view === 'manage' && me && me.role === 'broadcaster') { znList = (st && st.avoidZones) || []; drawZones(); loadZnFrame(false); }
+    if (g === 'zones' && view === 'manage' && me && me.role === 'broadcaster') { znList = (st && st.avoidZones) || []; drawZones(); loadZnFrame(false); drawLook(); loadRanks(); }
     if (save) { try { localStorage.setItem('md_group', g); } catch {} }
   }
   for (const b of $$('#mTabs button')) b.onclick = () => setGroup(b.dataset.g);
@@ -2335,7 +2384,7 @@
   function initSuperMod() {
     initViews();
     MDSecret.enhance($('manage'));
-    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
+    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
     $('setupLink').hidden = true; $('setupTop').hidden = true;
     const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = '⭐ супер-модератор';
     const note = document.createElement('div'); note.className = 'hint'; note.style.margin = '0 0 10px';
@@ -2480,7 +2529,7 @@
     $('markBtn').title = s.canMark ? 'Поставити мітку в записі стріму (для нарізок)' : 'Мітки вимкнені: стрімер ще не підключив Twitch (Налаштування дропу → Twitch і OBS)';
     $('snapBtn').disabled = !s.canSnap;
     const fk = JSON.stringify(pvFlags(s));
-    if (fk !== lastPvFlags) { lastPvFlags = fk; drawPvZones(s); if (pvKey && type !== 'draw') setTimeout(updatePreview); }
+    if (fk !== lastPvFlags) { lastPvFlags = fk; drawPvZones(s); drawLook(); if (s.look && s.look.fontV) ensureCustomFont(s.look.fontV); if (pvKey && type !== 'draw') setTimeout(updatePreview); }
     if (!!s.canSnap !== lastCanSnap) { lastCanSnap = !!s.canSnap; setTimeout(refreshFrame); }
     $('rpBtn').disabled = !s.canSnap;
     $('rpBtn').title = tr(s.canSnap ? 'Показати повтор останніх секунд ефіру' : 'Повтор вимкнено: OBS не підключено (Налаштування дропу → OBS і посилання)');
@@ -3493,6 +3542,72 @@
   const VIA = { panel: '', chat: 'чат', fav: '⭐', reshow: '↻', log: 'журнал', template: 'шаблон' };
   let logT = null, logSeq = 0, lastHistTop = null;
   const logSoon = () => { clearTimeout(logT); logT = setTimeout(loadLog, 700); };
+  // ═════ 🎨 вигляд дропів ═════
+  function initLook() {
+    const set = b => api('/api/settings', { json: b }).then(() => toast(tr('Збережено'))).catch(e => toast(e.message, true));
+    $('lkStyle').onclick = e => { const b = e.target.closest('button'); if (b) set({ cardStyle: b.dataset.v }); };
+    $('lkFonts').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) set({ cardFont: b.dataset.v }); };
+    $('lkSeasonal').onchange = e => set({ seasonal: e.target.checked });
+    $('lkRanks').onchange = e => set({ ranks: e.target.checked });
+    $('lkBday').onchange = e => { const v = e.target.value; set({ channelBirthday: v ? v.slice(5) : '' }); };
+    $('lkBdayX').onclick = () => { $('lkBday').value = ''; set({ channelBirthday: '' }); };
+    $('lkFontFile').onchange = async e => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      const fd = new FormData(); fd.append('file', f);
+      try { const r = await fetch('/api/font', { method: 'POST', body: fd }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Помилка'); toast('🔤 ' + tr('Шрифт збережено') + ': ' + j.font.name); }
+      catch (err) { toast(err.message, true); }
+    };
+    $('lkFontDel').onclick = () => confirm(tr('Прибрати свій шрифт?')) && api('/api/font', { method: 'DELETE' }).catch(e => toast(e.message, true));
+  }
+  function drawLook() {
+    const l = st && st.look; if (!l || !$('lkStyle')) return;
+    $('lkStyle').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === l.style));
+    $('lkFonts').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === l.font));
+    $('lkCustom').disabled = !l.fontV; $('lkFontDel').hidden = !l.fontV;
+    $('lkCustomName').textContent = l.fontV ? (l.fontName || tr('Свій файл')) : tr('Свій файл — завантаж нижче');
+    if (l.fontV) ensureCustomFont(l.fontV);
+    $('lkSeasonal').checked = l.seasonal !== false; $('lkRanks').checked = l.ranks !== false;
+    $('lkBday').value = l.birthday ? `2026-${l.birthday}` : '';
+    const SN = { winter: '❄️ зараз зима — на картках сніг', xmas: '⭐ зараз Різдво — зірка й сніг', ind: '💙💛 зараз День Незалежності', bday: '🎂 сьогодні день народження каналу!' };
+    $('lkSeasonNow').textContent = l.seasonal === false ? tr('Вимкнено') : (SN[l.season] ? tr(SN[l.season]) : tr('Зараз без сезонної теми')) + ' · ' + tr('зима, Різдво, 23–25 серпня, день народження каналу');
+  }
+  let fontLoaded = '';
+  function ensureCustomFont(v) {
+    if (!v || v === fontLoaded) return; fontLoaded = v;
+    let el = document.getElementById('lk-font'); if (!el) { el = document.createElement('style'); el.id = 'lk-font'; document.head.appendChild(el); }
+    el.textContent = `@font-face { font-family: "MDCustom"; font-display: swap; src: url(/font/custom?v=${encodeURIComponent(v)}); }`;
+  }
+  // 🧵 шеврони
+  let ranksBusy = false;
+  async function loadRanks() {
+    if (ranksBusy || !me) return; ranksBusy = true;
+    try {
+      const r = await api('/api/ranks');
+      const chip = $('rankChip');
+      if (r.enabled && r.me) {
+        const m = r.me, from = r.ranks[m.lvl].at, to = m.next ? m.next.at : m.count, pc = m.next ? Math.round((m.count - from) / (to - from) * 100) : 100;
+        chip.innerHTML = '<span class="md-rank p"></span><span class="t"></span><span class="pb"><i></i></span>';
+        chip.children[0].textContent = m.i; chip.children[0].style.setProperty('--rk', m.c);
+        chip.children[1].textContent = m.next ? `${m.n} · ${m.count}/${m.next.at}` : `${m.n} · ${m.count}`;
+        chip.children[2].firstChild.style.width = pc + '%';
+        chip.title = m.next ? `${tr('До')} ${m.next.i} ${m.next.n}: ${m.next.at - m.count} ${tr('дропів')}` : tr('Найвищий шеврон!');
+        chip.hidden = false;
+      } else chip.hidden = true;
+      const box = $('lkRankList');
+      if (box && me.role === 'broadcaster') {
+        box.innerHTML = '';
+        for (const x of r.all.slice(0, 12)) {
+          const d = document.createElement('div'); d.className = 'r';
+          d.innerHTML = '<span class="md-rank p"></span><b></b><span class="dim"></span>';
+          d.children[0].textContent = x.i; d.children[0].style.setProperty('--rk', x.c);
+          d.children[1].textContent = x.login; d.children[2].textContent = `${x.n} · ${x.count}`;
+          box.appendChild(d);
+        }
+      }
+    } catch {} finally { ranksBusy = false; }
+  }
+  setTimeout(loadRanks, 2500);
+
   // ═════ 🚫 заборонені зони ═════
   function drawPvZones(s) {
     const box = $('pvZones'); if (!box) return;
@@ -3836,6 +3951,7 @@
       if (xhr.status === 401) return location.reload();
       if (xhr.status !== 200) return toast(j.error || 'Помилка', true);
       toast(sentMsg(j));
+      setTimeout(loadRanks, 400);
       tplSel = null; renderTemplates();
       resetForm(sentType);
     };

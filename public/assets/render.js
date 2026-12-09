@@ -134,7 +134,7 @@
     top: ['0', '-115%'], bottom: ['0', '115%'], center: ['0', '80px'],
   };
   const ORIGIN = { tl: ['0%', '0%'], tr: ['100%', '0%'], bl: ['0%', '100%'], br: ['100%', '100%'], left: ['0%', '50%'], right: ['100%', '50%'], top: ['50%', '0%'], bottom: ['50%', '100%'], center: ['50%', '50%'] };
-  const FX = ['slide', 'pop', 'flip', 'zoom', 'reveal', 'glitch', 'none'];
+  const FX = ['slide', 'pop', 'flip', 'zoom', 'reveal', 'glitch', 'bloom', 'none'];
   // своє місце (перетягнуте мишкою): ефект іде від найближчого краю
   function customSide(cx, cy) {
     const m = Math.min(cx, 1 - cx, cy, 1 - cy);
@@ -144,7 +144,10 @@
   function applyFx(card, fx, pos, side) {
     let f = FX.includes(fx) ? fx : 'auto';
     const p = pos === 'custom' ? side : pos;
-    if (f === 'auto') f = p === 'center' ? 'pop' : 'slide';
+    const vysh = card.classList.contains('st-vysh');
+    if (f === 'auto') f = vysh ? 'bloom' : p === 'center' ? 'pop' : 'slide';
+    if (f === 'bloom' && !vysh) f = 'pop';
+    card.classList.remove(...FX.map(x => 'fx-' + x));
     card.classList.add('fx-' + f);
     const d = DIR[p] || DIR.center, o = pos === 'custom' ? ORIGIN.center : (ORIGIN[p] || ORIGIN.center);
     card.style.setProperty('--fx-x', d[0]); card.style.setProperty('--fx-y', d[1]);
@@ -187,6 +190,44 @@
       if (next !== cur) { cur = next; stage.className = 'md-stage pos-' + next; applyFx(card, item.fx, next, 'center'); }
     };
   }
+  // 🔤 свій шрифт стрімера (завантажений файл) — підключаємо один раз на версію
+  let fontV = null;
+  function ensureFont(v) {
+    if (!v || v === fontV) return; fontV = v;
+    let st = document.getElementById('md-font-custom');
+    if (!st) { st = document.createElement('style'); st.id = 'md-font-custom'; document.head.appendChild(st); }
+    st.textContent = `@font-face { font-family: "MDCustom"; font-display: swap; src: url(/font/custom?v=${encodeURIComponent(v)}); }`;
+  }
+  // 🌻 пелюстки на появі й насінинки на зникненні — розлітаються навколо картки
+  function burst(stage, card, kind, n) {
+    if (!card.isConnected) return;
+    const sr = stage.getBoundingClientRect(), k = sr.width / 1920 || 1, r = card.getBoundingClientRect();
+    const cx = (r.left + r.width / 2 - sr.left) / k, cy = (r.top + r.height / 2 - sr.top) / k, rw = r.width / k / 2, rh = r.height / k / 2;
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI * 2 * i / n + Math.random() * .5, b = el('i', 'md-bit ' + kind);
+      const ex = Math.cos(a) * rw * .9, ey = Math.sin(a) * rh * .9, far = 140 + Math.random() * 220;
+      b.style.setProperty('--x0', (cx + ex * .5) + 'px'); b.style.setProperty('--y0', (cy + ey * .5) + 'px');
+      b.style.setProperty('--x1', (cx + ex + Math.cos(a) * far) + 'px');
+      b.style.setProperty('--y1', (cy + ey + Math.sin(a) * far + (kind === 'seed' ? 160 : 0)) + 'px');
+      b.style.setProperty('--r0', (a * 57.3 + 90) + 'deg'); b.style.setProperty('--r1', (a * 57.3 + 90 + (Math.random() * 360 - 180)) + 'deg');
+      b.style.setProperty('--t', (kind === 'seed' ? .7 : .95) + Math.random() * .35 + 's');
+      stage.appendChild(b);
+      setTimeout(() => b.remove(), 1500);
+    }
+  }
+  // ❄️ сезонний шар: сніг (зима, Різдво) або конфеті (день народження каналу)
+  function seasonLayer(season) {
+    const L = el('div', 'md-season'), conf = season === 'bday', COL = ['#ffc531', '#3d8bff', '#ff5a8a', '#38d39f', '#fff'];
+    for (let i = 0; i < (conf ? 26 : 22); i++) {
+      const f = el('i');
+      f.style.setProperty('--l', (Math.random() * 100) + '%'); f.style.setProperty('--z', (conf ? 10 : 5) + Math.random() * (conf ? 8 : 9) + 'px');
+      f.style.setProperty('--d', (conf ? 4 : 7) + Math.random() * 6 + 's'); f.style.setProperty('--dl', -(Math.random() * 10) + 's');
+      if (conf) f.style.setProperty('--c', COL[i % COL.length]);
+      L.appendChild(f);
+    }
+    return L;
+  }
+
   // 🔳 посилання, для якого на картці малюємо QR-код
   function qrLink(item) {
     const u = item.type === 'article' ? item.url : (item.type === 'video' && item.embed && !item.direct ? item.src : '');
@@ -209,6 +250,12 @@
     const slot = parent => { placeholder = el('div'); parent.appendChild(placeholder); };
 
     const card = el('div', `md-card size-${item.size || 'm'} t-${item.type}`);
+    // 🎨 вигляд від стрімера: стиль, шрифт, сезон (в оверлеї — з дропа, у передпоказі — з налаштувань)
+    const look = { style: item.style || opts.style || 'classic', font: item.font || opts.font || 'classic', fontV: item.fontV || opts.fontV, season: item.season != null ? item.season : (opts.season || '') };
+    const frame0 = ['full', 'noname', 'none'].includes(item.frame) ? item.frame : 'full';
+    if (look.style === 'vysh' && frame0 !== 'none') card.classList.add('st-vysh');
+    if (look.font !== 'classic') { card.classList.add('font-' + look.font); if (look.font === 'custom') ensureFont(look.fontV); }
+    if (look.season && frame0 !== 'none') card.classList.add('season-' + look.season);
     // ⏳ смужка: для дропу з часом — відлік, для відео «до кінця» — скільки ще лишилось
     const bar = !item.noBar && opts.bar !== false ? el('div', 'md-bar') : null;
     const setBar = f => { if (!bar || item.duration > 0) return; bar.style.transform = `scaleX(${Math.max(0, 1 - f)})`; };
@@ -241,8 +288,13 @@
     if (frame === 'full') {
       const head = el('div', 'md-head');
       if (item.by && item.by.avatar) { const a = el('img'); a.src = item.by.avatar; a.onerror = () => a.remove(); head.appendChild(a); }
+      if (card.classList.contains('st-vysh')) head.appendChild(el('span', 'sf'));
+      const SS = { xmas: '⭐', bday: '🎂', ind: '💙💛' }[look.season];
+      if (SS) head.appendChild(el('span', 'ss', SS));
       head.appendChild(el('span', null, 'від'));
       head.appendChild(el('span', 'who', (item.by && (item.by.name || item.by.login)) || 'модер'));
+      const rk = item.by && item.by.rank;
+      if (rk && rk.i) { const b = el('span', 'md-rank', rk.i); b.title = rk.n || ''; if (rk.c) b.style.setProperty('--rk', rk.c); head.appendChild(b); }
       head.appendChild(el('span', 'tag', TAGS[item.type] || ''));
       card.appendChild(head);
     }
@@ -431,6 +483,8 @@
       body.appendChild(a);
     }
 
+    if (card.classList.contains('st-vysh')) card.appendChild(el('div', 'md-sew'));
+    if (['winter', 'xmas', 'bday'].includes(look.season) && frame0 !== 'none') card.appendChild(seasonLayer(look.season));
     const qu = !item.noQr && opts.qr !== false ? qrLink(item) : '';
     if (qu) {
       const q = el('div', 'md-qr'), im = el('img'); im.alt = ''; im.src = '/qr.svg?u=' + encodeURIComponent(qu);
@@ -463,6 +517,10 @@
       cleanups.push(...reuse._cleanups); reuse._cleanups.length = 0;
     } else if (opts.reuse && opts.reuse !== reuse) opts.reuse.destroy();
     olds.forEach(o => o.remove());
+    if (card.classList.contains('fx-bloom')) {
+      card.addEventListener('animationend', e => { if (e.animationName === 'mdBloom') card.classList.add('bloomed'); });
+      if (!preview) setTimeout(() => burst(stage, card, 'petal', 16), 140);
+    }
     const zones = item.zones || opts.zones;
     if (zones && zones.length) {
       const fit = avoider(stage, card, anchor, item, pos, zones);
@@ -480,6 +538,7 @@
       destroy(animated) {
         cleanups.forEach(f => { try { f(); } catch {} });
         const root = anchor || card;
+        if (animated && card.classList.contains('st-vysh')) { card.classList.remove('bloomed'); if (!preview) burst(stage, card, 'seed', 18); }
         if (animated) { card.classList.add('out'); setTimeout(() => root.remove(), 500); }
         else root.remove();
       },
@@ -515,7 +574,38 @@
     a.gain.setValueAtTime(0, now); a.gain.linearRampToValueAtTime(g, now + .008); a.gain.exponentialRampToValueAtTime(.0001, now + d);
     o.connect(a); a.connect(out); o.start(now); o.stop(now + d + .05);
   }
+  // 🪕 щипок струни (Карплус — Стронг): справжній «бандурний» тембр, синтезований на льоту
+  function pluck(c, out, { f, t = 0, d = 1.6, g = .5, bright = .5 }) {
+    const sr = c.sampleRate, n = Math.floor(sr * d), N = Math.max(2, Math.round(sr / f));
+    const buf = c.createBuffer(1, n, sr), y = buf.getChannelData(0);
+    for (let i = 0; i < N; i++) y[i] = (Math.random() * 2 - 1) * (i < N * bright ? 1 : .35);
+    const decay = .996 - Math.min(.01, f / 120000);
+    for (let i = N; i < n; i++) y[i] = decay * .5 * (y[i - N] + y[i - N + 1 < i ? i - N + 1 : i - N]);
+    const src = c.createBufferSource(), a = c.createGain(), lp = c.createBiquadFilter(), now = c.currentTime + t;
+    lp.type = 'lowpass'; lp.frequency.value = Math.min(9000, f * 9);
+    a.gain.setValueAtTime(g, now); a.gain.exponentialRampToValueAtTime(.0001, now + d);
+    src.buffer = buf; src.connect(lp); lp.connect(a); a.connect(out); src.start(now);
+  }
+  // 🎶 сопілка: м'який тон з диханням і вібрато
+  function flute(c, out, { f, t = 0, d = .5, g = .3 }) {
+    const now = c.currentTime + t, o = c.createOscillator(), o2 = c.createOscillator(), a = c.createGain(), v = c.createOscillator(), vg = c.createGain();
+    o.type = 'sine'; o2.type = 'triangle'; o.frequency.value = f; o2.frequency.value = f * 2;
+    v.frequency.value = 5.6; vg.gain.value = f * .012; v.connect(vg); vg.connect(o.frequency); vg.connect(o2.frequency);
+    const g2 = c.createGain(); g2.gain.value = .12; o2.connect(g2); g2.connect(a); o.connect(a);
+    a.gain.setValueAtTime(0, now); a.gain.linearRampToValueAtTime(g, now + .05); a.gain.setValueAtTime(g * .85, now + d * .7); a.gain.exponentialRampToValueAtTime(.0001, now + d);
+    // подих на початку ноти
+    const nb = c.createBuffer(1, Math.floor(c.sampleRate * .12), c.sampleRate), nd = nb.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / nd.length);
+    const ns = c.createBufferSource(), bp = c.createBiquadFilter(), ng = c.createGain();
+    ns.buffer = nb; bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = 2; ng.gain.value = g * .35;
+    ns.connect(bp); bp.connect(ng); ng.connect(out); ns.start(now);
+    a.connect(out); [o, o2, v].forEach(x => { x.start(now); x.stop(now + d + .05); });
+  }
   const SOUNDS = {
+    // ре мінор, як перебір на бандурі: D — F — A — D
+    bandura: (c, o) => { [[293.7, 0], [349.2, .09], [440, .18], [587.3, .3]].forEach(([f, t], i) => pluck(c, o, { f, t, d: 1.8, g: i === 3 ? .55 : .42 })); pluck(c, o, { f: 146.8, t: 0, d: 2.2, g: .3, bright: .3 }); },
+    // коротка трель сопілки
+    sopilka: (c, o) => { [[880, 0, .13], [987.8, .12, .11], [880, .22, .11], [1174.7, .33, .5]].forEach(([f, t, d]) => flute(c, o, { f, t, d, g: .32 })); },
     chime: (c, o) => { tone(c, o, { f: 1318.5, d: .9, g: .45 }); tone(c, o, { f: 1975.5, t: .12, d: 1.1, g: .35 }); tone(c, o, { f: 2637, t: .12, d: .6, g: .08 }); },
     ping:  (c, o) => { tone(c, o, { f: 1760, d: .5, type: 'triangle', g: .55 }); tone(c, o, { f: 3520, d: .25, g: .08 }); },
     pop:   (c, o) => { tone(c, o, { f: 900, d: .18, g: .6, slide: .35 }); tone(c, o, { f: 1400, t: .1, d: .16, g: .45, slide: .4 }); },

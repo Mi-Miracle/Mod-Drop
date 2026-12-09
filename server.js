@@ -99,6 +99,13 @@ const DEFAULTS = () => ({
   countdownBar: true,     // ⏳ смужка відліку / прогресу на дропах
   qrLinks: true,          // 🔳 QR-код на статтях і відео з посилання
   avoidZones: [],         // 🚫 зони, які плашки оминають: [{x,y,w,h}] у частках екрана 1920×1080
+  cardStyle: 'vysh',      // 🪡 «вишиванка» або 'classic'
+  cardFont: 'ruslan',     // 🔤 classic | philosopher | ruslan | marck | custom
+  customFont: null,       // { ext, v, name } — свій файл шрифту в data/
+  seasonal: true,         // ❄️ сезонні теми за датою
+  channelBirthday: '',    // 🎂 'MM-DD'
+  ranks: true,            // 🧵 шеврони модерів
+  modDrops: null,         // лічильник дропів модерів для шевронів
 });
 const DEFAULT_TEMPLATES = () => [
   ['👀 Глянь чат', 'Глянь у чат, там питають'],
@@ -164,7 +171,7 @@ function sanitizeConfig(input, base) {
   const n = c.notify && typeof c.notify === 'object' ? c.notify : {};
   c.notify = {
     where: ['overlay', 'panel', 'both', 'off'].includes(n.where) ? n.where : 'overlay',
-    sound: SOUND_NAMES.includes(n.sound) ? n.sound : 'chime',
+    sound: SOUND_NAMES.includes(n.sound) && !(n.sound === 'chime' && !c.lookV) ? n.sound : 'bandura',   // 🪕 бандура — новий звук за замовчуванням (один раз замінює старий «дзинь»)
     volume: Math.min(100, Math.max(0, Math.round(Number(n.volume ?? 70)))),
   };
   c.controlKey = String(c.controlKey || '').replace(/[^\w-]/g, '').slice(0, 64);
@@ -189,6 +196,15 @@ function sanitizeConfig(input, base) {
     c.countdownBar = c.countdownBar !== false;
     c.qrLinks = c.qrLinks !== false;
     c.avoidZones = cleanZones(c.avoidZones);
+    c.cardStyle = ['vysh', 'classic'].includes(c.cardStyle) ? c.cardStyle : 'vysh';
+    c.cardFont = CARD_FONTS.includes(c.cardFont) ? c.cardFont : 'ruslan';
+    c.customFont = c.customFont && FONT_EXT.includes(c.customFont.ext) ? { ext: c.customFont.ext, v: String(c.customFont.v || '1').slice(0, 20), name: String(c.customFont.name || '').slice(0, 80) } : null;
+    if (c.cardFont === 'custom' && !c.customFont) c.cardFont = 'ruslan';
+    c.seasonal = c.seasonal !== false;
+    c.channelBirthday = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(c.channelBirthday || '') ? c.channelBirthday : '';
+    c.ranks = c.ranks !== false;
+    c.modDrops = c.modDrops && typeof c.modDrops === 'object' ? Object.fromEntries(Object.entries(c.modDrops).filter(([k, v]) => /^\w{1,40}$/.test(k) && Number.isFinite(v)).slice(0, 500)) : null;
+    c.lookV = 1;
     c.mascot = { enabled: m.enabled === true, corner: m.corner === 'br' ? 'br' : 'bl', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', drops: m.drops !== false, voice: m.voice !== false, modsToggle: m.modsToggle !== false }; }
   c.obsPassword = String(c.obsPassword || '').slice(0, 200);
   c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300), ...(Array.isArray(c.bcAuth.scopes) ? { scopes: c.bcAuth.scopes.map(String).slice(0, 20) } : {}) } : null;
@@ -205,7 +221,7 @@ function sanitizeConfig(input, base) {
 
 const STATUSES = ['default', 'allow', 'block'];
 const TYPES = ['image', 'gif', 'video', 'audio', 'text', 'article'];
-const SOUND_NAMES = ['chime', 'ping', 'pop', 'harp', 'bell', 'alert'];
+const SOUND_NAMES = ['bandura', 'sopilka', 'chime', 'ping', 'pop', 'harp', 'bell', 'alert'];
 function sanitizeUsers(u) {
   const out = {};
   if (!u || typeof u !== 'object') return out;
@@ -398,10 +414,50 @@ function publicState() {
     autoLive: cfg ? cfg.autoLive : null,
     countdownBar: cfg ? cfg.countdownBar : true,
     qrLinks: cfg ? cfg.qrLinks : true,
+    look: cfg ? { style: cfg.cardStyle, font: cfg.cardFont, fontV: cfg.customFont ? cfg.customFont.v : '', fontName: cfg.customFont ? cfg.customFont.name : '', season: seasonNow(), seasonal: cfg.seasonal, birthday: cfg.channelBirthday, ranks: cfg.ranks } : null,
     avoidZones: cfg ? cfg.avoidZones : [],
     canClip: !!(cfg && cfg.bcAuth && cfg.bcAuth.scopes && cfg.bcAuth.scopes.includes('clips:edit')),
     clipNeedsReconnect: !!(cfg && cfg.bcAuth && !(cfg.bcAuth.scopes && cfg.bcAuth.scopes.includes('clips:edit'))),
   };
+}
+// 🔤 шрифти карток
+const CARD_FONTS = ['classic', 'philosopher', 'ruslan', 'marck', 'custom'];
+const FONT_EXT = ['.woff2', '.woff', '.ttf', '.otf'];
+const FONT_MIME = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' };
+// ❄️ сезон за київським календарем
+function seasonNow() {
+  if (!cfg || !cfg.seasonal) return '';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  const md = `${p.month}-${p.day}`, m = +p.month, d = +p.day;
+  if (cfg.channelBirthday && md === cfg.channelBirthday) return 'bday';
+  if (m === 8 && d >= 23 && d <= 25) return 'ind';
+  if ((m === 12 && d >= 20) || (m === 1 && d <= 7)) return 'xmas';
+  if (m === 12 || m === 1 || m === 2) return 'winter';
+  return '';
+}
+// 🧵 шеврони модерів за кількістю дропів
+const RANKS = [
+  { at: 0, i: '🌱', n: 'Насінинка', c: '#7a8b4f' },
+  { at: 10, i: '🌿', n: 'Паросток', c: '#2e9e4f' },
+  { at: 50, i: '🌼', n: 'Бутон', c: '#d4a20b' },
+  { at: 150, i: '🌻', n: 'Соняшник', c: '#e08a00' },
+  { at: 400, i: '✨', n: 'Золотий соняшник', c: '#c8172b' },
+  { at: 1000, i: '👑', n: 'Сонце поля', c: '#7b2cbf' },
+];
+function modDropCounts() {
+  if (!cfg.modDrops) {   // перший раз — рахуємо з журналу
+    cfg.modDrops = {};
+    for (const e of dropLog.entries) if (e.by && e.by.login && e.by.login !== cfg.channel && e.via !== 'mascot') cfg.modDrops[e.by.login] = (cfg.modDrops[e.by.login] || 0) + 1;
+    persistSoon();
+  }
+  return cfg.modDrops;
+}
+function rankOf(login) {
+  if (!cfg.ranks || !login || login === cfg.channel) return null;
+  const n = modDropCounts()[login] || 0;
+  let i = 0; while (i + 1 < RANKS.length && n >= RANKS[i + 1].at) i++;
+  const r = RANKS[i], nx = RANKS[i + 1];
+  return { lvl: i, i: r.i, n: r.n, c: r.c, count: n, next: nx ? { at: nx.at, n: nx.n, i: nx.i } : null };
 }
 function cleanZones(z) {
   if (!Array.isArray(z)) return [];
@@ -410,7 +466,7 @@ function cleanZones(z) {
     .map(r => ({ ...r, w: Math.min(r.w, 1 - r.x), h: Math.min(r.h, 1 - r.y) })).filter(r => r.w > .01 && r.h > .01);
 }
 // що оверлей має знати про налаштування стрімера, показуючи дроп
-const screenFlags = () => ({ ...(cfg.countdownBar ? {} : { noBar: true }), ...(cfg.qrLinks ? {} : { noQr: true }), ...(cfg.avoidZones.length ? { zones: cfg.avoidZones } : {}) });
+const screenFlags = () => ({ style: cfg.cardStyle, font: cfg.cardFont, ...(cfg.cardFont === 'custom' && cfg.customFont ? { fontV: cfg.customFont.v } : {}), season: seasonNow(), ...(cfg.countdownBar ? {} : { noBar: true }), ...(cfg.qrLinks ? {} : { noQr: true }), ...(cfg.avoidZones.length ? { zones: cfg.avoidZones } : {}) });
 function broadcastPanels() { const s = publicState(); for (const c of panelClients.keys()) sse(c, 'state', s); mascotSync(); preloadSync(); }
 // ⚡ оверлей заздалегідь вантажить те, що стоїть першим у черзі, щоб воно з'явилось без затримки
 const preloadOf = i => ({ id: i.id, type: i.type, src: i.src || '', shot: i.shot || '', image: i.image || '', embed: i.embed ? { kind: i.embed.kind, id: i.embed.id } : null, direct: !!i.direct, local: !!i.local });
@@ -1053,6 +1109,7 @@ function submit(item, user, via, now) {
   if (item.private) showPrivate(item);
   markSent(user);
   if (user.role !== 'broadcaster' && !item.rehearsal) autoFinishRequests(user);
+  if (user.login !== cfg.channel && !item.rehearsal) { const c = modDropCounts(); c[user.login] = (c[user.login] || 0) + 1; persistSoon(); }
   state.history.unshift(item);
   state.history = state.history.slice(0, 30);
   const { shownAt, notify: _n, ...clean } = item;
@@ -1376,7 +1433,8 @@ app.post('/api/hide', requireUser, (req, res) => { hideCurrent('manual'); res.js
 // повторний показ з «Нещодавніх»: новий запис (новий id), від того, хто натиснув, але з тим самим вмістом
 function cloneFor(src, user) {
   const { shownAt, notify: _n, qid, queuedAt, fid, savedBy, savedAt, lid, ...clean } = src;
-  return { ...clean, id: crypto.randomBytes(6).toString('hex'), by: byOf(user), createdAt: Date.now() };
+  const rk = rankOf(user.login);
+  return { ...clean, id: crypto.randomBytes(6).toString('hex'), by: { ...byOf(user), ...(rk ? { rank: { i: rk.i, n: rk.n, c: rk.c } } : {}) }, createdAt: Date.now() };
 }
 app.post('/api/reshow/:id', requireUser, async (req, res) => {
   try {
@@ -1472,6 +1530,11 @@ app.post('/api/settings', requireUser, requireSettings, async (req, res) => {
   if (typeof b.countdownBar === 'boolean') cfg.countdownBar = b.countdownBar;
   if (typeof b.qrLinks === 'boolean') cfg.qrLinks = b.qrLinks;
   if (Array.isArray(b.avoidZones)) cfg.avoidZones = cleanZones(b.avoidZones);
+  if (['vysh', 'classic'].includes(b.cardStyle)) cfg.cardStyle = b.cardStyle;
+  if (CARD_FONTS.includes(b.cardFont) && (b.cardFont !== 'custom' || cfg.customFont)) cfg.cardFont = b.cardFont;
+  if (typeof b.seasonal === 'boolean') cfg.seasonal = b.seasonal;
+  if (typeof b.channelBirthday === 'string') cfg.channelBirthday = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(b.channelBirthday) ? b.channelBirthday : '';
+  if (typeof b.ranks === 'boolean') cfg.ranks = b.ranks;
   broadcastPanels();
   persistSoon(); notifyMods();
   for (const [r, c] of panelClients) if (c.role !== 'broadcaster') sse(r, 'me', myLimits(c));
@@ -1948,6 +2011,42 @@ app.get('/api/frame', requireUser, async (req, res) => {
 });
 
 // ═════ 🩺 Діагностика: що працює, а що ні — одним списком + текстовий звіт ═════
+// 🔤 свій шрифт стрімера (наприклад KyivType): файл лежить у data/, віддається оверлею й панелі
+const fontPath = () => cfg && cfg.customFont ? path.join(DATA_DIR, 'custom-font' + cfg.customFont.ext) : '';
+app.get('/font/custom', (req, res) => {
+  const f = fontPath();
+  if (!f || !fs.existsSync(f)) return res.status(404).end();
+  res.setHeader('Content-Type', FONT_MIME[cfg.customFont.ext]); res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); res.setHeader('Access-Control-Allow-Origin', '*');
+  fs.createReadStream(f).pipe(res);
+});
+app.post('/api/font', requireUser, requireBroadcaster, (req, res) => {
+  multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } }).single('file')(req, res, err => {
+    try {
+      if (err) throw new UserError(err.code === 'LIMIT_FILE_SIZE' ? 'Файл шрифту завеликий (до 8 МБ)' : err.message);
+      if (!req.file) throw new UserError('Вибери файл шрифту');
+      const ext = path.extname(req.file.originalname || '').toLowerCase();
+      if (!FONT_EXT.includes(ext)) throw new UserError('Потрібен файл .woff2, .woff, .ttf або .otf');
+      const sig = req.file.buffer.subarray(0, 4).toString('latin1');
+      if (!['wOF2', 'wOFF', 'OTTO', 'true', '\x00\x01\x00\x00'].includes(sig)) throw new UserError('Це не схоже на файл шрифту');
+      for (const e of FONT_EXT) try { fs.unlinkSync(path.join(DATA_DIR, 'custom-font' + e)); } catch {}
+      fs.writeFileSync(path.join(DATA_DIR, 'custom-font' + ext), req.file.buffer);
+      cfg.customFont = { ext, v: Date.now().toString(36), name: path.basename(req.file.originalname, ext).slice(0, 80) };
+      cfg.cardFont = 'custom'; persistSoon(); broadcastPanels();
+      res.json({ ok: true, font: cfg.customFont });
+    } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося зберегти шрифт' }); }
+  });
+});
+app.delete('/api/font', requireUser, requireBroadcaster, (req, res) => {
+  for (const e of FONT_EXT) try { fs.unlinkSync(path.join(DATA_DIR, 'custom-font' + e)); } catch {}
+  cfg.customFont = null; if (cfg.cardFont === 'custom') cfg.cardFont = 'ruslan';
+  persistSoon(); broadcastPanels(); res.json({ ok: true });
+});
+// 🧵 шеврони: мій і всіх модерів
+app.get('/api/ranks', requireUser, (req, res) => {
+  const all = Object.entries(modDropCounts()).map(([login, n]) => ({ login, ...rankOf(login) })).sort((a, b) => b.count - a.count).slice(0, 100);
+  res.json({ enabled: cfg.ranks, me: rankOf(req.user.login), all, ranks: RANKS });
+});
+
 // 🔳 QR-код посилання (SVG) — для статей і відео на стрімі
 const qrCache = new Map();
 app.get('/qr.svg', async (req, res) => {

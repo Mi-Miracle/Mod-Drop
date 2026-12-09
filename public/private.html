@@ -184,6 +184,7 @@
       if (t) return t;
       t = { by: d.by, mime: d.mime, q: [], all: [], ended: false, ms: null, sb: null, audio: null };
       talks.set(d.sid, t);
+      try { MDRender.chime('sopilka', 55); } catch {}   // 🎶 модер заговорив у рацію
       const mse = window.MediaSource && MediaSource.isTypeSupported(d.mime);
       if (mse) {
         t.ms = new MediaSource();
