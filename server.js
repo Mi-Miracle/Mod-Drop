@@ -5,6 +5,7 @@
 //   /overlay?key=…                 — оверлей для OBS (Browser Source 1920×1080)
 
 const express = require('express');
+const QRCode = require('qrcode');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -96,6 +97,8 @@ const DEFAULTS = () => ({
   ttsModChat: false,      // читати стрімеру голосом чат модерів (у вікні «Тільки для тебе»)
   templates: DEFAULT_TEMPLATES(),
   countdownBar: true,     // ⏳ смужка відліку / прогресу на дропах
+  qrLinks: true,          // 🔳 QR-код на статтях і відео з посилання
+  avoidZones: [],         // 🚫 зони, які плашки оминають: [{x,y,w,h}] у частках екрана 1920×1080
 });
 const DEFAULT_TEMPLATES = () => [
   ['👀 Глянь чат', 'Глянь у чат, там питають'],
@@ -105,7 +108,7 @@ const DEFAULT_TEMPLATES = () => [
   ['💸 Донат!', 'Тобі задонатили, глянь сповіщення'],
   ['⏰ Час перерви?', 'Ти вже довго без перерви 🙂'],
 ].map(([title, text], i) => ({ id: 'd' + i, title, text, by: '' }));
-const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear', 'request', 'replay'];
+const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear', 'request', 'replay', 'clip'];
 const CONTROL_ACTIONS = [...HOTKEY_ACTIONS, 'resume', 'pauseon', 'on', 'off'];
 
 // ───────────────────────── Runtime-стан ─────────────────────────
@@ -184,6 +187,8 @@ function sanitizeConfig(input, base) {
     { const a = c.autoLive && typeof c.autoLive === 'object' ? c.autoLive : {}; c.autoLive = { accept: a.accept === true, notify: a.notify === true }; }
     c.predictMods = c.predictMods !== false;
     c.countdownBar = c.countdownBar !== false;
+    c.qrLinks = c.qrLinks !== false;
+    c.avoidZones = cleanZones(c.avoidZones);
     c.mascot = { enabled: m.enabled === true, corner: m.corner === 'br' ? 'br' : 'bl', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', drops: m.drops !== false, voice: m.voice !== false, modsToggle: m.modsToggle !== false }; }
   c.obsPassword = String(c.obsPassword || '').slice(0, 200);
   c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300), ...(Array.isArray(c.bcAuth.scopes) ? { scopes: c.bcAuth.scopes.map(String).slice(0, 20) } : {}) } : null;
@@ -392,8 +397,20 @@ function publicState() {
     live: { live: liveSt.live, since: liveSt.since, title: liveSt.title, game: liveSt.game, known: liveSt.checkedAt > 0 },
     autoLive: cfg ? cfg.autoLive : null,
     countdownBar: cfg ? cfg.countdownBar : true,
+    qrLinks: cfg ? cfg.qrLinks : true,
+    avoidZones: cfg ? cfg.avoidZones : [],
+    canClip: !!(cfg && cfg.bcAuth && cfg.bcAuth.scopes && cfg.bcAuth.scopes.includes('clips:edit')),
+    clipNeedsReconnect: !!(cfg && cfg.bcAuth && !(cfg.bcAuth.scopes && cfg.bcAuth.scopes.includes('clips:edit'))),
   };
 }
+function cleanZones(z) {
+  if (!Array.isArray(z)) return [];
+  const n = v => Math.min(1, Math.max(0, Number(v) || 0));
+  return z.slice(0, 8).map(r => ({ x: n(r && r.x), y: n(r && r.y), w: n(r && r.w), h: n(r && r.h) }))
+    .map(r => ({ ...r, w: Math.min(r.w, 1 - r.x), h: Math.min(r.h, 1 - r.y) })).filter(r => r.w > .01 && r.h > .01);
+}
+// що оверлей має знати про налаштування стрімера, показуючи дроп
+const screenFlags = () => ({ ...(cfg.countdownBar ? {} : { noBar: true }), ...(cfg.qrLinks ? {} : { noQr: true }), ...(cfg.avoidZones.length ? { zones: cfg.avoidZones } : {}) });
 function broadcastPanels() { const s = publicState(); for (const c of panelClients.keys()) sse(c, 'state', s); mascotSync(); preloadSync(); }
 // ⚡ оверлей заздалегідь вантажить те, що стоїть першим у черзі, щоб воно з'явилось без затримки
 const preloadOf = i => ({ id: i.id, type: i.type, src: i.src || '', shot: i.shot || '', image: i.image || '', embed: i.embed ? { kind: i.embed.kind, id: i.embed.id } : null, direct: !!i.direct, local: !!i.local });
@@ -437,7 +454,7 @@ function itemLabel0(i) {
 
 function showItem(item) {
   clearTimeout(hideTimer); clearTimeout(advanceTimer);
-  state.current = { ...item, shownAt: Date.now(), ...(cfg.countdownBar ? {} : { noBar: true }) };
+  state.current = { ...item, shownAt: Date.now(), ...screenFlags() };
   const n = cfg.notify;
   broadcastOverlay('show', { ...state.current, notify: n.where === 'overlay' || n.where === 'both' ? { sound: n.sound, volume: n.volume } : null });
   if (item.duration > 0) hideTimer = setTimeout(() => hideCurrent('timeout'), item.duration * 1000 + 800);
@@ -498,6 +515,7 @@ function control(action, src) {
     case 'clear': state.queue = []; broadcastPanels(); break;
     case 'drawclear': clearDrawings(); break;                                   // стерти всі малюнки з екрана
     case 'replay': doReplay({ ...chanBy(), id: cfg.bcAuth ? cfg.bcAuth.id : '' }, false).then(r => { if (r.started) console.log('⏪ Буфер повтору запущено'); }, e => console.log('⏪', e.message)); break;   // ⏪ повтор з клавіші / Stream Deck
+    case 'clip': doClip(chanBy()).then(r => console.log('✂️ Кліп:', r.url), e => console.log('✂️', e.message)); break;   // ✂️ кліп з клавіші / Stream Deck
     case 'request': createRequest('', { login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '' }); break;   // 🙋 покликати модерів
     case 'toggle': case 'on': case 'off':
       state.enabled = action === 'toggle' ? !state.enabled : action === 'on';
@@ -821,7 +839,7 @@ app.get('/auth/login', (req, res) => {
   u.searchParams.set('client_id', cfg.twitchClientId);
   u.searchParams.set('redirect_uri', redirectUri());
   u.searchParams.set('response_type', 'code');
-  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast channel:manage:predictions' : ''));
+  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast channel:manage:predictions clips:edit' : ''));
   if (req.session.oauthSync || req.session.oauthConnect) u.searchParams.set('force_verify', 'true');
   u.searchParams.set('state', st);
   res.redirect(u.toString());
@@ -1452,6 +1470,8 @@ app.post('/api/settings', requireUser, requireSettings, async (req, res) => {
   if (b.autoLive && typeof b.autoLive === 'object') cfg.autoLive = { accept: typeof b.autoLive.accept === 'boolean' ? b.autoLive.accept : cfg.autoLive.accept, notify: typeof b.autoLive.notify === 'boolean' ? b.autoLive.notify : cfg.autoLive.notify };
   if (typeof b.predictMods === 'boolean') cfg.predictMods = b.predictMods;
   if (typeof b.countdownBar === 'boolean') cfg.countdownBar = b.countdownBar;
+  if (typeof b.qrLinks === 'boolean') cfg.qrLinks = b.qrLinks;
+  if (Array.isArray(b.avoidZones)) cfg.avoidZones = cleanZones(b.avoidZones);
   broadcastPanels();
   persistSoon(); notifyMods();
   for (const [r, c] of panelClients) if (c.role !== 'broadcaster') sse(r, 'me', myLimits(c));
@@ -1722,6 +1742,39 @@ app.post('/api/marker', requireUser, async (req, res) => {
     res.json({ ok: true, at });
   } catch (e) { lastMarker = 0; res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося поставити мітку' }); }
 });
+// ═════ ✂️ Кліп однією кнопкою: Twitch робить кліп останніх ~30 с, посилання — у чат модерів ═════
+let lastClip = 0;
+async function doClip(user) {
+  if (!cfg.bcAuth) throw new UserError('Кліпи вимкнені: стрімер ще не підключив Twitch (Налаштування дропу → OBS і посилання)');
+  if (!(cfg.bcAuth.scopes && cfg.bcAuth.scopes.includes('clips:edit'))) throw new UserError('Для кліпів стрімеру треба ще раз натиснути «Підключити Twitch» (Налаштування дропу → OBS і посилання)');
+  if (Date.now() - lastClip < 15000) throw new UserError('Кліп щойно зробили, зачекай кілька секунд');
+  lastClip = Date.now();
+  try {
+    const H = await bcHeaders();
+    const r = await fetch('https://api.twitch.tv/helix/clips?broadcaster_id=' + encodeURIComponent(cfg.bcAuth.id), { method: 'POST', headers: H, signal: AbortSignal.timeout(10000) });
+    if (r.status === 404) throw new UserError('Стрім зараз не в ефірі — кліп не зробити');
+    if (r.status === 401 || r.status === 403) { bcToken = null; throw new UserError('Twitch відмовив. Стрімеру варто ще раз натиснути «Підключити Twitch»'); }
+    if (r.status === 503) throw new UserError('Twitch зараз не може зробити кліп, спробуй ще раз');
+    if (!r.ok) throw new UserError('Twitch не прийняв кліп (' + r.status + ')');
+    const d = ((await r.json()).data || [])[0] || {};
+    if (!d.id) throw new UserError('Twitch не повернув кліп');
+    const url = 'https://clips.twitch.tv/' + d.id;
+    const by = { ...byOf(user), role: user.role };
+    chatSystem(by, `✂️ Кліп: ${url}`, { kind: 'clip' });
+    // Twitch обробляє кліп ~15 с; якщо він так і не з'явився — кажемо про це
+    setTimeout(async () => {
+      try {
+        const c = await fetch('https://api.twitch.tv/helix/clips?id=' + encodeURIComponent(d.id), { headers: await appHeaders(), signal: AbortSignal.timeout(8000) });
+        if (c.ok && !((await c.json()).data || []).length) chatSystem(by, '⚠️ Twitch так і не створив кліп ' + d.id + ' — спробуй ще раз', { kind: 'clip' });
+      } catch {}
+    }, 20000);
+    return { url, edit: d.edit_url || '' };
+  } catch (e) { lastClip = 0; throw e; }
+}
+app.post('/api/clip', requireUser, async (req, res) => {
+  try { res.json({ ok: true, ...(await doClip(req.user)) }); }
+  catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося зробити кліп' }); }
+});
 app.post('/api/marker/disconnect', requireUser, requireBroadcaster, (req, res) => { cfg.bcAuth = null; bcToken = null; persistSoon(); broadcastPanels(); res.json({ ok: true }); });
 
 // ═════ 🟢 Статус стріму: опитуємо Twitch раз на хвилину (токен застосунку, дозволів стрімера не треба) ═════
@@ -1895,6 +1948,22 @@ app.get('/api/frame', requireUser, async (req, res) => {
 });
 
 // ═════ 🩺 Діагностика: що працює, а що ні — одним списком + текстовий звіт ═════
+// 🔳 QR-код посилання (SVG) — для статей і відео на стрімі
+const qrCache = new Map();
+app.get('/qr.svg', async (req, res) => {
+  const u = safeHttpUrl(String(req.query.u || ''));
+  if (!u || u.length > 1500) return res.status(400).end();
+  try {
+    let svg = qrCache.get(u);
+    if (!svg) {
+      svg = await QRCode.toString(u, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
+      qrCache.set(u, svg); if (qrCache.size > 200) qrCache.delete(qrCache.keys().next().value);
+    }
+    res.setHeader('Content-Type', 'image/svg+xml'); res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.end(svg);
+  } catch { res.status(500).end(); }
+});
+
 app.get('/api/ping', (req, res) => res.json({ ok: true, app: 'mod-drop', t: Date.now() }));
 const fmtBytes = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' ГБ' : b >= 1e6 ? Math.round(b / 1e6) + ' МБ' : Math.round(b / 1e3) + ' КБ';
 const fmtDur = s => { s = Math.round(s); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d} д ${h} год` : h ? `${h} год ${m} хв` : `${m} хв`; };
@@ -1926,7 +1995,8 @@ async function diagnose() {
   add('twitch', 'Чат Twitch (!drop)', !cfg.chatCommands ? 'info' : chat.status === 'on' ? 'ok' : chat.status === 'connecting' ? 'warn' : 'bad',
     !cfg.chatCommands ? 'команди вимкнено' : chat.status === 'on' ? `підключено до #${chat.channel}` : chat.status === 'connecting' ? 'підключаюсь…' : (chat.error || 'не підключено'));
   const sc = cfg.bcAuth && cfg.bcAuth.scopes;
-  add('twitch', 'Дозволи стрімера', !cfg.bcAuth ? 'warn' : sc && !sc.includes('channel:manage:predictions') ? 'warn' : 'ok',
+  const scMiss = sc ? ['channel:manage:predictions', 'clips:edit'].filter(x => !sc.includes(x)) : ['clips:edit'];
+  add('twitch', 'Дозволи стрімера', !cfg.bcAuth ? 'warn' : scMiss.length ? 'warn' : 'ok',
     !cfg.bcAuth ? 'не підключено' : sc ? sc.join(', ') : 'підключено',
     !cfg.bcAuth ? 'Потрібні для міток і прогнозів: Налаштування дропу → OBS і посилання' : sc && !sc.includes('channel:manage:predictions') ? 'Перепідключи Twitch, щоб увімкнути прогнози' : '');
   // мережа
@@ -2430,7 +2500,7 @@ const rehearsal = { current: null, drawings: [], timer: null };
 const rehSend = (event, data) => { for (const c of rehearsalClients) sse(c, event, data); };
 function rehearsalShow(item) {
   clearTimeout(rehearsal.timer);
-  rehearsal.current = { ...item, shownAt: Date.now(), ...(cfg.countdownBar ? {} : { noBar: true }) };
+  rehearsal.current = { ...item, shownAt: Date.now(), ...screenFlags() };
   rehSend('show', rehearsal.current);
   if (item.duration > 0) rehearsal.timer = setTimeout(() => { rehearsal.current = null; rehSend('hide', { reason: 'timeout' }); }, item.duration * 1000 + 800);
   return 0;

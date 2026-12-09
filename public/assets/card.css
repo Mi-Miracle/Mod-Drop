@@ -218,3 +218,12 @@
 .md-card.alpha .md-head { align-self: center; border-radius: 16px; margin-bottom: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
 .md-card.alpha .md-note { align-self: center; margin-top: 12px; border: 0; border-radius: 14px; background: rgba(10, 10, 16, .78); max-width: 100%; }
 .md-card.alpha .md-bar { border-radius: 6px; }
+
+/* 🔳 QR-код посилання: глядачі відкривають статтю чи відео з телефона */
+.md-body { position: relative; }
+.md-qr { position: absolute; right: 14px; bottom: 14px; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 7px 7px 5px; border-radius: 14px; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.md-qr img { width: 104px; height: 104px; display: block; image-rendering: pixelated; }
+.md-qr span { font: 800 11px "Manrope", "Segoe UI", system-ui, sans-serif; color: #111; }
+.size-s .md-qr img { width: 76px; height: 76px; }
+.size-l .md-qr img { width: 128px; height: 128px; }

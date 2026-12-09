@@ -151,6 +151,48 @@
     card.style.setProperty('--fx-ox', o[0]); card.style.setProperty('--fx-oy', o[1]);
   }
 
+  // 🚫 заборонені зони (вебка, HUD): якщо плашка їх зачіпає — переносимо в найближче вільне місце
+  const POS_AT = (p, W, H) => ({ tl: [0, 0], tr: [1920 - W, 0], bl: [0, 1080 - H], br: [1920 - W, 1080 - H], top: [960 - W / 2, 0], bottom: [960 - W / 2, 1080 - H], left: [0, 540 - H / 2], right: [1920 - W, 540 - H / 2], center: [960 - W / 2, 540 - H / 2] })[p];
+  function avoider(stage, card, anchor, item, pos, zones) {
+    const M = 14;
+    const Z = zones.map(z => ({ x: z.x * 1920 - M, y: z.y * 1080 - M, w: z.w * 1920 + 2 * M, h: z.h * 1080 + 2 * M }));
+    const over = r => Z.reduce((a, z) => a + Math.max(0, Math.min(r.x + r.w, z.x + z.w) - Math.max(r.x, z.x)) * Math.max(0, Math.min(r.y + r.h, z.y + z.h) - Math.max(r.y, z.y)), 0);
+    let cur = pos;
+    return () => {
+      const s = parseFloat(card.style.getPropertyValue('--card-scale')) || 1;
+      const W = card.offsetWidth * s, H = card.offsetHeight * s;
+      if (!W || !H || !card.isConnected) return;
+      if (pos === 'custom') {
+        const ox = (item.cx ?? .5) * 1920 - W / 2, oy = (item.cy ?? .5) * 1080 - H / 2;
+        const cl = (x, y) => ({ x: Math.min(1920 - W, Math.max(0, x)), y: Math.min(1080 - H, Math.max(0, y)), w: W, h: H });
+        const cands = [cl(ox, oy)];
+        for (const z of Z) cands.push(cl(z.x - W, oy), cl(z.x + z.w, oy), cl(ox, z.y - H), cl(ox, z.y + z.h), cl(z.x - W, z.y - H), cl(z.x + z.w, z.y + z.h));
+        let best = cands[0], bs = Infinity;
+        for (const c of cands) { const sc = over(c) * 1e6 + Math.hypot(c.x - ox, c.y - oy); if (sc < bs) { bs = sc; best = c; } }
+        anchor.style.left = (best.x + W / 2) + 'px'; anchor.style.top = (best.y + H / 2) + 'px';
+        return;
+      }
+      const rect = p => { const a = POS_AT(p, W, H); return { x: a[0], y: a[1], w: W, h: H }; };
+      let next = pos;
+      if (over(rect(pos)) > 0) {
+        if (cur !== pos && over(rect(cur)) === 0) next = cur;   // уже стоїть у вільному місці — не смикаємо
+        else {
+          const o = rect(pos); let bs = Infinity;
+          for (const p of ['tl', 'tr', 'bl', 'br', 'top', 'bottom', 'left', 'right', 'center']) {
+            const r = rect(p), sc = over(r) * 1e6 + Math.hypot(r.x - o.x, r.y - o.y);
+            if (sc < bs) { bs = sc; next = p; }
+          }
+        }
+      }
+      if (next !== cur) { cur = next; stage.className = 'md-stage pos-' + next; applyFx(card, item.fx, next, 'center'); }
+    };
+  }
+  // 🔳 посилання, для якого на картці малюємо QR-код
+  function qrLink(item) {
+    const u = item.type === 'article' ? item.url : (item.type === 'video' && item.embed && !item.direct ? item.src : '');
+    return /^https?:\/\//i.test(u || '') ? u : '';
+  }
+
   function render(item, stage, opts = {}) {
     const preview = !!opts.preview;
     const cleanups = [];
@@ -389,6 +431,12 @@
       body.appendChild(a);
     }
 
+    const qu = !item.noQr && opts.qr !== false ? qrLink(item) : '';
+    if (qu) {
+      const q = el('div', 'md-qr'), im = el('img'); im.alt = ''; im.src = '/qr.svg?u=' + encodeURIComponent(qu);
+      q.append(im, el('span', '', '📱 відкрити'));
+      body.appendChild(q);
+    }
     if (item.note) card.appendChild(el('div', 'md-note', item.note));
 
     if (bar && item.duration > 0) {
@@ -415,6 +463,12 @@
       cleanups.push(...reuse._cleanups); reuse._cleanups.length = 0;
     } else if (opts.reuse && opts.reuse !== reuse) opts.reuse.destroy();
     olds.forEach(o => o.remove());
+    const zones = item.zones || opts.zones;
+    if (zones && zones.length) {
+      const fit = avoider(stage, card, anchor, item, pos, zones);
+      fit();
+      if (window.ResizeObserver) { const ro = new ResizeObserver(() => fit()); ro.observe(card); cleanups.push(() => ro.disconnect()); }
+    }
     // 🗣 озвучка тексту: грає трохи після появи картки (після звуку сповіщення)
     if (item.tts && item.tts.src && !preview && !item.muted) {
       const voice = new Audio(item.tts.src); applySink(voice);
