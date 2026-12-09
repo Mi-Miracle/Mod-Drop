@@ -60,9 +60,24 @@
     if (current) { current.destroy(true); current = null; }
   }
 
+  let ovCid = '', ovActive = null;
+  const inObs = !!window.obsstudio;
+  function reportOv() {
+    if (!ovCid) return;
+    fetch('/overlay/status?key=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cid: ovCid, obs: inObs, active: ovActive }) }).catch(() => {});
+  }
+  // OBS шле ці події, коли джерело з'являється в програмі / зникає з неї
+  let obsAct = null, obsVis = null;
+  const recalc = () => { ovActive = obsAct !== null ? obsAct : obsVis === false ? false : null; reportOv(); };
+  addEventListener('obsSourceActiveChanged', e => { obsAct = !!(e.detail && e.detail.active); recalc(); });
+  addEventListener('obsSourceVisibleChanged', e => { obsVis = !!(e.detail && e.detail.visible); recalc(); });
+
   function connect() {
     const es = new EventSource((REH ? '/rehearsal/events' : '/overlay/events') + '?key=' + encodeURIComponent(KEY));
     es.addEventListener('show', e => show(JSON.parse(e.data)));
+    // 📺 кажемо програмі, чи ми в OBS і чи джерело зараз на стрімі (щоб модери бачили, що дропи дійдуть)
+    if (!REH) es.addEventListener('cid', e => { ovCid = JSON.parse(e.data).cid; reportOv(); });
     es.addEventListener('hide', hide);
     es.addEventListener('draw', e => { draw.add(JSON.parse(e.data), true); if (mascotCfg.enabled && mascotCfg.drops) mascot.react('point', 1500); });
     es.addEventListener('mascot', e => { mascotCfg = JSON.parse(e.data); mascot.set(mascotCfg); mascot.sleep(!!mascotCfg.sleep); });

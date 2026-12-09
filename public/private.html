@@ -41,6 +41,13 @@
   .embed .hint { padding: 6px 0 0; font-size: 11px; }
   html:has(body.embed) { overflow: hidden; }
   [hidden] { display: none !important; }
+  .embed #reqOpen { display: none; }
+  .reqrow { display: flex; gap: 6px; margin: 8px 10px 0; }
+  .reqrow input { flex: 1; min-width: 0; font: 600 13px "Manrope", "Segoe UI", sans-serif; color: #f3f0fa; background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; }
+  .reqrow button { font: 700 12px "Manrope", "Segoe UI", sans-serif; color: #231700; background: var(--sun); border: 0; border-radius: 9px; padding: 0 12px; cursor: pointer; }
+  .reqrow button#reqX { background: rgba(255,255,255,.08); color: #f3f0fa; }
+  .reqnote { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 7; padding: 10px 14px; border-radius: 12px; background: rgba(20,40,70,.92); border: 1px solid rgba(96,165,250,.6); font-weight: 800; font-size: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  .reqnote small { display: block; font-weight: 600; color: #b9c7dd; margin-top: 2px; }
   .soundgate { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: rgba(10,8,16,.75); cursor: pointer; font-weight: 800; color: var(--sun); text-align: center; padding: 10px; }
 </style>
 </head>
@@ -49,13 +56,16 @@
   <span class="live" id="live" title="З'єднання з програмою"></span>
   <b>🔒 Тільки для тебе</b>
   <span class="sp"></span>
+  <button id="reqOpen" type="button" title="Покликати модерів: усі отримають сповіщення">🙋 Модерам</button>
   <select id="sink" title="Куди грає звук приватних дропів"><option value="">🎧 Звук: як у системі</option></select>
   <button id="sinkNames" type="button" title="Показати назви пристроїв (браузер один раз спитає про мікрофон — нічого не записується)">🔎 Назви</button>
 </div>
+<form class="reqrow" id="reqRow" hidden autocomplete="off"><input id="reqIn" maxlength="200" placeholder="Що треба? Напр.: знайдіть гайд на боса"><button type="submit">Надіслати</button><button type="button" id="reqX">✕</button></form>
 <div class="screen" id="screen">
   <div class="empty" id="empty">Тут з'являтиметься те, що модери надсилають тільки тобі.<br>На стрім це не потрапляє.</div>
   <div class="md-stage" id="stage"></div>
   <button class="close" id="close" title="Прибрати" hidden>✕</button>
+  <div class="reqnote" id="reqNote" hidden></div>
   <div class="soundgate" id="gate" hidden>🔊 Клацни, щоб увімкнути звук</div>
 </div>
 <ul class="list" id="list"></ul>
@@ -85,6 +95,16 @@
   }
   function clear() { if (cur) cur.destroy(true); cur = null; curId = null; $('empty').hidden = false; $('close').hidden = true; drawList(); }
   $('close').onclick = clear;
+  // 🙋 покликати модерів прямо з дока OBS
+  $('reqOpen').onclick = () => { $('reqRow').hidden = !$('reqRow').hidden; if (!$('reqRow').hidden) $('reqIn').focus(); };
+  $('reqX').onclick = () => { $('reqRow').hidden = true; };
+  $('reqRow').onsubmit = e => {
+    e.preventDefault();
+    fetch('/private/request?key=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: $('reqIn').value }) })
+      .then(r => r.json().then(j => { if (!r.ok) throw new Error(j.error || 'Помилка'); }))
+      .then(() => { $('reqIn').value = ''; $('reqRow').hidden = true; const n = $('reqNote'); n.innerHTML = '<span>🙋 Модерів покликано</span>'; n.hidden = false; clearTimeout(n._t); n._t = setTimeout(() => { n.hidden = true; }, 4000); })
+      .catch(err => alert(err.message));
+  };
 
   // звук: resume() асинхронний, тож питаємо стан не одразу, а за мить; заглушку ховаємо, щойно звук ожив
   let gateT = 0;
@@ -142,6 +162,14 @@
   function connect() {
     const es = new EventSource('/private/events?key=' + encodeURIComponent(KEY));
     es.onopen = () => $('live').classList.add('on');
+    es.addEventListener('reqnote', e => {
+      const d = JSON.parse(e.data), n = $('reqNote');
+      n.innerHTML = '<span></span><small></small>';
+      n.querySelector('span').textContent = d.kind === 'claimed' ? `✋ ${d.who} взявся` : `✅ ${d.who ? d.who + ': ' : ''}готово${d.note ? ' — ' + d.note : ''}`;
+      n.querySelector('small').textContent = '🙋 ' + d.text;
+      n.hidden = false; clearTimeout(n._t); n._t = setTimeout(() => { n.hidden = true; }, 9000);
+      try { MDRender.chime('ping', 60); } catch {}
+    });
     es.addEventListener('feed', e => { feed = JSON.parse(e.data).items || []; drawList(); try { parent !== window && feed.length && parent.postMessage({ md: 'privfeed', n: feed.length }, location.origin); } catch {} });
     // 📻 рація: шматочки аудіо програються одразу (MediaSource), а якщо браузер не вміє — цілим записом у кінці
     const talks = new Map();

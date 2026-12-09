@@ -56,12 +56,38 @@
     return (h ? h + 'h' : '') + (m ? m + 'm' : '') + s + 's';
   }
 
+  // ✂️ фрагмент: грати від start до end і зупинитись (end = 0 — до кінця)
+  function fragStop(m, item, preview, done) {
+    if (!(item.end > (item.start || 0))) return;
+    let stopped = false;
+    m.addEventListener('timeupdate', () => {
+      if (m.currentTime < item.end) { stopped = false; return; }
+      if (preview) { m.currentTime = item.start || 0; return; }   // у передпоказі — по колу
+      if (stopped) return; stopped = true;
+      m.pause(); done();
+    });
+  }
+  function fragFrac(t, d, start, end) {
+    const a = end > (start || 0) ? start || 0 : 0, b = end > (start || 0) ? end : d;
+    return Math.max(0, Math.min(1, (t - a) / Math.max(1, b - a)));
+  }
+  // YouTube не завжди шле ENDED на end — підстрахуємось: доходимо до кінця фрагмента — зупиняємо
+  function ytEndWatch(pl, end, done) {
+    if (!end) return;
+    const iv = setInterval(() => {
+      try {
+        if (!pl.getIframe || !pl.getIframe() || !pl.getIframe().isConnected) return clearInterval(iv);
+        if (pl.getCurrentTime() >= end - 0.15) { clearInterval(iv); pl.pauseVideo(); done && done(); }
+      } catch { clearInterval(iv); }
+    }, 300);
+  }
+
   // URL iframe для сервісів без JS API
   function embedSrc(e, item, preview) {
     const muted = preview || item.muted;
     const p = encodeURIComponent(host());
     switch (e.kind) {
-      case 'youtube': return `https://www.youtube.com/embed/${e.id}?autoplay=1&mute=${muted ? 1 : 0}&start=${e.start || 0}&controls=${preview ? 1 : 0}&rel=0&modestbranding=1&playsinline=1`;
+      case 'youtube': return `https://www.youtube.com/embed/${e.id}?autoplay=1&mute=${muted ? 1 : 0}&start=${e.start || 0}${e.end ? '&end=' + e.end : ''}&controls=${preview ? 1 : 0}&rel=0&modestbranding=1&playsinline=1`;
       case 'twitchclip': return `https://clips.twitch.tv/embed?clip=${encodeURIComponent(e.id)}&parent=${p}&autoplay=true&muted=${muted}`;
       case 'twitchvod': return `https://player.twitch.tv/?video=${e.id}&parent=${p}&autoplay=true&muted=${muted}&time=${hms(e.start)}`;
       case 'vimeo': return `https://player.vimeo.com/video/${e.id}?autoplay=1&muted=${muted ? 1 : 0}&title=0&byline=0&portrait=0#t=${e.start || 0}s`;
@@ -179,9 +205,9 @@
           if (!inner.isConnected) return;
           const pl = new YT.Player(inner, {
             width: '100%', height: '100%', videoId: e.id,
-            playerVars: { autoplay: 1, start: e.start || 0, controls: 0, rel: 0, modestbranding: 1, playsinline: 1 },
+            playerVars: { autoplay: 1, start: e.start || 0, ...(e.end ? { end: e.end } : {}), controls: 0, rel: 0, modestbranding: 1, playsinline: 1 },
             events: {
-              onReady: ev => { if (item.muted) ev.target.mute(); else ev.target.setVolume(Math.round(vol * 100)); ev.target.playVideo(); },
+              onReady: ev => { if (item.muted) ev.target.mute(); else ev.target.setVolume(Math.round(vol * 100)); ev.target.playVideo(); ytEndWatch(ev.target, e.end, fireEnded); },
               onStateChange: ev => { if (ev.data === YT.PlayerState.ENDED) fireEnded(); },
               onError: () => fireEnded(),
             },
@@ -200,6 +226,7 @@
       v.volume = vol; v.muted = preview || !!item.muted;
       if (preview) { v.loop = true; v.controls = true; }
       v.addEventListener('loadedmetadata', () => { if (item.start) v.currentTime = Math.min(item.start, v.duration || item.start); });
+      fragStop(v, item, preview, fireEnded);
       v.addEventListener('ended', fireEnded);
       v.addEventListener('error', fireEnded);
       body.appendChild(v);
@@ -227,7 +254,7 @@
         if (preview && reuse) slot(meta);
         else if (preview) {
           const f = el('iframe'); f.allow = 'autoplay'; mediaNode = f; f.style.cssText = 'width:100%;height:120px;border:0;margin-top:14px;border-radius:10px';
-          f.src = `https://www.youtube.com/embed/${item.embed.id}?start=${item.embed.start || 0}&controls=1&rel=0`;
+          f.src = `https://www.youtube.com/embed/${item.embed.id}?start=${item.embed.start || 0}${item.embed.end ? '&end=' + item.embed.end : ''}&controls=1&rel=0`;
           meta.appendChild(f);
         } else {
           const hidden = el('div', 'md-hidden-player'); const inner = el('div'); hidden.appendChild(inner); card.appendChild(hidden);
@@ -236,9 +263,9 @@
             let iv;
             const pl = new YT.Player(inner, {
               width: 200, height: 200, videoId: item.embed.id,
-              playerVars: { autoplay: 1, start: item.embed.start || 0, controls: 0 },
+              playerVars: { autoplay: 1, start: item.embed.start || 0, ...(item.embed.end ? { end: item.embed.end } : {}), controls: 0 },
               events: {
-                onReady: ev => { if (item.muted) ev.target.mute(); else ev.target.setVolume(Math.round(vol * 100)); ev.target.playVideo(); },
+                onReady: ev => { if (item.muted) ev.target.mute(); else ev.target.setVolume(Math.round(vol * 100)); ev.target.playVideo(); ytEndWatch(ev.target, item.embed.end, () => { setPlaying(false); fireEnded(); }); },
                 onStateChange: ev => {
                   setPlaying(ev.data === YT.PlayerState.PLAYING);
                   if (ev.data === YT.PlayerState.ENDED) fireEnded();
@@ -246,7 +273,7 @@
                 onError: () => fireEnded(),
               },
             });
-            iv = setInterval(() => { try { const d = pl.getDuration(); if (d) tfill.style.transform = `scaleX(${pl.getCurrentTime() / d})`; } catch {} }, 500);
+            iv = setInterval(() => { try { const d = pl.getDuration(); if (d) tfill.style.transform = `scaleX(${fragFrac(pl.getCurrentTime(), d, item.embed.start, item.embed.end)})`; } catch {} }, 500);
             cleanups.push(() => { clearInterval(iv); try { pl.destroy(); } catch {} });
           });
         }
@@ -254,7 +281,8 @@
       else {
         const a = el('audio'); a.src = item.src; applySink(a); if (preview) mediaNode = a; a.volume = vol; a.muted = !!item.muted && !preview;
         a.addEventListener('loadedmetadata', () => { if (item.start) a.currentTime = Math.min(item.start, a.duration || item.start); });
-        a.addEventListener('timeupdate', () => { if (a.duration) tfill.style.transform = `scaleX(${a.currentTime / a.duration})`; });
+        a.addEventListener('timeupdate', () => { if (a.duration) tfill.style.transform = `scaleX(${fragFrac(a.currentTime, a.duration, item.start, item.end)})`; });
+        fragStop(a, item, preview, () => { setPlaying(false); fireEnded(); });
         a.addEventListener('play', () => setPlaying(true));
         a.addEventListener('pause', () => setPlaying(false));
         a.addEventListener('ended', () => { setPlaying(false); fireEnded(); });

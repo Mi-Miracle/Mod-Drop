@@ -15,7 +15,7 @@ const { Store } = require('./lib/store');
 const updater = require('./lib/updater');
 const rufilter = require('./lib/rufilter');
 const search = require('./lib/search');
-const { safeHttpUrl, parseTime, detectEmbed, fetchPreview, clamp } = require('./lib/media');
+const { safeHttpUrl, parseTime, detectEmbed, fetchPreview, clamp, fetchImage } = require('./lib/media');
 const { snapshot } = require('./lib/snapshot');
 const { DropLog } = require('./lib/log');
 const { Hotkeys } = require('./lib/hotkeys');
@@ -78,7 +78,7 @@ const DEFAULT_TEMPLATES = () => [
   ['💸 Донат!', 'Тобі задонатили, глянь сповіщення'],
   ['⏰ Час перерви?', 'Ти вже довго без перерви 🙂'],
 ].map(([title, text], i) => ({ id: 'd' + i, title, text, by: '' }));
-const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear'];
+const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear', 'request'];
 const CONTROL_ACTIONS = [...HOTKEY_ACTIONS, 'resume', 'pauseon', 'on', 'off'];
 
 // ───────────────────────── Runtime-стан ─────────────────────────
@@ -88,7 +88,7 @@ let adminToken = null;       // сесія сторінки налаштуван
 let sessionMw = null;
 const tunnel = { status: 'off', url: '', error: '', listener: null };
 
-const state = { enabled: true, current: null, history: [], queue: [], queuePaused: false, privateFeed: [], drawings: [], panic: false };
+const state = { enabled: true, current: null, history: [], queue: [], queuePaused: false, privateFeed: [], drawings: [], panic: false, requests: [] };
 let hideTimer = null, advanceTimer = null;
 const dropLog = new DropLog(path.join(DATA_DIR, 'log.enc'));
 const modChat = new ModChat(path.join(DATA_DIR, 'modchat.enc'));
@@ -98,6 +98,16 @@ const hotkeys = new Hotkeys((action, src) => control(action, src));
 const chat = new TwitchChat(msg => onChatMessage(msg));
 const lastSend = new Map();
 const overlayClients = new Set();
+// 📺 що відомо про кожен відкритий оверлей: чи це OBS і чи джерело зараз у програмі (видно на стрімі)
+const overlayInfo = new Map();   // res → { cid, obs: bool|null, active: bool|null, at }
+function overlayStatus() {
+  const all = [...overlayClients].map(r => overlayInfo.get(r) || {});
+  const obs = all.filter(o => o.obs === true), maybe = all.filter(o => o.obs !== false);
+  const live = maybe.filter(o => o.active !== false);
+  // ok — є оверлей, що (наскільки відомо) зараз на стрімі; hidden — в OBS, але не в поточній сцені; browser — відкритий лише у звичайному браузері; none — ніде
+  const st = !all.length ? 'none' : live.length ? 'ok' : obs.length ? 'hidden' : 'browser';
+  return { status: st, count: all.length, obs: obs.length };
+}
 const panelClients = new Map(); // res → { login, role }
 
 const SAFE_FIELDS = Object.keys(DEFAULTS());
@@ -322,7 +332,7 @@ function lockService() {
   state.current = null; state.queue = []; state.queuePaused = false; state.privateFeed = []; state.panic = false; clearDrawings();
   clearTimeout(persistTimer);
   for (const c of [...overlayClients, ...panelClients.keys()]) { try { c.end(); } catch {} }
-  overlayClients.clear(); panelClients.clear();
+  overlayClients.clear(); overlayInfo.clear(); panelClients.clear();
   return stopTunnel();
 }
 
@@ -331,7 +341,7 @@ function sse(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.string
 function broadcastOverlay(event, data) { for (const c of overlayClients) sse(c, event, data); }
 function publicState() {
   return {
-    enabled: state.enabled, current: state.current, history: state.history, overlays: overlayClients.size,
+    enabled: state.enabled, current: state.current, history: state.history, overlays: overlayClients.size, overlay: overlayStatus(),
     favorites: cfg ? cfg.favorites : [], notify: cfg ? cfg.notify : null, filterRu: cfg ? cfg.filterRu : true,
     queue: state.queue.map(q => ({ id: q.id, qid: q.qid, type: q.type, by: q.by, label: itemLabel(q), duration: q.duration, queuedAt: q.queuedAt })),
     queuePaused: state.queuePaused,
@@ -340,6 +350,7 @@ function publicState() {
     online: onlineList(),
     defaultCooldown: cfg ? cfg.defaultCooldown : 0,
     panic: state.panic, shiftNote: cfg ? cfg.shiftNote : null,
+    requests: activeRequests(),
     mascotOn: !!(cfg && cfg.mascot.enabled),
     mascotModsToggle: !!(cfg && cfg.mascot.modsToggle),
     canMark: !!(cfg && cfg.bcAuth), canSnap: obsOk,
@@ -363,7 +374,12 @@ function onlineList() {
   }
   return [...seen.values()].sort((a, b) => (a.role === 'broadcaster' ? -1 : 0) - (b.role === 'broadcaster' ? -1 : 0));
 }
+const mmss = t => { t = Math.round(t || 0); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 function itemLabel(i) {
+  const l = itemLabel0(i);
+  return i.end && (i.type === 'video' || i.type === 'audio') ? `${l} ✂️ ${mmss(i.start)}–${mmss(i.end)}` : l;
+}
+function itemLabel0(i) {
   if (i.type === 'text') return (i.title ? i.title + ' — ' : '') + (i.text || '');
   if (i.type === 'audio') return '🎵 ' + (i.artist ? i.artist + ' — ' : '') + (i.title || '');
   if (i.type === 'article') return i.title || i.url || '';
@@ -433,6 +449,7 @@ function control(action, src) {
     case 'resume': setQueuePaused(false); break;
     case 'clear': state.queue = []; broadcastPanels(); break;
     case 'drawclear': clearDrawings(); break;                                   // стерти всі малюнки з екрана
+    case 'request': createRequest('', { login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '' }); break;   // 🙋 покликати модерів
     case 'toggle': case 'on': case 'off':
       state.enabled = action === 'toggle' ? !state.enabled : action === 'on';
       if (!state.enabled) hideCurrent('disabled'); else scheduleAdvance();
@@ -446,6 +463,35 @@ function control(action, src) {
   if (src) console.log(`⌨️  ${action} (${src})`);
   for (const [res, c] of panelClients) if (c.role === 'broadcaster') sse(res, 'control', { action, src: src || '' });
   return { ok: true, action, was, now: { current: !!state.current, queue: state.queue.length, paused: state.queuePaused, enabled: state.enabled } };
+}
+
+// ═════ 🙋 Запити від стрімера: «знайдіть гайд на боса» → модери отримують сповіщення, хтось бере на себе ═════
+const REQ_DEFAULT = 'Стрімер кличе модерів — зазирни в чат';
+function activeRequests() {
+  const now = Date.now();
+  // відкриті й узяті — поки не закриють; виконані ще хвилину видно, щоб усі побачили «готово»
+  return state.requests.filter(r => r.status === 'open' || r.status === 'claimed' || (r.status === 'done' && now - r.doneAt < 60000)).slice(0, 6);
+}
+function privateNote(kind, r, text) { for (const c of privateClients) sse(c, 'reqnote', { kind, id: r.id, text: r.text, who: r.claimedBy ? r.claimedBy.name : '', note: text || '' }); }
+function createRequest(text, by) {
+  const r = { id: crypto.randomBytes(5).toString('hex'), text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 200) || REQ_DEFAULT, by, at: Date.now(), status: 'open', claimedBy: null, claimedAt: 0, doneAt: 0, doneVia: '' };
+  state.requests.unshift(r); state.requests = state.requests.slice(0, 20);
+  chatSystem({ ...by, role: 'broadcaster' }, '🙋 Запит: ' + r.text, { kind: 'request', rid: r.id });
+  for (const [res, c] of panelClients) if (c.role !== 'broadcaster') sse(res, 'request', { id: r.id, text: r.text });
+  notify(subLogins().filter(l => l !== cfg.channel && hasAccessNow(l)), 'other', { title: '🙋 Стрімер просить', body: r.text, tag: 'md-req-' + r.id, url: '/' });
+  broadcastPanels();
+  return r;
+}
+function finishRequest(r, via, by) {
+  r.status = 'done'; r.doneAt = Date.now(); r.doneVia = via;
+  if (!r.claimedBy && by) r.claimedBy = by;
+  privateNote('done', r, via === 'drop' ? 'відповів дропом' : '');
+  broadcastPanels();
+  setTimeout(broadcastPanels, 61000);   // щоб «готово» зникло саме
+}
+// модер, що взяв запит, надсилає дроп — вважаємо, що це і є відповідь
+function autoFinishRequests(user) {
+  for (const r of state.requests) if (r.status === 'claimed' && r.claimedBy && r.claimedBy.login === user.login) finishRequest(r, 'drop');
 }
 
 // ───────────────────────── App ─────────────────────────
@@ -493,7 +539,8 @@ app.get('/manifest.webmanifest', (req, res) => { res.setHeader('Content-Type', '
 app.get('/sw.js', (req, res) => { res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Service-Worker-Allowed', '/'); res.sendFile(path.join(__dirname, 'public', 'sw.js')); });
 // «Поділитися» обробляє service worker; якщо його ще нема — просто відкриваємо панель
 app.post('/share', (req, res) => res.redirect(303, '/?share=1'));
-app.use('/assets', express.static(path.join(__dirname, 'public', 'assets'), { maxAge: '1h' }));
+// assets без «застряглого» старого JS після оновлення: браузер перепитує (ETag), локально це миттєво
+app.use('/assets', express.static(path.join(__dirname, 'public', 'assets'), { maxAge: 0 }));
 
 // ═════════════════════ Налаштування (тільки локально) ═════════════════════
 const setup = express.Router();
@@ -578,7 +625,7 @@ setup.post('/api/regen-key', requireAdmin, async (req, res) => {
   await store.save(next, masterPassword);
   cfg = next;
   for (const c of overlayClients) { try { c.end(); } catch {} }
-  overlayClients.clear();
+  overlayClients.clear(); overlayInfo.clear();
   res.json({ ok: true });
 });
 
@@ -937,6 +984,7 @@ function submit(item, user, via, now) {
   const queued = item.private ? 0 : enqueue(item, now);
   if (item.private) showPrivate(item);
   markSent(user);
+  if (user.role !== 'broadcaster' && !item.rehearsal) autoFinishRequests(user);
   state.history.unshift(item);
   state.history = state.history.slice(0, 30);
   const { shownAt, notify: _n, ...clean } = item;
@@ -1512,6 +1560,54 @@ app.post('/api/mascot/toggle', requireUser, (req, res) => {
   if (u.role !== 'broadcaster') chatSystem({ ...by, role: u.role }, on ? '🌻 показав маскота на стрімі' : '🌻 сховав маскота', { kind: 'mascot' });
   res.json({ ok: true, enabled: on });
 });
+// ═════ 🙋 Запити від стрімера ═════
+let lastReqAt = 0;
+app.post('/api/request', requireUser, (req, res) => {
+  if (req.user.role !== 'broadcaster') return res.status(403).json({ error: 'Запит може надіслати тільки стрімер' });
+  if (Date.now() - lastReqAt < 3000) return res.status(429).json({ error: 'Зачекай пару секунд' });
+  lastReqAt = Date.now();
+  const r = createRequest((req.body || {}).text, byOf(req.user));
+  res.json({ ok: true, id: r.id });
+});
+app.post('/api/request/:id/:act', requireUser, (req, res) => {
+  const r = state.requests.find(x => x.id === req.params.id);
+  if (!r) return res.status(404).json({ error: 'Запит уже зник' });
+  const u = req.user, by = byOf(u), act = req.params.act;
+  if (act === 'claim') {
+    if (r.status !== 'open') return res.status(409).json({ error: r.claimedBy ? `Уже взяв ${r.claimedBy.name}` : 'Запит уже закрито' });
+    r.status = 'claimed'; r.claimedBy = by; r.claimedAt = Date.now();
+    chatSystem({ ...by, role: u.role }, `✋ ${by.name} бере запит: ${r.text}`, { kind: 'request', rid: r.id });
+    privateNote('claimed', r);
+    notify([cfg.channel], 'other', { title: `✋ ${by.name} взявся`, body: r.text, tag: 'md-req-' + r.id, url: '/' });
+  } else if (act === 'release') {
+    if (r.status !== 'claimed' || (r.claimedBy.login !== u.login && u.role !== 'broadcaster')) return res.status(409).json({ error: 'Не можна' });
+    r.status = 'open'; r.claimedBy = null; r.claimedAt = 0;
+    chatSystem({ ...by, role: u.role }, `↩ ${by.name} відмовився від запиту: ${r.text}`, { kind: 'request', rid: r.id });
+  } else if (act === 'done') {
+    if (r.status === 'done' || r.status === 'cancelled') return res.json({ ok: true });
+    if (u.role !== 'broadcaster' && !(r.claimedBy && r.claimedBy.login === u.login) && r.status !== 'open') return res.status(403).json({ error: 'Запит узяв інший модер' });
+    finishRequest(r, 'manual', u.role === 'broadcaster' ? null : by);
+    chatSystem({ ...by, role: u.role }, `✅ Запит виконано: ${r.text}`, { kind: 'request', rid: r.id });
+    return res.json({ ok: true });
+  } else if (act === 'cancel') {
+    if (u.role !== 'broadcaster') return res.status(403).json({ error: 'Скасувати може тільки стрімер' });
+    r.status = 'cancelled';
+  } else return res.status(400).json({ error: 'Невідома дія' });
+  broadcastPanels(); res.json({ ok: true });
+});
+
+// ✂️ картинка за посиланням → у редактор «обрізати й замазати»
+app.get('/api/imgfetch', requireUser, async (req, res) => {
+  const url = safeHttpUrl(req.query.url);
+  if (!url) return res.status(400).json({ error: 'Погане посилання' });
+  try {
+    const { buf, type } = await fetchImage(url, Math.min(cfg.maxUploadMb || 200, 40) * 1048576);
+    res.set({ 'Content-Type': type, 'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff' }).send(buf);
+  } catch (e) {
+    res.status(502).json({ error: e.message === 'too big' ? 'Картинка завелика' : e.message === 'not an image' ? 'За посиланням не картинка' : 'Не вдалося завантажити картинку з цього сайту' });
+  }
+});
+
 app.post('/api/mascot/say', requireUser, async (req, res) => {
   const u = req.user;
   if (!cfg.mascot.enabled) return res.status(400).json({ error: 'Маскот вимкнений' });
@@ -1858,11 +1954,16 @@ async function buildItem(req) {
     ...(isTrue(b.private) ? { private: true } : {}),
     createdAt: Date.now(),
   };
-  const mediaOpts = () => ({
-    start: Math.min(parseTime(b.start), 86400),
-    volume: Math.min(100, Math.max(0, Number.isFinite(+b.volume) ? +b.volume : 100)),
-    muted: b.muted === '1' || b.muted === 'true',
-  });
+  const mediaOpts = () => {
+    const start = Math.min(parseTime(b.start), 86400);
+    let end = Math.min(parseTime(b.end), 86400);
+    if (end && end <= start) throw new UserError('Кінець фрагмента має бути пізніше за початок');
+    return {
+      start, ...(end ? { end } : {}),   // ✂️ фрагмент: грати тільки від start до end
+      volume: Math.min(100, Math.max(0, Number.isFinite(+b.volume) ? +b.volume : 100)),
+      muted: b.muted === '1' || b.muted === 'true',
+    };
+  };
 
   if (type === 'image' || type === 'gif') {
     if (req.file) {
@@ -1885,12 +1986,15 @@ async function buildItem(req) {
     const embed = detectEmbed(url);
     if (embed) {
       if (o.start) embed.start = o.start;
+      if (o.end) embed.end = o.end;
       // Twitch-кліп граємо прямим MP4 — як звичайне відео: стартує сам, зі звуком, і ховається, коли закінчиться
       if (embed.kind === 'twitchclip') {
         const mp4 = await clipMp4(embed.id);
         if (mp4) return { ...base, ...o, embed, src: mp4, direct: true, duration };
       }
       let dur = duration;
+      // плеєр без подій кінця (Twitch VOD, Vimeo…) — ховаємо рівно після фрагмента
+      if (!embed.endEvent && !dur && o.end) dur = o.end - (o.start || 0) + 2;
       if (!embed.endEvent && !dur) {
         // у кліпа Twitch знаємо точну тривалість — показуємо рівно стільки
         const ci = embed.kind === 'twitchclip' ? await clipInfo(embed.id) : {};
@@ -1916,6 +2020,7 @@ async function buildItem(req) {
     if (embed && embed.kind !== 'youtube') throw new UserError('Для аудіо підтримується YouTube або пряме посилання на файл');
     if (embed) {
       if (o.start) embed.start = o.start;
+      if (o.end) embed.end = o.end;
       const yt = title ? {} : await youtubeInfo(embed.id);
       return { ...base, ...o, title: title || yt.title || 'YouTube', artist: artist || (title ? '' : yt.author || ''), embed };
     }
@@ -1996,8 +2101,21 @@ app.get('/overlay/events', checkKey, (req, res) => {
   if (state.current) sse(res, 'show', state.current);
   sse(res, 'drawsync', { list: state.drawings });
   sse(res, 'mascot', mascotState());
+  const cid = crypto.randomBytes(6).toString('hex');
+  overlayInfo.set(res, { cid, obs: null, active: null, at: Date.now() });
+  sse(res, 'cid', { cid });
   overlayClients.add(res); broadcastPanels();
-  req.on('close', () => { overlayClients.delete(res); broadcastPanels(); });
+  req.on('close', () => { overlayClients.delete(res); overlayInfo.delete(res); broadcastPanels(); });
+});
+// оверлей сам повідомляє: «я в OBS» і «джерело зараз видно / сховано в сцені»
+app.post('/overlay/status', checkKey, (req, res) => {
+  const b = req.body || {};
+  for (const [r, o] of overlayInfo) if (o.cid === String(b.cid || '')) {
+    const before = overlayStatus().status;
+    o.obs = b.obs === true; o.active = typeof b.active === 'boolean' ? b.active : o.active; o.at = Date.now();
+    if (overlayStatus().status !== before) broadcastPanels();
+  }
+  res.json({ ok: true });
 });
 app.post('/overlay/ended', checkKey, (req, res) => {
   const id = String((req.body || {}).id || '');
@@ -2006,6 +2124,12 @@ app.post('/overlay/ended', checkKey, (req, res) => {
 });
 
 // ═════ Вікно «тільки для стрімера»: док OBS або картка в панелі. На стрім не йде ═════
+app.post('/private/request', checkKey, (req, res) => {
+  if (Date.now() - lastReqAt < 3000) return res.status(429).json({ error: 'Зачекай пару секунд' });
+  lastReqAt = Date.now();
+  const r = createRequest((req.body || {}).text, { login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '' });
+  res.json({ ok: true, id: r.id });
+});
 app.get('/private', (req, res) => res.sendFile(path.join(__dirname, 'public', 'private.html')));
 app.get('/private/events', checkKey, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
