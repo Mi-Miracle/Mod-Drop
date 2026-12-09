@@ -124,3 +124,9 @@ body.th-linen .glass .chip { color: #6a5544; }
 .topbar .logo > .brand { display: flex !important; }
 .logo .mimi { height: 30px; }
 @media (max-width: 640px) { .logo .mimi { height: 24px; } }
+/* сторінка налаштувань (setup) */
+body.th-linen .glass.lock { position: relative; padding-top: 40px; }
+body.th-linen .glass.lock::before { content: ""; position: absolute; left: 14px; right: 14px; top: 12px; height: 15px; pointer-events: none; background: url(/assets/band.svg) 0 0 / auto 100% repeat-x; }
+body.th-linen .glass .pwbar { background: rgba(110,72,30,.14); }
+body.th-linen .glass .upd-col { background: rgba(255,250,238,.65); }
+body.th-linen .glass .redirect-box { background: rgba(255,197,49,.14); }

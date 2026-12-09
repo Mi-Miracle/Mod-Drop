@@ -397,6 +397,11 @@
   .obbar { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 9px 10px 9px 14px; border-radius: 12px; background: rgba(255,196,61,.1); border: 1px solid rgba(255,196,61,.4); font-size: 13px; font-weight: 600; }
   .obbar .t { flex: 1; min-width: 0; }
   .obbar .btn { padding: 6px 10px; font-size: 12px; }
+  .al-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .al-grid .row-switch { padding: 7px 0; cursor: pointer; }
+  .al-need { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; background: rgba(255,196,61,.14); border: 1px solid rgba(255,196,61,.45); font-size: 13px; font-weight: 600; }
+  .al-need span { flex: 1; min-width: 180px; }
+  @media (max-width: 640px) { .al-grid { grid-template-columns: 1fr; } }
   .lk-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 6px; }
   .lk-row b { min-width: 90px; }
   .lk-h { margin: 2px 0 6px; }
@@ -1111,6 +1116,25 @@
         <div class="hint">У Stream Deck: дія <b>System → Website</b>, встав посилання й увімкни <b>«GET request in background»</b>, щоб не відкривався браузер. Посилання працюють лише на цьому ПК. <button class="link-reset" id="sdRegen" type="button">🔑 Новий ключ</button> (старі посилання перестануть працювати)</div>
       </div>
 
+      <div class="glass card" id="alertsBox" data-group="voice">
+        <div class="card-title">🎉 Реакції на події <span class="sub" id="alSt"></span></div>
+        <div class="hint" style="margin:0 0 8px">Фоловер — проростає соняшник; підписка — рушник з іменем і пелюстковий дощ; дарунок — скільки підписок, стільки соняшників; рейд — ціле поле, лелеки й промені; бітси — золоте насіння в кошик. Маскот радіє разом з тобою.</div>
+        <div class="al-need" id="alNeed" hidden>⚠️ <span>Щоб бачити фоловерів, підписки й бітси, натисни ще раз</span> <a class="btn" href="/auth/login?connect=1">🔗 Підключити Twitch</a></div>
+        <div class="al-grid">
+          <label class="row-switch"><span class="t"><b>💛 Фоловери</b></span><span class="switch"><input type="checkbox" data-al="follow"><span></span></span></label>
+          <label class="row-switch"><span class="t"><b>💙 Підписки</b></span><span class="switch"><input type="checkbox" data-al="sub"><span></span></span></label>
+          <label class="row-switch"><span class="t"><b>🎁 Подаровані підписки</b></span><span class="switch"><input type="checkbox" data-al="gift"><span></span></span></label>
+          <label class="row-switch"><span class="t"><b>🌻 Рейди</b></span><span class="switch"><input type="checkbox" data-al="raid"><span></span></span></label>
+          <label class="row-switch"><span class="t"><b>✨ Бітси</b></span><span class="switch"><input type="checkbox" data-al="bits"><span></span></span></label>
+          <label class="row-switch"><span class="t"><b>🌻 Маскот реагує</b></span><span class="switch"><input type="checkbox" data-al="mascot"><span></span></span></label>
+          <label class="row-switch"><span class="t"><b>🤫 Писати в чат модерів</b></span><span class="switch"><input type="checkbox" data-al="modchat"><span></span></span></label>
+          <label class="row-switch"><span class="t"><b>🔊 Гучність</b></span><input type="range" min="0" max="100" id="alVol" style="max-width:160px"></label>
+        </div>
+        <div class="btns" style="margin-top:10px;flex-wrap:wrap"><span class="dim" style="align-self:center">Тест:</span>
+          <button class="btn ghost" type="button" data-alt="follow">💛 Фоловер</button><button class="btn ghost" type="button" data-alt="sub">💙 Підписка</button>
+          <button class="btn ghost" type="button" data-alt="gift">🎁 Дарунок</button><button class="btn ghost" type="button" data-alt="raid">🌻 Рейд</button><button class="btn ghost" type="button" data-alt="bits">✨ Бітси</button></div>
+      </div>
+
       <div class="glass card" id="mascotBox" data-group="voice">
         <div class="card-title">🌻 Маскот <span class="sub">соняшник у кутку стріму</span></div>
         <div class="row-switch"><div class="t"><b>Показувати маскота</b><span>Живе в кутку, радіє дропам, засинає, коли прийом вимкнено або черга на паузі</span></div><label class="switch"><input type="checkbox" id="mEnabled"><span></span></label></div>
@@ -1475,6 +1499,7 @@
       initDiag();
       initZones();
       initLook();
+      initAlerts();
       $('nowOpt').hidden = false;
       initPrivateView();
       initLink();
@@ -1609,6 +1634,7 @@
   function render(s) {
     st = s;
     try { drawSunflower(s); } catch {}
+    try { if (me && me.role === 'broadcaster') drawAlerts(s); } catch {}
     renderFavs();
     // звук сповіщення в панелі стрімера
     const key = s.current ? s.current.id + ':' + s.current.shownAt : null;
@@ -2393,7 +2419,7 @@
   function initSuperMod() {
     initViews();
     MDSecret.enhance($('manage'));
-    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
+    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
     $('setupLink').hidden = true; $('setupTop').hidden = true;
     const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = '⭐ супер-модератор';
     const note = document.createElement('div'); note.className = 'hint'; note.style.margin = '0 0 10px';
@@ -3625,6 +3651,23 @@
     if (window.MDStitch) MDStitch.play('rustle');
   }
   initStitch();
+
+  // ═════ 🎉 реакції на події каналу ═════
+  function initAlerts() {
+    const save = b => api('/api/settings', { json: { alerts: b } }).then(() => toast(tr('Збережено'))).catch(e => toast(e.message, true));
+    $$('[data-al]').forEach(i => { i.onchange = () => save({ [i.dataset.al]: i.checked }); });
+    $('alVol').onchange = e => save({ volume: +e.target.value });
+    $$('[data-alt]').forEach(b => { b.onclick = () => api('/api/alerts/test', { json: { kind: b.dataset.alt } }).then(() => toast(tr('🎉 Дивись на стрім (оверлей)'))).catch(e => toast(e.message, true)); });
+  }
+  function drawAlerts(s) {
+    const a = s.alerts; if (!a || !$('alertsBox')) return;
+    $$('[data-al]').forEach(i => { i.checked = a[i.dataset.al] !== false; });
+    if (document.activeElement !== $('alVol')) $('alVol').value = a.volume;
+    $('alNeed').hidden = !a.needReconnect && a.connected;
+    $('alNeed').querySelector('span').textContent = tr(!a.connected ? 'Щоб бачити події каналу, підключи Twitch стрімера' : 'Щоб бачити фоловерів, підписки й бітси, натисни ще раз');
+    const ST = { on: '🟢 слухаю події', connecting: '⏳ підключаюсь…', off: '⚪ вимкнено', error: '⚠️ ' + (a.error || 'помилка') };
+    $('alSt').textContent = tr(ST[a.status] || '');
+  }
 
   // ═════ 🎨 вигляд дропів ═════
   function initLook() {

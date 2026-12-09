@@ -17,6 +17,7 @@
 <script src="/assets/render.js"></script>
 <script src="/assets/draw.js"></script>
 <script src="/assets/mascot.js"></script>
+<script src="/assets/alerts.js"></script>
 <script>
 (() => {
   const qs = new URLSearchParams(location.search);
@@ -41,6 +42,8 @@
   // 🌻 маскот живе в тому ж шарі 1920×1080, що й малюнки
   const mascot = MDMascot.create(document.getElementById('drawRoot'), { enabled: false });
   let mascotCfg = { enabled: false };
+  // 🎉 фоловери, підписки, рейди, бітси — тематичні анімації; маскот теж радіє
+  const alerts = MDAlerts.layer(document.getElementById('drawRoot'), { mascot: a => { if (mascotCfg.enabled && a.mascot !== false) mascot.react(a.kind, a.kind === 'raid' ? 5000 : 2600); } });
   let current = null, currentKey = null;
   const ended = item => fetch('/overlay/ended?key=' + encodeURIComponent(KEY), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: item.id }),
@@ -83,6 +86,7 @@
     es.addEventListener('preload', e => { try { MDRender.prefetch(JSON.parse(e.data).list); } catch {} });
     es.addEventListener('draw', e => { draw.add(JSON.parse(e.data), true); if (mascotCfg.enabled && mascotCfg.drops) mascot.react('point', 1500); });
     es.addEventListener('mascot', e => { mascotCfg = JSON.parse(e.data); mascot.set(mascotCfg); mascot.sleep(!!mascotCfg.sleep); });
+    if (!REH) es.addEventListener('alert', e => alerts.show(JSON.parse(e.data)));
     es.addEventListener('mascotsay', e => { const d = JSON.parse(e.data); mascot.say(d.text, { from: d.from, audio: d.audio }); });
     if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); } });
     es.addEventListener('drawremove', e => draw.remove(JSON.parse(e.data).id));

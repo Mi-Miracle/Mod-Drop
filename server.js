@@ -21,6 +21,7 @@ const { snapshot } = require('./lib/snapshot');
 const { DropLog } = require('./lib/log');
 const { Hotkeys } = require('./lib/hotkeys');
 const { TwitchChat } = require('./lib/chat');
+const { EventSub } = require('./lib/eventsub');
 const { ModChat } = require('./lib/modchat');
 const push = require('./lib/push');
 const { TTS, VOICES: TTS_VOICES } = require('./lib/tts');
@@ -98,6 +99,7 @@ const DEFAULTS = () => ({
   templates: DEFAULT_TEMPLATES(),
   countdownBar: true,     // ⏳ смужка відліку / прогресу на дропах
   qrLinks: true,          // 🔳 QR-код на статтях і відео з посилання
+  alerts: { follow: true, sub: true, gift: true, raid: true, bits: true, mascot: true, modchat: true, volume: 70 },   // 🎉 реакції на події
   avoidZones: [],         // 🚫 зони, які плашки оминають: [{x,y,w,h}] у частках екрана 1920×1080
   cardStyle: 'vysh',      // 🪡 «вишиванка» або 'classic'
   cardFont: 'ruslan',     // 🔤 classic | philosopher | ruslan | marck | custom
@@ -133,6 +135,34 @@ const privateClients = new Set();
 const tts = new TTS({ dataDir: DATA_DIR, outDir: UPLOAD_DIR });   // вікна «тільки для стрімера» (док OBS / панель)
 const hotkeys = new Hotkeys((action, src) => control(action, src));
 const chat = new TwitchChat(msg => onChatMessage(msg));
+// 🎉 події каналу (фоловери, підписки, рейди, бітси) → тематичні анімації на оверлеї
+const evs = new EventSub();
+const ALERT_SCOPES = ['moderator:read:followers', 'channel:read:subscriptions', 'bits:read'];
+const evsAuth = () => cfg && cfg.bcAuth && cfg.bcAuth.id ? { id: cfg.bcAuth.id, scopes: cfg.bcAuth.scopes || [], headers: async () => { const h = await bcHeaders(); return { 'Client-Id': h['Client-Id'], Authorization: h.Authorization }; } } : null;
+function syncEventSub() {
+  if (cfg && cfg.bcAuth && Object.values(cfg.alerts || {}).some(v => v === true)) { if (evs.status === 'off' || !evs.want) evs.start(evsAuth); }
+  else evs.stop();
+}
+evs.on('status', () => { if (cfg) broadcastPanels(); });
+evs.on('event', (type, e) => {
+  const nm = e.user_name || e.user_login || '';
+  const a = type === 'channel.follow' ? { kind: 'follow', name: nm }
+    : type === 'channel.subscribe' ? (e.is_gift ? null : { kind: 'sub', name: nm, tier: e.tier, months: 1 })
+    : type === 'channel.subscription.message' ? { kind: 'sub', name: nm, tier: e.tier, months: e.cumulative_months || 1, message: e.message && e.message.text }
+    : type === 'channel.subscription.gift' ? { kind: 'gift', name: nm, amount: e.total || 1, anonymous: !!e.is_anonymous }
+    : type === 'channel.cheer' ? { kind: 'bits', name: nm, amount: e.bits || 0, message: e.message, anonymous: !!e.is_anonymous }
+    : type === 'channel.raid' ? { kind: 'raid', name: e.from_broadcaster_user_name || e.from_broadcaster_user_login, amount: e.viewers || 0 }
+    : null;
+  if (a) fireAlert(a);
+});
+const ALERT_LINE = { follow: a => `💛 Новий фоловер: ${a.name}`, sub: a => `💙 Підписка: ${a.name}${a.months > 1 ? ` (${a.months} міс.)` : ''}`, gift: a => `🎁 ${a.anonymous ? 'Анонім' : a.name} дарує ${a.amount} підп.`, bits: a => `✨ ${a.anonymous ? 'Анонім' : a.name}: ${a.amount} бітсів`, raid: a => `🌻 Рейд від ${a.name}: ${a.amount} глядачів` };
+function fireAlert(a, test) {
+  if (!cfg || (!test && !cfg.alerts[a.kind])) return;
+  const out = { ...a, name: String(a.name || '').slice(0, 40), message: a.message ? String(a.message).slice(0, 200) : '', volume: cfg.alerts.volume, mascot: cfg.alerts.mascot, test: !!test };
+  broadcastOverlay('alert', out);
+  console.log('🎉', ALERT_LINE[a.kind] ? ALERT_LINE[a.kind](out) : a.kind, test ? '(тест)' : '');
+  if (!test && cfg.alerts.modchat && a.kind !== 'follow') chatSystem({ ...chanBy() }, ALERT_LINE[a.kind](out), { kind: 'alert' });
+}
 const lastSend = new Map();
 const overlayClients = new Set();
 // 📺 що відомо про кожен відкритий оверлей: чи це OBS і чи джерело зараз у програмі (видно на стрімі)
@@ -195,6 +225,7 @@ function sanitizeConfig(input, base) {
     c.predictMods = c.predictMods !== false;
     c.countdownBar = c.countdownBar !== false;
     c.qrLinks = c.qrLinks !== false;
+    { const a = c.alerts && typeof c.alerts === 'object' ? c.alerts : {}; c.alerts = { follow: a.follow !== false, sub: a.sub !== false, gift: a.gift !== false, raid: a.raid !== false, bits: a.bits !== false, mascot: a.mascot !== false, modchat: a.modchat !== false, volume: Math.min(100, Math.max(0, Math.round(Number(a.volume ?? 70)))) }; }
     c.avoidZones = cleanZones(c.avoidZones);
     c.cardStyle = ['vysh', 'classic'].includes(c.cardStyle) ? c.cardStyle : 'vysh';
     c.cardFont = CARD_FONTS.includes(c.cardFont) ? c.cardFont : 'ruslan';
@@ -340,6 +371,7 @@ async function applyConfig(next, prev) {
 function applyExtras(prev) {
   if (!prev || JSON.stringify(prev.hotkeys) !== JSON.stringify(cfg.hotkeys)) hotkeys.start(cfg.hotkeys);
   if (cfg.chatCommands && cfg.channel) chat.start(cfg.channel); else chat.stop();
+  syncEventSub();
   if (!prev) setTimeout(probeObs, 3000);
 }
 
@@ -378,7 +410,7 @@ function humanNgrokError(e) {
 
 function lockService() {
   clearTimeout(hideTimer); clearTimeout(advanceTimer);
-  hotkeys.stop(); chat.stop(); dropLog.close(); modChat.close();
+  hotkeys.stop(); chat.stop(); evs.stop(); dropLog.close(); modChat.close();
   for (const c of privateClients) { try { c.end(); } catch {} } privateClients.clear();
   cfg = null; masterPassword = null; adminToken = null; sessionMw = null;
   tellLauncher({ type: 'lock' });
@@ -414,6 +446,7 @@ function publicState() {
     autoLive: cfg ? cfg.autoLive : null,
     countdownBar: cfg ? cfg.countdownBar : true,
     qrLinks: cfg ? cfg.qrLinks : true,
+    alerts: cfg ? { ...cfg.alerts, status: evs.status, error: evs.error, active: evs.active, needReconnect: !!(cfg.bcAuth && !ALERT_SCOPES.every(x => (cfg.bcAuth.scopes || []).includes(x))), connected: !!cfg.bcAuth } : null,
     look: cfg ? { style: cfg.cardStyle, font: cfg.cardFont, fontV: cfg.customFont ? cfg.customFont.v : '', fontName: cfg.customFont ? cfg.customFont.name : '', season: seasonNow(), seasonal: cfg.seasonal, birthday: cfg.channelBirthday, ranks: cfg.ranks } : null,
     avoidZones: cfg ? cfg.avoidZones : [],
     canClip: !!(cfg && cfg.bcAuth && cfg.bcAuth.scopes && cfg.bcAuth.scopes.includes('clips:edit')),
@@ -895,7 +928,7 @@ app.get('/auth/login', (req, res) => {
   u.searchParams.set('client_id', cfg.twitchClientId);
   u.searchParams.set('redirect_uri', redirectUri());
   u.searchParams.set('response_type', 'code');
-  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast channel:manage:predictions clips:edit' : ''));
+  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast channel:manage:predictions clips:edit ' + ALERT_SCOPES.join(' ') : ''));
   if (req.session.oauthSync || req.session.oauthConnect) u.searchParams.set('force_verify', 'true');
   u.searchParams.set('state', st);
   res.redirect(u.toString());
@@ -930,6 +963,7 @@ app.get('/auth/callback', async (req, res) => {
       setTimeout(pollPrediction, 1500);
       bcToken = { token: access_token, exp: Date.now() + 3 * 60 * 60 * 1000 };
       persistSoon(); connected = true;
+      setTimeout(() => { evs.stop(); syncEventSub(); }, 500);   // нові дозволи — перепідписуємось на події
     }
     let twitchMod = false;
     if (me.login !== cfg.channel) twitchMod = await isModOf(H, me.id, cfg.channel);
@@ -1529,6 +1563,11 @@ app.post('/api/settings', requireUser, requireSettings, async (req, res) => {
   if (typeof b.predictMods === 'boolean') cfg.predictMods = b.predictMods;
   if (typeof b.countdownBar === 'boolean') cfg.countdownBar = b.countdownBar;
   if (typeof b.qrLinks === 'boolean') cfg.qrLinks = b.qrLinks;
+  if (b.alerts && typeof b.alerts === 'object') {
+    for (const k of ['follow', 'sub', 'gift', 'raid', 'bits', 'mascot', 'modchat']) if (typeof b.alerts[k] === 'boolean') cfg.alerts[k] = b.alerts[k];
+    if (b.alerts.volume != null) cfg.alerts.volume = Math.min(100, Math.max(0, Math.round(Number(b.alerts.volume) || 0)));
+    syncEventSub();
+  }
   if (Array.isArray(b.avoidZones)) cfg.avoidZones = cleanZones(b.avoidZones);
   if (['vysh', 'classic'].includes(b.cardStyle)) cfg.cardStyle = b.cardStyle;
   if (CARD_FONTS.includes(b.cardFont) && (b.cardFont !== 'custom' || cfg.customFont)) cfg.cardFont = b.cardFont;
@@ -2041,6 +2080,16 @@ app.delete('/api/font', requireUser, requireBroadcaster, (req, res) => {
   cfg.customFont = null; if (cfg.cardFont === 'custom') cfg.cardFont = 'ruslan';
   persistSoon(); broadcastPanels(); res.json({ ok: true });
 });
+// 🎉 тест реакцій на події (стрімер і супер-модератор)
+const ALERT_TEST = { follow: { name: 'sunny_viewer' }, sub: { name: 'kozak_mamai', months: 7, tier: '1000', message: 'Слава соняшникам! 🌻' }, gift: { name: 'shchedryk', amount: 5 }, raid: { name: 'friendly_streamer', amount: 42 }, bits: { name: 'zolotko', amount: 500, message: 'Тримай насіння ✨' } };
+app.post('/api/alerts/test', requireUser, (req, res) => {
+  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  const k = String((req.body || {}).kind || '');
+  if (!ALERT_TEST[k]) return res.status(400).json({ error: 'Невідомий тип' });
+  fireAlert({ kind: k, ...ALERT_TEST[k] }, true);
+  res.json({ ok: true });
+});
+
 // 🧵 шеврони: мій і всіх модерів
 app.get('/api/ranks', requireUser, (req, res) => {
   const all = Object.entries(modDropCounts()).map(([login, n]) => ({ login, ...rankOf(login) })).sort((a, b) => b.count - a.count).slice(0, 100);
@@ -2098,6 +2147,9 @@ async function diagnose() {
   add('twitch', 'Дозволи стрімера', !cfg.bcAuth ? 'warn' : scMiss.length ? 'warn' : 'ok',
     !cfg.bcAuth ? 'не підключено' : sc ? sc.join(', ') : 'підключено',
     !cfg.bcAuth ? 'Потрібні для міток, кліпів і прогнозів: Налаштування дропу → OBS і посилання' : scMiss.length ? 'Натисни «Підключити Twitch» ще раз, щоб увімкнути ' + scMiss.map(x => x === 'clips:edit' ? 'кліпи' : 'прогнози').join(' і ') : '');
+  add('twitch', 'Події каналу (фоловери, рейди…)', !cfg.bcAuth ? 'warn' : evs.status === 'on' ? (evs.missing.length ? 'warn' : 'ok') : evs.status === 'connecting' ? 'warn' : evs.status === 'off' ? 'info' : 'bad',
+    !cfg.bcAuth ? 'Twitch стрімера не підключено' : evs.status === 'on' ? `слухаю: ${evs.active.map(x => x.replace('channel.', '')).join(', ')}` : evs.status === 'off' ? 'вимкнено' : (evs.error || evs.status),
+    evs.missing.length ? 'Натисни «Підключити Twitch» ще раз, щоб дозволити: ' + evs.missing.map(x => x.replace('channel.', '')).join(', ') : '');
   // мережа
   if (cfg.ngrokEnabled) add('net', 'Тунель ngrok', tunnel.status === 'on' ? 'ok' : tunnel.status === 'starting' ? 'warn' : 'bad', tunnel.status === 'on' ? tunnel.url : (tunnel.error || tunnel.status), tunnel.status === 'on' ? '' : 'Перевір authtoken і домен на сторінці налаштувань');
   const pub = publicUrl();

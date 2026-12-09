@@ -6,6 +6,7 @@
 <title>Mod Drop — налаштування</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌻</text></svg>">
 <link rel="stylesheet" href="/assets/theme.css">
+<link rel="stylesheet" href="/assets/linen.css">
 <style>
   .center { min-height: calc(100vh - 60px); display: grid; place-items: center; }
   .lock { width: min(460px, 100%); padding: 36px 32px; text-align: center; }
@@ -71,7 +72,7 @@
 </style>
 </head>
 <body>
-<div class="bg"><div class="art"></div></div>
+<div class="bg"><div class="art"></div><div class="tod"></div></div>
 
 <div class="shell"><div class="container" style="max-width:920px">
 
@@ -295,6 +296,23 @@
 <input type="file" id="restoreFile" accept=".json,application/json" hidden>
 
 <script src="/assets/secret.js"></script>
+<script src="/assets/stitch.js"></script>
+<script>
+// 🧵 той самий вигляд, що й у панелі: полотно, МіМі, живий соняшник, час доби
+(() => {
+  let t = 'linen'; try { t = localStorage.getItem('md_theme') || 'linen'; } catch {}
+  document.body.classList.toggle('th-linen', t === 'linen');
+  const h = new Date().getHours();
+  document.body.classList.add('tod-' + (h >= 5 && h < 10 ? 'morning' : h >= 10 && h < 17 ? 'day' : h >= 17 && h < 21 ? 'evening' : 'night'));
+  for (const l of document.querySelectorAll('.logo')) {
+    const f = l.querySelector('.flower'); if (f) { f.className = 'flower live-sf s-live'; f.innerHTML = '<i class="stem"></i><i class="hd"></i>'; }
+    const sm = l.querySelector('small'), b = document.createElement('div'); b.className = 'brand'; b.innerHTML = MDStitch.monogram();
+    const s2 = document.createElement('small'); s2.textContent = 'Mod Drop' + (sm ? ' · ' + sm.textContent : ''); b.appendChild(s2);
+    [...l.childNodes].forEach(n => { if (n !== f) n.remove(); }); l.appendChild(b);
+  }
+  document.addEventListener('change', e => { if (e.target.closest && e.target.closest('.switch')) MDStitch.play('click'); }, true);
+})();
+</script>
 <script>
 MDSecret.enhance();
 (() => {
