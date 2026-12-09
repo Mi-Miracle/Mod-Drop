@@ -99,6 +99,7 @@
       es.addEventListener('credits', e => scene.credits(JSON.parse(e.data)));
       es.addEventListener('creditsoff', () => scene.creditsOff());
     }
+    es.addEventListener('mascotact', e => { const d = JSON.parse(e.data); mascot.act(d.act); });
     es.addEventListener('mascotsay', e => { const d = JSON.parse(e.data); mascot.say(d.text, { from: d.from, audio: d.audio }); });
     if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); } });
     es.addEventListener('drawremove', e => draw.remove(JSON.parse(e.data).id));

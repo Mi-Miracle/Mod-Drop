@@ -63,18 +63,18 @@
   .mdm.night .mdm-glow { animation: mdm-glow 2.4s ease-in-out infinite; }
   @keyframes mdm-glow { 0%,100% { opacity: .25; } 50% { opacity: .55; } }
   /* 🌦 погода над маскотом */
-  .mdm-wx { position: absolute; left: 50%; bottom: 78%; width: 170%; margin-left: -85%; height: 120%; pointer-events: none; }
-  .mdm-cloud { position: absolute; left: 12%; right: 12%; top: 0; height: 34%; animation: mdm-cloud 6s ease-in-out infinite; }
+  .mdm-wx { position: absolute; left: 50%; bottom: 66%; width: 150%; margin-left: -75%; height: 56%; pointer-events: none; }
+  .mdm-cloud { position: absolute; left: 16%; right: 16%; top: 0; height: 46%; animation: mdm-cloud 6s ease-in-out infinite; }
   .mdm-cloud svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 6px 8px rgba(0,0,0,.25)); }
   @keyframes mdm-cloud { 0%,100% { transform: translateX(-8px); } 50% { transform: translateX(8px); } }
-  .mdm-drops { position: absolute; left: 18%; right: 18%; top: 26%; bottom: -150%; overflow: hidden; }
+  .mdm-drops { position: absolute; left: 20%; right: 20%; top: 36%; bottom: -170%; overflow: hidden; }
   .mdm-drops i { position: absolute; top: -10%; left: var(--l); width: 2.5px; height: 18px; border-radius: 2px; background: linear-gradient(transparent, #9cc8ff); animation: mdm-rain var(--d) linear var(--dl) infinite; }
   .mdm-wx.snow .mdm-drops i { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 4px rgba(255,255,255,.8); animation-name: mdm-snow; }
   @keyframes mdm-rain { from { transform: translateY(0); } to { transform: translateY(520px); } }
   @keyframes mdm-snow { 0% { transform: translate(0,0); } 50% { transform: translate(10px,260px); } 100% { transform: translate(-6px,520px); } }
-  .mdm-wx.storm .mdm-flash { position: absolute; left: 30%; top: 22%; width: 40px; height: 90px; background: #fff27a; clip-path: polygon(40% 0, 100% 0, 60% 40%, 90% 40%, 20% 100%, 40% 52%, 10% 52%); opacity: 0; animation: mdm-bolt 5s linear infinite; filter: drop-shadow(0 0 10px #fff27a); }
+  .mdm-wx.storm .mdm-flash { position: absolute; left: 34%; top: 30%; width: 40px; height: 90px; background: #fff27a; clip-path: polygon(40% 0, 100% 0, 60% 40%, 90% 40%, 20% 100%, 40% 52%, 10% 52%); opacity: 0; animation: mdm-bolt 5s linear infinite; filter: drop-shadow(0 0 10px #fff27a); }
   @keyframes mdm-bolt { 0%, 86%, 92%, 100% { opacity: 0; } 87%, 91% { opacity: 1; } }
-  .mdm-sunr { position: absolute; left: 50%; top: 30%; width: 260px; height: 260px; margin-left: -130px; border-radius: 50%;
+  .mdm-sunr { position: absolute; left: 50%; bottom: -130px; width: 260px; height: 260px; margin-left: -130px; border-radius: 50%;
     background: repeating-conic-gradient(rgba(255,214,80,.35) 0 10deg, transparent 10deg 22deg); -webkit-mask: radial-gradient(circle, #000 30%, transparent 70%); mask: radial-gradient(circle, #000 30%, transparent 70%); animation: mdm-spin 20s linear infinite; }
   .mdm-fog { position: absolute; left: -10%; right: -10%; bottom: -150%; height: 70%; background: linear-gradient(transparent, rgba(230,236,245,.55) 40%, rgba(230,236,245,.65)); filter: blur(6px); animation: mdm-cloud 8s ease-in-out infinite; }
   /* 🌺 друзі маскота — квіточки модерів */
@@ -105,6 +105,42 @@
   .mdm-jug i { position: absolute; width: 14px; height: 22px; margin: -11px 0 0 -7px; border-radius: 50% 50% 46% 46%; background: linear-gradient(90deg, #2a1708 0 30%, #f1e6cf 30% 40%, #2a1708 40% 60%, #f1e6cf 60% 70%, #2a1708 70%); animation: mdm-jugy .55s cubic-bezier(.3,0,.7,1) infinite alternate; }
   @keyframes mdm-jugx { from { transform: translateX(-46px); } to { transform: translateX(46px); } }
   @keyframes mdm-jugy { from { transform: translateY(40px) rotate(0); } to { transform: translateY(-70px) rotate(220deg); } }
+  /* 🍵 побутові витівки: п'є, їсть, відригує, ригає, плює, гикає, селфі, свистить */
+  .mdm-say { position: absolute; white-space: nowrap; padding: 4px 12px; border-radius: 14px; background: #fffdf5; color: #2a1d00; font: 900 22px "Manrope", "Segoe UI", sans-serif;
+    box-shadow: 0 6px 14px rgba(0,0,0,.3); animation: mdm-say var(--t, 1.4s) cubic-bezier(.3,1.5,.5,1) forwards; transform-origin: 0 100%; }
+  .mdm-say.big { font-size: 30px; letter-spacing: .04em; }
+  @keyframes mdm-say { 0% { opacity: 0; transform: scale(.3) rotate(-8deg); } 15% { opacity: 1; transform: scale(1.1) rotate(3deg); } 25% { transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-20px); } }
+  .mdm.chew .mdm-mouth { opacity: 0; } .mdm.chew .mdm-mouthO { opacity: 1; animation: mdm-chew .22s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 50%; }
+  @keyframes mdm-chew { from { transform: scale(.5, .35); } to { transform: scale(.9, .7); } }
+  .mdm.sip .mdm-mouth { opacity: 0; } .mdm.sip .mdm-mouthO { opacity: 1; transform: scale(.45); transform-box: fill-box; transform-origin: 50% 50%; }
+  .mdm.puff .mdm-head { animation: mdm-puff .5s ease-in-out infinite alternate; } .mdm.puff .mdm-mouth { opacity: 0; }
+  @keyframes mdm-puff { from { transform: scale(1); } to { transform: scale(1.07, 1.03); } }
+  .mdm.sick .mdm-head { filter: hue-rotate(55deg) saturate(.8) brightness(.95); transition: filter .8s; animation: mdm-dizzy .7s ease-in-out infinite; }
+  .mdm.blush .mdm-head ellipse[fill="#ff7a7a"] { opacity: 1 !important; }
+  .mdm.hic .mdm-body { animation: mdm-hic .9s ease-in-out 4; }
+  @keyframes mdm-hic { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-16px) scaleY(1.04); } }
+  .mdm-mug { animation: mdm-mug 3.6s ease-in-out both; transform-origin: 20% 80%; }
+  @keyframes mdm-mug { 0% { opacity: 0; transform: translate(-30px, 30px) rotate(0); } 15% { opacity: 1; transform: none; } 25%, 70% { transform: rotate(-38deg); } 85% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translate(-30px, 30px); } }
+  .mdm-food { animation: mdm-food 3s ease-in-out both; }
+  @keyframes mdm-food { 0% { opacity: 0; transform: translate(-30px, 30px); } 15%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(20px) scale(.4); } }
+  .mdm-food i { position: absolute; inset: 0; background: inherit; }
+  .mdm-crumb { position: absolute; width: 6px; height: 6px; border-radius: 2px; background: #e7c27a; animation: mdm-crumb .9s ease-in forwards; }
+  @keyframes mdm-crumb { to { transform: translate(var(--x), 110px) rotate(200deg); opacity: 0; } }
+  .mdm-gas { position: absolute; width: 60px; height: 40px; border-radius: 50%; background: radial-gradient(circle, rgba(200,230,150,.75), rgba(200,230,150,0) 70%); animation: mdm-gas 1.6s ease-out forwards; }
+  @keyframes mdm-gas { from { transform: scale(.3); opacity: 1; } to { transform: translate(40px, -60px) scale(2.2); opacity: 0; } }
+  .mdm-puke { position: absolute; left: 50%; top: 40%; width: 16px; height: 0; border-radius: 0 0 10px 10px; transform-origin: 50% 0; transform: rotate(-35deg);
+    background: linear-gradient(180deg, #b7d84b, #8fbf3a 60%, #c9e27a); animation: mdm-puke 1.4s ease-in-out forwards; }
+  @keyframes mdm-puke { 0% { height: 0; } 30%, 70% { height: 170px; } 100% { height: 170px; opacity: 0; } }
+  .mdm-puddle { position: absolute; bottom: 0; width: 120px; height: 20px; border-radius: 50%; background: radial-gradient(ellipse, #a7cc45, #8fbf3a 60%, rgba(143,191,58,0) 72%); animation: mdm-puddle 3.2s ease-out forwards; }
+  @keyframes mdm-puddle { 0% { transform: scale(0); } 25% { transform: scale(1); } 80% { opacity: 1; } 100% { transform: scale(1.1); opacity: 0; } }
+  .mdm-spit { position: absolute; width: 14px; height: 22px; margin: -11px 0 0 -7px; border-radius: 50% 50% 46% 46%; background: linear-gradient(90deg, #2a1708 0 30%, #f1e6cf 30% 40%, #2a1708 40% 60%, #f1e6cf 60% 70%, #2a1708 70%);
+    animation: mdm-spitx 1.1s linear forwards; }
+  .mdm-spit i { position: absolute; inset: 0; }
+  @keyframes mdm-spitx { 0% { transform: translate(0, 0) rotate(0); } 50% { transform: translate(calc(var(--dx) * .5), -90px) rotate(360deg); } 100% { transform: translate(var(--dx), var(--dy)) rotate(720deg); } }
+  .mdm-phone { animation: mdm-food 3.4s ease-in-out both; }
+  .mdm-flashw { position: fixed; inset: 0; background: #fff; pointer-events: none; z-index: 99; animation: mdm-flash .5s ease-out forwards; }
+  @keyframes mdm-flash { from { opacity: .85; } to { opacity: 0; } }
+  .mdm.whistle .mdm-mouth { opacity: 0; } .mdm.whistle .mdm-mouthO { opacity: 1; transform: scale(.35); transform-box: fill-box; transform-origin: 50% 50%; }
   @keyframes mdm-hop { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-14px) rotate(3deg); } }
   @keyframes mdm-stretch { 0%,100% { transform: scaleY(1); } 40%,60% { transform: scaleY(1.09) scaleX(.96); } }
   @keyframes mdm-dance { 0%,100% { transform: rotate(-9deg) translateY(0); } 25% { transform: rotate(0) translateY(-18px); } 50% { transform: rotate(9deg) translateY(0); } 75% { transform: rotate(0) translateY(-10px); } }
@@ -241,11 +277,58 @@
       },
       // 🤧 чхає — пелюстка відлітає
       sneeze: () => { tmp(['sneeze'], 800); setTimeout(() => prop('', 'mdm-petal', 2500), 380); setTimeout(() => tmp(['happy'], 900), 900); return 2600; },
+      // 🍵 п'є з горнятка: ковток, ще ковток, «ах!»
+      drink: () => {
+        prop('<svg viewBox="0 0 60 60" style="width:100%"><path d="M8 14 h36 v30 a10 10 0 0 1 -10 10 h-16 a10 10 0 0 1 -10 -10z" fill="#fff6e0" stroke="#7a4f1c" stroke-width="3"/><path d="M44 22 c12 0 12 18 0 18" stroke="#7a4f1c" stroke-width="4" fill="none"/><path d="M10 26 h32" stroke="#c8172b" stroke-width="4" stroke-dasharray="4 3"/><path d="M14 8 q4 -6 0 -10 M26 8 q4 -6 0 -10" stroke="#ccc" stroke-width="2" fill="none" opacity=".8"/></svg>', 'mdm-mug', 3700, 'left:22%;top:36%;width:28%');
+        setTimeout(() => el.classList.add('sip'), 800); setTimeout(() => el.classList.remove('sip'), 2600);
+        setTimeout(() => { tmp(['happy'], 1500); say1('Ах!', 70, 18); }, 2700); return 4300;
+      },
+      // 🥟 їсть вареник: жує, крихти сиплються
+      eat: () => {
+        const f = prop('<svg viewBox="0 0 70 44" style="width:100%"><path d="M4 38 C 4 6, 66 6, 66 38 Z" fill="#f6e3b4" stroke="#c99a52" stroke-width="3"/><path d="M8 36 q6 -6 12 0 q6 -6 12 0 q6 -6 12 0 q6 -6 12 0 q4 -4 8 0" stroke="#c99a52" stroke-width="2.5" fill="none"/></svg>', 'mdm-food', 3100, 'left:28%;top:44%;width:30%');
+        setTimeout(() => el.classList.add('chew'), 700);
+        for (let i = 0; i < 9; i++) setTimeout(() => { const c = prop('', 'mdm-crumb', 1000, `left:${48 + Math.random() * 8}%;top:46%`); c.style.setProperty('--x', (Math.random() * 60 - 30) + 'px'); f.style.clipPath = `inset(0 ${Math.min(80, i * 10)}% 0 0)`; }, 800 + i * 220);
+        setTimeout(() => { el.classList.remove('chew'); tmp(['happy'], 1200); say1('Смачно!', 68, 20); }, 2900); return 4200;
+      },
+      // 😮‍💨 відригує
+      burp: () => {
+        tmp(['puff'], 1300);
+        setTimeout(() => { el.classList.add('talk'); prop('', 'mdm-gas', 1700, 'left:55%;top:36%'); say1('БУЕ-Е-ЕРП!', 66, 14, 'big'); tmp(['spin'], 1200); }, 1300);
+        setTimeout(() => { el.classList.remove('talk'); tmp(['blush', 'happy'], 1800); say1('ой, вибачте', 66, 22); }, 2400); return 4400;
+      },
+      // 🤢 ригає (мультяшно): зеленіє, хитається — і бульк
+      puke: () => {
+        el.classList.add('sick'); say1('ой-ой…', 66, 16);
+        setTimeout(() => { tmp(['puff'], 900); }, 1300);
+        setTimeout(() => { el.classList.add('talk'); prop('', 'mdm-puke', 1500, ''); setTimeout(() => prop('', 'mdm-puddle', 3300, `left:${opts.corner === 'br' ? 0 : 58}%`), 450); }, 2200);
+        setTimeout(() => { el.classList.remove('talk', 'sick'); tmp(['blush'], 1600); say1('фух… вже краще', 66, 20); }, 3700); return 5600;
+      },
+      // 💦 плює насінину далеко
+      spit: () => {
+        tmp(['puff'], 1000);
+        setTimeout(() => {
+          const dir = opts.corner === 'br' ? -1 : 1, s1 = prop('', 'mdm-spit', 1200, 'left:58%;top:38%');
+          s1.style.setProperty('--dx', dir * (360 + Math.random() * 220) + 'px'); s1.style.setProperty('--dy', '210px');
+          el.classList.add('talk'); setTimeout(() => el.classList.remove('talk'), 300); say1('Тьфу!', 70, 18);
+          setTimeout(() => say1('дзинь!', dir > 0 ? 260 : -160, 86), 1100);
+        }, 1000); return 2900;
+      },
+      // 😵 гикає
+      hiccup: () => { tmp(['hic'], 3700); for (let i = 0; i < 4; i++) setTimeout(() => say1('ік!', 64 + Math.random() * 10, 18 + Math.random() * 8), 650 + i * 900); return 4000; },
+      // 🤳 селфі зі спалахом
+      selfie: () => {
+        prop('<svg viewBox="0 0 30 52" style="width:100%"><rect x="1.5" y="1.5" width="27" height="49" rx="5" fill="#1d1d24" stroke="#555" stroke-width="2"/><circle cx="15" cy="8" r="3" fill="#6af"/></svg>', 'mdm-phone', 3500, 'left:86%;top:10%;width:14%');
+        tmp(['happy', 'look-r'], 3200);
+        setTimeout(() => { const f = document.createElement('div'); f.className = 'mdm-flashw'; parent.appendChild(f); setTimeout(() => f.remove(), 600); say1('чііз!', 40, 4); }, 1500);
+        return 3700;
+      },
+      // 😗 насвистує
+      whistle: () => { el.classList.add('whistle'); for (let i = 0; i < 6; i++) setTimeout(() => { const n = prop(['♪', '♫'][i % 2], 'mdm-note', 1900, `left:${60 + Math.random() * 10}%;top:${32 + Math.random() * 6}%`); n.className = 'mdm-note'; }, 200 + i * 450); setTimeout(() => el.classList.remove('whistle'), 3000); return 3300; },
       // 🤹 жонглює насінинками
       juggle: () => { el.classList.add('cheer'); const d = prop('<div class="mdm-jug"><i></i></div><div class="mdm-jug" style="animation-delay:-.37s"><i style="animation-delay:-.18s"></i></div><div class="mdm-jug" style="animation-delay:-.74s"><i style="animation-delay:-.36s"></i></div>', '', 4000, 'left:0;top:0;width:100%;height:100%'); setTimeout(() => el.classList.remove('cheer'), 3900); return 4200; },
     };
     // ходить частіше за інше, щоб не стояв на місці
-    const IDLE = ['walk', 'walk', 'walk', 'home', 'look', 'stretch', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee', 'sopilka', 'water', 'sneeze', 'juggle'].map(k => ACTS[k]);
+    const IDLE = ['walk', 'walk', 'walk', 'home', 'look', 'stretch', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee', 'sopilka', 'water', 'sneeze', 'juggle', 'drink', 'eat', 'burp', 'puke', 'spit', 'hiccup', 'selfie', 'whistle'].map(k => ACTS[k]);
     function idle() {
       clearTimeout(idleT);
       if (!alive) return;
@@ -295,6 +378,8 @@
       setTimeout(() => { el.classList.add('look-' + (opts.corner === 'br' ? 'l' : 'r')); setTimeout(() => el.classList.remove('look-l', 'look-r'), 1600); }, 500);
       setTimeout(() => { b.classList.add('out'); setTimeout(() => b.remove(), 650); }, 4600);
     }
+    // коротка репліка-бульбашка біля маскота (x, y — у % від маскота)
+    function say1(text, x, y, cls) { const d = document.createElement('div'); d.className = 'mdm-say' + (cls ? ' ' + cls : ''); d.textContent = text; d.style.left = x + '%'; d.style.top = y + '%'; fx.appendChild(d); setTimeout(() => d.remove(), 1500); return d; }
     function prop(html, cls, ms, style) { const d = document.createElement('div'); d.className = 'mdm-prop ' + (cls || ''); d.innerHTML = html; if (style) d.style.cssText = style; fx.appendChild(d); setTimeout(() => d.remove(), ms); return d; }
     function heart(ch) {
       for (let i = 0; i < 3; i++) setTimeout(() => {

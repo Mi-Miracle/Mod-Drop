@@ -1914,6 +1914,14 @@ app.get('/api/imgfetch', requireUser, async (req, res) => {
   }
 });
 
+// 🎭 трюк маскота на замовлення (стрімер і супер-модератор)
+const MASCOT_ACTS = ['walk', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee', 'sopilka', 'water', 'sneeze', 'juggle', 'drink', 'eat', 'burp', 'puke', 'spit', 'hiccup', 'selfie', 'whistle', 'stretch', 'look'];
+app.post('/api/mascot/act', requireUser, (req, res) => {
+  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  const k = String((req.body || {}).act || '');
+  if (!MASCOT_ACTS.includes(k)) return res.status(400).json({ error: 'Невідомий трюк' });
+  broadcastOverlay('mascotact', { act: k }); res.json({ ok: true });
+});
 app.post('/api/mascot/say', requireUser, async (req, res) => {
   const u = req.user;
   if (!cfg.mascot.enabled) return res.status(400).json({ error: 'Маскот вимкнений' });

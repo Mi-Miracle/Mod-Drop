@@ -329,6 +329,10 @@
   .credit small { opacity: .6; margin-left: 4px; }
   .topbar .logo > div { white-space: nowrap; }
   #setupTop:not(.primary) .hide-sm { display: none; }
+  #setupTop { flex-shrink: 0; }
+  #setupTop .upd-dot { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #c8172b; color: #fff; font-size: 11px; margin-left: -6px; animation: updPulse 1.6s ease-in-out infinite; }
+  @keyframes updPulse { 50% { transform: scale(1.15); } }
+  @media (max-width: 640px) { #setupTop .hide-sm { display: none; } }
   @media (max-width: 1500px) { .topbar .logo small { display: none; } }
   .mycolor { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 99px; background: var(--glass2); border: 1px solid var(--line); cursor: pointer; }
   .mycolor input { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
@@ -404,6 +408,8 @@
   .buddybox #buddyIc svg { width: 28px; height: 34px; display: block; }
   .buddybox select { border: 0; background: transparent; color: var(--text); font: 700 12.5px "Manrope", sans-serif; padding: 4px 2px; max-width: 112px; cursor: pointer; }
   @media (max-width: 640px) { .buddybox select { max-width: 24px; } }
+  .m-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .m-acts button { padding: 6px 10px; font-size: 12.5px; }
   .al-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
   .al-grid .row-switch { padding: 7px 0; cursor: pointer; }
   .al-need { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; background: rgba(255,196,61,.14); border: 1px solid rgba(255,196,61,.45); font-size: 13px; font-weight: 600; }
@@ -1193,6 +1199,8 @@
         <div class="row-switch"><div class="t"><b>Модери можуть показувати й ховати</b><span>Кнопка «🌻 Маскот» у рядку під шапкою в усіх модерів. Куток, розмір і голос — тільки ти</span></div><label class="switch"><input type="checkbox" id="mModsTgl"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>Говорить голосом</b><span>Модери кнопкою «🌻 Сказати» — маскот промовляє голосом з «Озвучки»</span></div><label class="switch"><input type="checkbox" id="mVoice"><span></span></label></div>
         <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="mHello">👋 Привітатися на стрімі</button></div>
+        <div class="lk-row"><b>🎭 Трюк зараз</b></div>
+        <div class="m-acts" id="mActs"></div>
       </div>
 
       <div class="glass card" id="ttsBox" data-group="voice">
@@ -1538,7 +1546,7 @@
       $('obsUrl').value = cfg.urls.overlayLocal;
       $('modUrl').value = cfg.urls.panel;
       if (cfg.isLocal) { $('setupLink').hidden = false; $('setupTop').hidden = false; }
-      if (cfg.updateAvailable) { $('setupTop').classList.add('primary'); $('setupTop').innerHTML = '⬆️ <span class="hide-sm">Є оновлення</span>'; $('setupTop').title = 'Доступна нова версія: відкрий налаштування'; }
+      if (cfg.updateAvailable) { $('setupTop').classList.add('primary', 'has-upd'); $('setupTop').innerHTML = '⚙️ <span class="upd-dot">⬆</span><span class="hide-sm">Є оновлення</span>'; $('setupTop').title = 'Доступна нова версія: відкрий налаштування'; }
       if (!cfg.twitchReady) $('syncBtn').hidden = true;
       initMods();
       initNotify();
@@ -2976,6 +2984,10 @@
     $('mModsTgl').onchange = e => set({ modsToggle: e.target.checked });
     $('mHello').onclick = () => api('/api/mascot/say', { json: { text: 'Привіт усім! Я соняшник цього стріму 🌻' } }).then(() => toast('🌻 Привітався')).catch(e => toast(e.message, true));
     $('mPrev').onclick = () => { mPrev.react('cheer'); };
+    const ACTS = [['drink', '🍵 П\'є'], ['eat', '🥟 Їсть'], ['burp', '😮‍💨 Відригує'], ['puke', '🤢 Ригає'], ['spit', '💦 Плює'], ['hiccup', '😵 Гикає'], ['sneeze', '🤧 Чхає'], ['selfie', '🤳 Селфі'], ['whistle', '😗 Свистить'],
+      ['sopilka', '🎶 Сопілка'], ['water', '🚿 Поливається'], ['juggle', '🤹 Жонглює'], ['dance', '💃 Танцює'], ['butterfly', '🦋 Метелик'], ['bee', '🐝 Бджілка'], ['yawn', '🥱 Позіхає'], ['peek', '🙈 Ховається'], ['walk', '🚶 Гуляє']];
+    $('mActs').innerHTML = ACTS.map(([k, n]) => `<button class="btn ghost" type="button" data-act="${k}">${n}</button>`).join('');
+    $('mActs').onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return; mPrev.act && mPrev.act(b.dataset.act); api('/api/mascot/act', { json: { act: b.dataset.act } }).catch(er => toast(er.message, true)); };
     $('mPrev').title = 'Клацни — і він порадіє';
     api('/api/mascot').then(r => { mCfg = r.mascot; drawMascotCfg(); }).catch(() => {});
   }

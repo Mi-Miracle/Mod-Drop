@@ -5,20 +5,20 @@
   const CSS = `
   .mda { position: absolute; inset: 0; pointer-events: none; z-index: 70; overflow: hidden; font-family: "Philosopher", "Manrope", system-ui, sans-serif; }
   /* рушник з іменем */
-  .mda-towel { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); min-width: 560px; max-width: 1280px; padding: 44px 70px 40px; text-align: center; color: #2b1d13;
+  .mda-towel { position: absolute; left: 50%; top: 36px; transform: translateX(-50%); min-width: 380px; max-width: 860px; padding: 22px 46px 20px; text-align: center; color: #2b1d13;
     background-color: #f2e8d3; background-image: repeating-linear-gradient(0deg, rgba(120,88,48,.07) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(120,88,48,.05) 0 1px, transparent 1px 3px);
-    border: 34px solid transparent; border-left-width: 0; border-right-width: 0; border-image: url(/assets/vyshyvanka.svg) 48 0 round;
-    box-shadow: 0 24px 60px rgba(0,0,0,.5); animation: mdaUnroll .8s cubic-bezier(.2,.9,.3,1) both; }
-  .mda-towel::before, .mda-towel::after { content: ""; position: absolute; top: -34px; bottom: -34px; width: 22px;
+    border: 22px solid transparent; border-left-width: 0; border-right-width: 0; border-image: url(/assets/vyshyvanka.svg) 48 0 round;
+    box-shadow: 0 16px 40px rgba(0,0,0,.45); animation: mdaUnroll .8s cubic-bezier(.2,.9,.3,1) both; }
+  .mda-towel::before, .mda-towel::after { content: ""; position: absolute; top: -22px; bottom: -22px; width: 16px;
     background: repeating-linear-gradient(90deg, #c8172b 0 3px, transparent 3px 6px) top / 100% 18px repeat-y; opacity: .85; }
-  .mda-towel::before { left: -22px; } .mda-towel::after { right: -22px; }
+  .mda-towel::before { left: -16px; } .mda-towel::after { right: -16px; }
   .mda-towel.out { animation: mdaRoll .6s cubic-bezier(.6,0,.9,.4) both; }
-  .mda-t { font: 400 30px/1.1 "Ruslan Display", "Philosopher", sans-serif; letter-spacing: .04em; color: #c8172b; }
-  .mda-n { font-weight: 700; font-size: 64px; line-height: 1.1; margin-top: 8px; word-break: break-word; }
-  .mda-s { font-size: 30px; margin-top: 8px; color: #6a5544; }
-  .mda-m { font-size: 26px; margin-top: 12px; color: #3a2414; font-style: italic; max-width: 1000px; margin-left: auto; margin-right: auto; }
+  .mda-t { font: 400 20px/1.1 "Ruslan Display", "Philosopher", sans-serif; letter-spacing: .04em; color: #c8172b; }
+  .mda-n { font-weight: 700; font-size: 40px; line-height: 1.1; margin-top: 4px; word-break: break-word; }
+  .mda-s { font-size: 21px; margin-top: 4px; color: #6a5544; }
+  .mda-m { font-size: 19px; margin-top: 6px; color: #3a2414; font-style: italic; max-width: 1000px; margin-left: auto; margin-right: auto; }
   .mda-num { display: inline-block; color: #c98a00; font-weight: 700; }
-  .mda.big .mda-n { font-size: 84px; } .mda.big .mda-t { font-size: 44px; }
+  .mda.big .mda-n { font-size: 50px; } .mda.big .mda-t { font-size: 26px; }
   @keyframes mdaUnroll { from { clip-path: inset(0 50% 0 50%); transform: translateX(-50%) translateY(-30px) rotate(-1deg); } to { clip-path: inset(0 0 0 0); transform: translateX(-50%); } }
   @keyframes mdaRoll { to { clip-path: inset(0 50% 0 50%); transform: translateX(-50%) translateY(-20px); opacity: .3; } }
   /* соняшник, що проростає */
@@ -43,7 +43,7 @@
   .mda-p.into { animation-name: mdaInto; }
   @keyframes mdaInto { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 10% { opacity: 1; } 100% { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity: 0; } }
   /* кошик для бітсів */
-  .mda-basket { position: absolute; left: 50%; top: 520px; width: 200px; margin-left: -100px; animation: mdaPop .6s cubic-bezier(.3,1.6,.5,1) .3s both; }
+  .mda-basket { position: absolute; left: 50%; top: 300px; width: 150px; margin-left: -75px; animation: mdaPop .6s cubic-bezier(.3,1.6,.5,1) .3s both; }
   .mda-basket.jig { animation: mdaJig .25s ease-in-out 6; }
   @keyframes mdaPop { from { transform: scale(0); } to { transform: none; } }
   @keyframes mdaJig { 0%,100% { transform: rotate(0); } 50% { transform: rotate(4deg) translateY(4px); } }
@@ -55,7 +55,7 @@
   @keyframes mdaFlap { from { transform: scaleY(1); } to { transform: scaleY(-.35); } }
   @keyframes mdaFlap2 { from { transform: scaleY(.35); } to { transform: scaleY(-1); } }
   /* спалах світла для рейду */
-  .mda-sun { position: absolute; left: 50%; top: 300px; width: 1400px; height: 1400px; margin: -700px 0 0 -700px; border-radius: 50%;
+  .mda-sun { position: absolute; left: 50%; top: 110px; width: 1100px; height: 1100px; margin: -550px 0 0 -550px; border-radius: 50%;
     background: repeating-conic-gradient(from 0deg, rgba(255,210,63,.22) 0 8deg, transparent 8deg 16deg); -webkit-mask: radial-gradient(circle, #000 20%, transparent 65%); mask: radial-gradient(circle, #000 20%, transparent 65%);
     animation: mdaRays 12s linear infinite, mdaFade .8s ease both; }
   @keyframes mdaRays { to { transform: rotate(360deg); } }
@@ -180,7 +180,7 @@
         const k = Math.min(40, 8 + Math.round(Math.sqrt(n)));
         for (let i = 0; i < k; i++) {
           const p = el('i', 'mda-p gold into'); const sx = R(200, 1720);
-          p.style.left = sx + 'px'; p.style.setProperty('--x', (960 - sx + R(-50, 50)) + 'px'); p.style.setProperty('--y', R(600, 640) + 'px');
+          p.style.left = sx + 'px'; p.style.setProperty('--x', (960 - sx + R(-50, 50)) + 'px'); p.style.setProperty('--y', R(370, 400) + 'px');
           p.style.setProperty('--t', R(1.2, 2) + 's'); p.style.setProperty('--d', (.5 + i * .06) + 's'); p.style.setProperty('--r', R(-360, 360) + 'deg');
           L.appendChild(p); setTimeout(() => p.remove(), 6000);
         }
