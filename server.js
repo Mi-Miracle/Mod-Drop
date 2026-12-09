@@ -1787,7 +1787,7 @@ function normPred(d) {
 }
 async function twitchErr(r, what) {
   let m = ''; try { m = (await r.json()).message || ''; } catch {}
-  if (r.status === 401) { bcToken = null; return new UserError('Twitch відмовив. Стрімеру треба ще раз підключити Twitch (Керування → OBS і посилання)'); }
+  if (r.status === 401) { bcToken = null; return new UserError('Twitch відмовив. Стрімеру треба ще раз підключити Twitch (Налаштування дропу → OBS і посилання)'); }
   if (r.status === 403) return new UserError(/scope|permission/i.test(m) ? 'Немає дозволу на прогнози: стрімеру треба ще раз натиснути «Підключити Twitch»' : 'Прогнози доступні лише компаньйонам і партнерам Twitch');
   return new UserError(`Twitch не прийняв ${what}${m ? ': ' + m : ''}`);
 }
@@ -1928,7 +1928,7 @@ async function diagnose() {
   const sc = cfg.bcAuth && cfg.bcAuth.scopes;
   add('twitch', 'Дозволи стрімера', !cfg.bcAuth ? 'warn' : sc && !sc.includes('channel:manage:predictions') ? 'warn' : 'ok',
     !cfg.bcAuth ? 'не підключено' : sc ? sc.join(', ') : 'підключено',
-    !cfg.bcAuth ? 'Потрібні для міток і прогнозів: Керування → OBS і посилання' : sc && !sc.includes('channel:manage:predictions') ? 'Перепідключи Twitch, щоб увімкнути прогнози' : '');
+    !cfg.bcAuth ? 'Потрібні для міток і прогнозів: Налаштування дропу → OBS і посилання' : sc && !sc.includes('channel:manage:predictions') ? 'Перепідключи Twitch, щоб увімкнути прогнози' : '');
   // мережа
   if (cfg.ngrokEnabled) add('net', 'Тунель ngrok', tunnel.status === 'on' ? 'ok' : tunnel.status === 'starting' ? 'warn' : 'bad', tunnel.status === 'on' ? tunnel.url : (tunnel.error || tunnel.status), tunnel.status === 'on' ? '' : 'Перевір authtoken і домен на сторінці налаштувань');
   const pub = publicUrl();
