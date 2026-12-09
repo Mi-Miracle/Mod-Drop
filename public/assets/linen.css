@@ -1,0 +1,126 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   🧵 Тема «Полотно» для панелі: світле лляне полотно, вишитий край карток,
+   живий соняшник, фон за часом доби, монограма «МіМі», стрічка-кнопка.
+   Вмикається класом body.th-linen (за замовчуванням), темна — без нього.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── 🌻 живий соняшник у шапці (працює в обох темах) ── */
+.logo .flower.live-sf { position: relative; width: 34px; height: 40px; display: inline-block; font-size: 0; filter: none; flex: none; }
+.live-sf .stem { position: absolute; left: 50%; bottom: 0; width: 3px; height: 18px; margin-left: -1.5px; border-radius: 2px; background: #3f8d3a; }
+.live-sf .stem::after { content: ""; position: absolute; left: 2px; top: 8px; width: 10px; height: 6px; border-radius: 0 10px 0 10px; background: #4ea845; }
+.live-sf .hd { position: absolute; left: 50%; top: 0; width: 30px; height: 30px; margin-left: -15px; background: url(/assets/sunflower.svg) center / contain no-repeat;
+  transform-origin: 50% 100%; transition: transform 1.2s cubic-bezier(.3, 1.4, .4, 1), filter 1.2s; filter: drop-shadow(0 0 6px rgba(255,197,49,.55)); }
+.live-sf.s-live .hd { animation: sfSway 4.5s ease-in-out infinite; filter: drop-shadow(0 0 10px rgba(255,197,49,.85)); }
+.live-sf.s-off .hd { transform: rotate(32deg) translate(3px, 3px); filter: saturate(.55) brightness(.9); }
+.live-sf.s-pause .hd { transform: rotate(58deg) translate(6px, 6px); filter: saturate(.35) brightness(.8); }
+.live-sf.nod .hd { animation: sfNod .9s ease-in-out 2; }
+@keyframes sfSway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+@keyframes sfNod { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(22deg); } 60% { transform: rotate(-6deg); } }
+
+/* ── монограма «МіМі» ── */
+.logo .mimi { height: 26px; width: auto; display: block; }
+.logo .brand { display: flex; flex-direction: column; gap: 3px; }
+.logo .brand small { line-height: 1; }
+
+/* ── ✖️ вишиті іконки ── */
+svg.xi { width: 22px; height: 22px; flex: none; display: inline-block; vertical-align: -5px; }
+.qb svg.xi { width: 19px; height: 19px; }
+.subtabs svg.xi, .viewtabs svg.xi { width: 18px; height: 18px; vertical-align: -4px; }
+.tabs button.on svg.xi, .seg button.on svg.xi { --x2: #8a0f1d; }
+.qb.panic svg.xi, .qb.ptt.on svg.xi { --x2: #fff; }
+
+/* ── 🎀 «Показати на стрімі» — стрічка ── */
+#sendBtn.ribbon, #mSend.ribbon { position: relative; border-radius: 6px; overflow: visible;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 50%, 100% 100%, 0 100%, 16px 50%); padding-left: 34px; padding-right: 34px;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.15); }
+#sendBtn.ribbon::before, #mSend.ribbon::before { content: ""; position: absolute; left: 22px; right: 22px; top: 6px; bottom: 6px; pointer-events: none;
+  border-top: 1.5px dashed rgba(255,255,255,.6); border-bottom: 1.5px dashed rgba(90,50,0,.3); }
+.flyflower { position: fixed; z-index: 200; width: 46px; height: 46px; margin: -23px 0 0 -23px; pointer-events: none; background: url(/assets/sunflower.svg) center / contain no-repeat;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); animation: flyF 1.15s cubic-bezier(.25, .7, .3, 1) forwards; }
+@keyframes flyF { 0% { transform: translate(0, 0) scale(.4) rotate(0); opacity: 0; } 15% { opacity: 1; transform: translate(0, -20px) scale(1.15) rotate(40deg); }
+  100% { transform: translate(var(--fx, 60px), -260px) scale(.7) rotate(360deg); opacity: 0; } }
+
+/* ── 😴 живі порожні стани ── */
+.ill { display: block; width: 96px; height: auto; margin: 0 auto 6px; color: var(--dim); }
+.ill.sleepy .head { animation: sleepBreath 4s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+.ill.sleepy .zz text { animation: zz 3s ease-in-out infinite; opacity: 0; }
+.ill.sleepy .zz text:nth-child(2) { animation-delay: .6s; } .ill.sleepy .zz text:nth-child(3) { animation-delay: 1.2s; }
+@keyframes sleepBreath { 0%, 100% { transform: rotate(28deg) scale(1); } 50% { transform: rotate(31deg) scale(1.03); } }
+@keyframes zz { 0% { opacity: 0; transform: translate(0, 6px); } 30%, 60% { opacity: .9; } 100% { opacity: 0; transform: translate(6px, -6px); } }
+.ill.basket .head { animation: sfSway 5s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+.empty-ill { text-align: center; padding: 10px 6px; color: var(--dim); font-size: 13px; list-style: none; }
+.screen .empty .ill { color: rgba(255,255,255,.7); width: 110px; }
+
+/* ── 🌅 фон за часом доби ── */
+.bg .tod { position: absolute; inset: 0; pointer-events: none; transition: background 3s; }
+body.tod-morning .bg .tod { background: linear-gradient(180deg, rgba(255,214,200,.28), rgba(255,240,210,.12) 45%, rgba(220,235,255,.18)); }
+body.tod-day .bg .tod { background: radial-gradient(900px 600px at 80% -10%, rgba(255,230,140,.32), transparent 60%); }
+body.tod-evening .bg .tod { background: linear-gradient(180deg, rgba(110,60,160,.35), rgba(255,120,60,.22) 55%, rgba(255,190,90,.18)); }
+body.tod-night .bg .tod { background: linear-gradient(180deg, rgba(8,12,40,.72), rgba(10,14,40,.5) 60%, rgba(20,20,40,.4)); }
+body.tod-night .bg .tod::before { content: ""; position: absolute; inset: 0 0 40% 0; opacity: .9;
+  background-image: radial-gradient(1.5px 1.5px at 10% 20%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 25% 8%, #fff 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 40% 30%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 55% 12%, #fff 50%, transparent 51%),
+    radial-gradient(1.6px 1.6px at 68% 26%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 80% 6%, #fff 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 90% 34%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 33% 44%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 72% 48%, #fff 50%, transparent 51%), radial-gradient(1.4px 1.4px at 5% 50%, #fff 50%, transparent 51%);
+  animation: twinkle 5s ease-in-out infinite alternate; }
+body.tod-night .bg .tod::after { content: ""; position: absolute; right: 9%; top: 7%; width: 56px; height: 56px; border-radius: 50%;
+  box-shadow: inset -14px -6px 0 0 #f6efd0, 0 0 40px rgba(246,239,208,.35); }
+body.tod-day .bg .tod::after { content: ""; position: absolute; right: 8%; top: 5%; width: 90px; height: 90px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,236,160,.85), rgba(255,200,60,.25) 55%, transparent 70%); }
+@keyframes twinkle { from { opacity: .55; } to { opacity: 1; } }
+
+/* ═════════ 🧵 Полотно: тільки в темі th-linen ═════════ */
+body.th-linen .glass:not(.toast) {
+  --text: #2b1d13; --mute: #6a5544; --dim: #8b7763; --glass2: rgba(110, 72, 30, .07); --line: rgba(110, 72, 30, .17);
+  color: var(--text);
+  background-color: #f1e7d1;
+  background-image: repeating-linear-gradient(0deg, rgba(120, 88, 48, .055) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(120, 88, 48, .045) 0 1px, transparent 1px 3px);
+  border: 1px solid rgba(120, 85, 40, .28);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .55);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+/* вишитий край зверху карток */
+body.th-linen .glass.card { position: relative; padding-top: 34px; }
+body.th-linen .glass.card::before { content: ""; position: absolute; left: 14px; right: 14px; top: 10px; height: 15px; pointer-events: none;
+  background: url(/assets/band.svg) 0 0 / auto 100% repeat-x; opacity: .9; }
+body.th-linen .glass.card::after { content: ""; position: absolute; inset: 5px; border-radius: calc(var(--r) - 4px); pointer-events: none;
+  border: 1.5px dashed rgba(200, 23, 43, .28); }
+body.th-linen .topbar, body.th-linen .quickbar, body.th-linen .viewtabs, body.th-linen .subtabs { box-shadow: 0 10px 28px rgba(0,0,0,.28), inset 0 -2px 0 rgba(200,23,43,.18); }
+body.th-linen .card-title { color: #3a2414; }
+body.th-linen .logo small { color: #7a6450; }
+
+/* поля, кнопки, перемикачі на полотні */
+body.th-linen .glass .input, body.th-linen .glass textarea.input, body.th-linen .glass select.input { background-color: #fffaf0; color: #2b1d13; border-color: rgba(110,72,30,.25); }
+body.th-linen .glass .input::placeholder { color: #a08b74; }
+body.th-linen .glass .btn { --b: rgba(110, 72, 30, .08); }
+body.th-linen .glass .btn.ghost { color: #6a5544; }
+body.th-linen .glass .btn.danger { background: rgba(200,23,43,.1); color: #a3121f; border-color: rgba(200,23,43,.35); }
+body.th-linen .glass .seg, body.th-linen .glass .tabs, body.th-linen .glass .posgrid, body.th-linen .glass .pos-auto { background: rgba(110, 72, 30, .09); }
+body.th-linen .glass .switch span { background: rgba(110, 72, 30, .22); }
+body.th-linen .glass .gres, body.th-linen .glass .search, body.th-linen .glass .stat, body.th-linen .glass .appbox .inst, body.th-linen .glass .ttsrow, body.th-linen .glass .tts-eng { background: rgba(255, 250, 238, .65); }
+body.th-linen .glass .gres .row.yt .r, body.th-linen .glass .sres.yt .r, body.th-linen .glass .fav, body.th-linen .glass .posgrid button, body.th-linen .glass .mod { background: rgba(110, 72, 30, .06); }
+body.th-linen .glass .drop { border-color: rgba(110, 72, 30, .35); background: rgba(255, 250, 238, .4); }
+body.th-linen .glass .drop .kbd, body.th-linen .glass .cmds code, body.th-linen .glass .appbox .ios-share { background: rgba(110, 72, 30, .1); }
+body.th-linen .glass .topmods .bar, body.th-linen .glass .rec-meter, body.th-linen .rankchip .pb { background: rgba(110, 72, 30, .14); }
+body.th-linen .glass .mmsg:hover { background: rgba(110, 72, 30, .05); }
+body.th-linen .glass .dcolors button { border-color: rgba(110,72,30,.3); }
+body.th-linen .glass details.help { background: rgba(61,139,255,.08); }
+body.th-linen .glass details.help summary { color: #1f5fc7; }
+body.th-linen .glass details.help code { background: rgba(110,72,30,.1); color: #a3121f; }
+body.th-linen .glass a { color: #b4600a; }
+body.th-linen .glass ::-webkit-scrollbar-thumb { background: rgba(110,72,30,.25); }
+body.th-linen .glass .badge2.tw { color: #6b2fd0; }
+body.th-linen .glass .rpmenu, body.th-linen .glass .hint { color: var(--dim); }
+body.th-linen .mbar { background: rgba(241, 231, 209, .94); border: 1px solid rgba(120,85,40,.3); --text: #2b1d13; --mute: #6a5544; --line: rgba(110,72,30,.17); }
+body.th-linen .mbar .btn:not(.primary) { --b: rgba(110,72,30,.08); color: #2b1d13; }
+/* передпоказ лишається «екраном стріму» — темним */
+body.th-linen .glass .screen { --text: #f6f3ea; color: #f6f3ea; }
+/* тост — темне скло, як було */
+body.th-linen .glass { color-scheme: light; }
+body.th-linen .glass .switch input:checked + span { background: linear-gradient(135deg, var(--sun), var(--sun2)); }
+body.th-linen .glass .user .rl { color: #b4600a; }
+body.th-linen .glass .chip { color: #6a5544; }
+.topbar .logo > .brand { display: flex !important; }
+.logo .mimi { height: 30px; }
+@media (max-width: 640px) { .logo .mimi { height: 24px; } }
