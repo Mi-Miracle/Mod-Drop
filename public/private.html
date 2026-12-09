@@ -40,6 +40,7 @@
   .hint { color: var(--dim); font-size: 11.5px; padding: 0 10px 10px; }
   .embed .hint { padding: 6px 0 0; font-size: 11px; }
   html:has(body.embed) { overflow: hidden; }
+  [hidden] { display: none !important; }
   .soundgate { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: rgba(10,8,16,.75); cursor: pointer; font-weight: 800; color: var(--sun); text-align: center; padding: 10px; }
 </style>
 </head>
@@ -79,15 +80,27 @@
     $('empty').hidden = true; $('close').hidden = false;
     // тут завжди по центру і великим, хай би яке було місце для стріму
     cur = MDRender.render({ ...item, pos: 'center', size: 'xl', scale: 1, cx: undefined, cy: undefined, fx: 'pop' }, $('stage'), { defaultPos: 'center' });
-    if (!audioOk()) $('gate').hidden = false;
+    checkAudio();
     drawList();
   }
   function clear() { if (cur) cur.destroy(true); cur = null; curId = null; $('empty').hidden = false; $('close').hidden = true; drawList(); }
   $('close').onclick = clear;
 
-  const audioOk = () => { const c = MDRender.unlockAudio(); return !c || c.state === 'running'; };
-  $('gate').onclick = () => { MDRender.unlockAudio(); $('gate').hidden = true; if (curId) { const it = feed.find(f => f.id === curId); if (it) show(it); } };
-  document.addEventListener('pointerdown', () => MDRender.unlockAudio(), { once: true });
+  // звук: resume() асинхронний, тож питаємо стан не одразу, а за мить; заглушку ховаємо, щойно звук ожив
+  let gateT = 0;
+  function watchCtx(c) { if (c && !c._mdWatch) { c._mdWatch = true; c.addEventListener('statechange', () => { if (c.state === 'running') $('gate').hidden = true; }); } }
+  function checkAudio() {
+    const c = MDRender.unlockAudio(); watchCtx(c);
+    if (!c || c.state === 'running') { $('gate').hidden = true; return; }
+    clearTimeout(gateT);
+    gateT = setTimeout(() => { if (c.state !== 'running') $('gate').hidden = false; }, 600);
+  }
+  const askGate = e => { if (!e || e.name === 'NotAllowedError') $('gate').hidden = false; };
+  $('gate').onclick = () => {
+    clearTimeout(gateT); MDRender.unlockAudio(); $('gate').hidden = true;
+    const it = curId && feed.find(f => f.id === curId); if (it) { if (cur) cur.destroy(false); cur = MDRender.render({ ...it, pos: 'center', size: 'xl', scale: 1, cx: undefined, cy: undefined, fx: 'pop' }, $('stage'), { defaultPos: 'center' }); }
+  };
+  document.addEventListener('pointerdown', () => { const c = MDRender.unlockAudio(); watchCtx(c); if (!c || c.state === 'running') $('gate').hidden = true; });
 
   const LABEL = i => i.type === 'text' ? (i.title ? i.title + ' — ' : '') + (i.text || '')
     : i.type === 'audio' ? '🎵 ' + (i.artist ? i.artist + ' — ' : '') + (i.title || '')
@@ -149,7 +162,7 @@
         t.audio = new Audio(); t.audio.src = URL.createObjectURL(t.ms);
         if ($('sink').value && t.audio.setSinkId) t.audio.setSinkId($('sink').value).catch(() => {});
         t.ms.addEventListener('sourceopen', () => { try { t.sb = t.ms.addSourceBuffer(d.mime); t.sb.mode = 'sequence'; t.sb.addEventListener('updateend', () => pump(t)); pump(t); } catch { t.ms = null; } });
-        t.audio.play().catch(() => { $('gate').hidden = false; });
+        t.audio.play().catch(askGate);
       }
       try { parent !== window && parent.postMessage({ md: 'private', id: 'ptt' }, location.origin); } catch {}
       talkBanner();
@@ -179,7 +192,7 @@
       else if (t.all.length) {   // запасний варіант: програти весь запис
         const a = new Audio(URL.createObjectURL(new Blob(t.all, { type: t.mime.split(';')[0] })));
         if ($('sink').value && a.setSinkId) a.setSinkId($('sink').value).catch(() => {});
-        a.play().catch(() => { $('gate').hidden = false; });
+        a.play().catch(askGate);
       }
     });
 
@@ -190,7 +203,7 @@
       sayQ = sayQ.then(() => new Promise(done => {
         const a = new Audio(d.src); MDRender.setSink($('sink').value); if (a.setSinkId && $('sink').value) a.setSinkId($('sink').value).catch(() => {});
         a.onended = a.onerror = () => done();
-        a.play().catch(() => { $('gate').hidden = false; done(); });
+        a.play().catch(e => { askGate(e); done(); });
         setTimeout(done, 30000);
       }));
     });
