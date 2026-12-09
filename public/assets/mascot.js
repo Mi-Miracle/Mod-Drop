@@ -57,6 +57,54 @@
   .mdm-bug .wing { transform-box: fill-box; transform-origin: 100% 50%; animation: mdm-flap .14s ease-in-out infinite alternate; }
   .mdm-bug .wing.r { transform-origin: 0 50%; }
   .mdm-heart { position: absolute; left: 50%; top: 8%; font-size: 34px; animation: mdm-heart 1.6s ease-out forwards; }
+  /* 🌙 вечірній режим: ковпак і ліхтарик */
+  .mdm-cap, .mdm-lamp { opacity: 0; transition: opacity .8s; }
+  .mdm.night .mdm-cap, .mdm.night .mdm-lamp { opacity: 1; }
+  .mdm.night .mdm-glow { animation: mdm-glow 2.4s ease-in-out infinite; }
+  @keyframes mdm-glow { 0%,100% { opacity: .25; } 50% { opacity: .55; } }
+  /* 🌦 погода над маскотом */
+  .mdm-wx { position: absolute; left: 50%; bottom: 78%; width: 170%; margin-left: -85%; height: 120%; pointer-events: none; }
+  .mdm-cloud { position: absolute; left: 12%; right: 12%; top: 0; height: 34%; animation: mdm-cloud 6s ease-in-out infinite; }
+  .mdm-cloud svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 6px 8px rgba(0,0,0,.25)); }
+  @keyframes mdm-cloud { 0%,100% { transform: translateX(-8px); } 50% { transform: translateX(8px); } }
+  .mdm-drops { position: absolute; left: 18%; right: 18%; top: 26%; bottom: -150%; overflow: hidden; }
+  .mdm-drops i { position: absolute; top: -10%; left: var(--l); width: 2.5px; height: 18px; border-radius: 2px; background: linear-gradient(transparent, #9cc8ff); animation: mdm-rain var(--d) linear var(--dl) infinite; }
+  .mdm-wx.snow .mdm-drops i { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 4px rgba(255,255,255,.8); animation-name: mdm-snow; }
+  @keyframes mdm-rain { from { transform: translateY(0); } to { transform: translateY(520px); } }
+  @keyframes mdm-snow { 0% { transform: translate(0,0); } 50% { transform: translate(10px,260px); } 100% { transform: translate(-6px,520px); } }
+  .mdm-wx.storm .mdm-flash { position: absolute; left: 30%; top: 22%; width: 40px; height: 90px; background: #fff27a; clip-path: polygon(40% 0, 100% 0, 60% 40%, 90% 40%, 20% 100%, 40% 52%, 10% 52%); opacity: 0; animation: mdm-bolt 5s linear infinite; filter: drop-shadow(0 0 10px #fff27a); }
+  @keyframes mdm-bolt { 0%, 86%, 92%, 100% { opacity: 0; } 87%, 91% { opacity: 1; } }
+  .mdm-sunr { position: absolute; left: 50%; top: 30%; width: 260px; height: 260px; margin-left: -130px; border-radius: 50%;
+    background: repeating-conic-gradient(rgba(255,214,80,.35) 0 10deg, transparent 10deg 22deg); -webkit-mask: radial-gradient(circle, #000 30%, transparent 70%); mask: radial-gradient(circle, #000 30%, transparent 70%); animation: mdm-spin 20s linear infinite; }
+  .mdm-fog { position: absolute; left: -10%; right: -10%; bottom: -150%; height: 70%; background: linear-gradient(transparent, rgba(230,236,245,.55) 40%, rgba(230,236,245,.65)); filter: blur(6px); animation: mdm-cloud 8s ease-in-out infinite; }
+  /* 🌺 друзі маскота — квіточки модерів */
+  .mdm-buddy { position: absolute; bottom: 0; width: 46%; z-index: 2; animation: mdm-sprout .9s cubic-bezier(.3,1.5,.5,1) both; transform-origin: 50% 100%; }
+  .mdm.bl .mdm-buddy { left: 92%; } .mdm.br .mdm-buddy { right: 92%; }
+  .mdm-buddy svg { width: 100%; height: auto; display: block; overflow: visible; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
+  .mdm-buddy .bb { transform-origin: 50% 100%; animation: mdm-hop .5s ease-in-out 1.1s 5; }
+  .mdm-buddy .arm { transform-box: fill-box; transform-origin: 0 50%; animation: mdm-bwave .3s ease-in-out 1s 10 alternate; }
+  .mdm-buddy.out { animation: mdm-unsprout .6s ease-in both; }
+  .mdm-tag { position: absolute; left: 50%; bottom: 104%; transform: translateX(-50%); white-space: nowrap; padding: 4px 12px; border-radius: 99px; background: #fffdf5; color: #2a1d00; font: 800 17px "Manrope", "Segoe UI", sans-serif; box-shadow: 0 6px 16px rgba(0,0,0,.3); animation: mdm-tag .4s cubic-bezier(.3,1.6,.5,1) .6s both; }
+  @keyframes mdm-sprout { from { transform: scale(.1, 0); } to { transform: none; } }
+  @keyframes mdm-unsprout { to { transform: scale(.1, 0); } }
+  @keyframes mdm-bwave { from { transform: rotate(10deg); } to { transform: rotate(-40deg); } }
+  @keyframes mdm-tag { from { opacity: 0; transform: translateX(-50%) translateY(10px) scale(.6); } }
+  /* нові витівки: сопілка, поливання, чхання, жонглювання */
+  .mdm-prop { position: absolute; pointer-events: none; }
+  .mdm-note { position: absolute; font: 800 28px serif; color: #2f5fb3; animation: mdm-note 1.8s ease-out forwards; }
+  @keyframes mdm-note { 0% { opacity: 0; transform: translate(0,0) rotate(0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(60px,-120px) rotate(25deg); } }
+  .mdm-can { left: 18%; top: -10%; width: 46%; animation: mdm-can 3s ease-in-out both; transform-origin: 80% 60%; }
+  @keyframes mdm-can { 0% { opacity: 0; transform: translateY(-30px) rotate(0); } 15% { opacity: 1; transform: rotate(0); } 30%, 75% { transform: rotate(-35deg); } 90% { opacity: 1; transform: rotate(0); } 100% { opacity: 0; transform: translateY(-30px); } }
+  .mdm-wdrop { position: absolute; width: 6px; height: 11px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: #7fc0ff; animation: mdm-wdrop .7s ease-in forwards; }
+  @keyframes mdm-wdrop { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(90px); } }
+  .mdm.sneeze .mdm-head { animation: mdm-sneeze .7s ease-in-out; }
+  @keyframes mdm-sneeze { 0%,100% { transform: rotate(0); } 40% { transform: rotate(-10deg) translateY(-4px); } 55% { transform: rotate(14deg) translateY(4px); } }
+  .mdm-petal { position: absolute; left: 50%; top: 12%; width: 18px; height: 40px; border-radius: 50%; background: #ffc531; border: 2px solid #e59a00; animation: mdm-petal 2.4s ease-out forwards; }
+  @keyframes mdm-petal { 0% { transform: rotate(20deg); } 100% { transform: translate(120px, 210px) rotate(400deg); opacity: 0; } }
+  .mdm-jug { position: absolute; left: 50%; top: -6%; width: 0; height: 0; animation: mdm-jugx 1.1s ease-in-out infinite alternate; }
+  .mdm-jug i { position: absolute; width: 14px; height: 22px; margin: -11px 0 0 -7px; border-radius: 50% 50% 46% 46%; background: linear-gradient(90deg, #2a1708 0 30%, #f1e6cf 30% 40%, #2a1708 40% 60%, #f1e6cf 60% 70%, #2a1708 70%); animation: mdm-jugy .55s cubic-bezier(.3,0,.7,1) infinite alternate; }
+  @keyframes mdm-jugx { from { transform: translateX(-46px); } to { transform: translateX(46px); } }
+  @keyframes mdm-jugy { from { transform: translateY(40px) rotate(0); } to { transform: translateY(-70px) rotate(220deg); } }
   @keyframes mdm-hop { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-14px) rotate(3deg); } }
   @keyframes mdm-stretch { 0%,100% { transform: scaleY(1); } 40%,60% { transform: scaleY(1.09) scaleX(.96); } }
   @keyframes mdm-dance { 0%,100% { transform: rotate(-9deg) translateY(0); } 25% { transform: rotate(0) translateY(-18px); } 50% { transform: rotate(9deg) translateY(0); } 75% { transform: rotate(0) translateY(-10px); } }
@@ -102,7 +150,12 @@
         <path class="mdm-closed" d="M79 88 Q86 93 93 88 M107 88 Q114 93 121 88" stroke="#1b0f05" stroke-width="3" fill="none" stroke-linecap="round"/>
         <path class="mdm-mouth" d="M88 104 Q100 116 112 104" stroke="#1b0f05" stroke-width="3.5" fill="none" stroke-linecap="round"/>
         <ellipse class="mdm-mouthO" cx="100" cy="108" rx="9" ry="8" fill="#3a1606"/>
+        <g class="mdm-cap"><path d="M58 70 C 62 36, 96 22, 128 34 C 150 42, 160 30, 166 14 C 168 40, 150 58, 142 66 C 120 58, 84 58, 58 70 Z" fill="#2f5fb3" stroke="#1d3f7a" stroke-width="2.5"/>
+          <path d="M56 72 C 84 58, 120 58, 146 68" stroke="#fff6d6" stroke-width="9" stroke-linecap="round" fill="none"/>
+          <circle cx="90" cy="46" r="2.6" fill="#ffe27a"/><circle cx="114" cy="40" r="2.2" fill="#ffe27a"/><circle cx="134" cy="52" r="2" fill="#ffe27a"/><circle cx="166" cy="12" r="9" fill="#fff6d6"/></g>
       </g>
+      <g class="mdm-lamp"><path d="M170 176 L172 196" stroke="#5a3a10" stroke-width="2"/><circle class="mdm-glow" cx="172" cy="212" r="26" fill="#ffd66b" opacity=".35"/>
+        <rect x="162" y="196" width="20" height="26" rx="5" fill="#ffe9a8" stroke="#7a4f10" stroke-width="3"/><path d="M160 196 h24 M160 222 h24" stroke="#7a4f10" stroke-width="4" stroke-linecap="round"/><circle cx="172" cy="209" r="5" fill="#ffb21c"/></g>
       <g class="mdm-zzz" font-family="Manrope, sans-serif" font-weight="800" fill="#cfe7ff"><text x="140" y="50" font-size="22">z</text><text x="152" y="34" font-size="28">z</text><text x="166" y="16" font-size="34">Z</text></g>
     </g></g></svg>`;
   }
@@ -173,9 +226,26 @@
       peek: () => { tmp(['peek'], 1400); setTimeout(() => react('drop'), 1450); return 3200; },
       butterfly: () => bug('butterfly'),
       bee: () => bug('bee'),
+      // 🎶 грає на сопілці — летять нотки
+      sopilka: () => {
+        prop('<svg viewBox="0 0 120 20" style="width:100%"><rect x="0" y="4" width="120" height="12" rx="6" fill="#c8924d" stroke="#7a4f1c" stroke-width="2"/><circle cx="40" cy="10" r="2.5" fill="#3a2410"/><circle cx="58" cy="10" r="2.5" fill="#3a2410"/><circle cx="76" cy="10" r="2.5" fill="#3a2410"/><circle cx="94" cy="10" r="2.5" fill="#3a2410"/></svg>', '', 4200, 'left:48%;top:39%;width:58%;transform:rotate(18deg);transform-origin:0 50%');
+        el.classList.add('happy');
+        for (let i = 0; i < 7; i++) setTimeout(() => { const n = prop(['♪', '♫', '♩'][i % 3], 'mdm-note', 1900, `left:${78 + Math.random() * 10}%;top:${28 + Math.random() * 8}%`); n.className = 'mdm-note'; }, 300 + i * 500);
+        setTimeout(() => el.classList.remove('happy'), 4100); return 4300;
+      },
+      // 🚿 поливає себе з лійки, потім обтрушується
+      water: () => {
+        prop('<svg viewBox="0 0 100 70" style="width:100%;overflow:visible"><path d="M20 30 h46 v34 h-46z" fill="#4c9be8" stroke="#2b6cb0" stroke-width="3"/><path d="M66 38 L96 18" stroke="#2b6cb0" stroke-width="7" stroke-linecap="round"/><path d="M22 30 C 22 8, 64 8, 64 30" stroke="#2b6cb0" stroke-width="5" fill="none"/></svg>', 'mdm-can', 3100);
+        for (let i = 0; i < 14; i++) setTimeout(() => prop('', 'mdm-wdrop', 800, `left:${60 + Math.random() * 14}%;top:${2 + Math.random() * 6}%`), 900 + i * 110);
+        setTimeout(() => tmp(['spin', 'happy'], 1500), 2700); return 4300;
+      },
+      // 🤧 чхає — пелюстка відлітає
+      sneeze: () => { tmp(['sneeze'], 800); setTimeout(() => prop('', 'mdm-petal', 2500), 380); setTimeout(() => tmp(['happy'], 900), 900); return 2600; },
+      // 🤹 жонглює насінинками
+      juggle: () => { el.classList.add('cheer'); const d = prop('<div class="mdm-jug"><i></i></div><div class="mdm-jug" style="animation-delay:-.37s"><i style="animation-delay:-.18s"></i></div><div class="mdm-jug" style="animation-delay:-.74s"><i style="animation-delay:-.36s"></i></div>', '', 4000, 'left:0;top:0;width:100%;height:100%'); setTimeout(() => el.classList.remove('cheer'), 3900); return 4200; },
     };
     // ходить частіше за інше, щоб не стояв на місці
-    const IDLE = ['walk', 'walk', 'walk', 'home', 'look', 'stretch', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee'].map(k => ACTS[k]);
+    const IDLE = ['walk', 'walk', 'walk', 'home', 'look', 'stretch', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee', 'sopilka', 'water', 'sneeze', 'juggle'].map(k => ACTS[k]);
     function idle() {
       clearTimeout(idleT);
       if (!alive) return;
@@ -189,7 +259,43 @@
       el.classList.remove('bl', 'br'); el.classList.add(opts.corner === 'br' ? 'br' : 'bl');
       el.style.width = (SIZES[opts.size] || SIZES.m) + 'px';
       el.classList.toggle('off', !opts.enabled);
+      nightTick(); drawWeather();
     }
+    // 🌙 ніч: з години «from» до «to» (за годинником ПК, де відкритий OBS)
+    const isNight = () => { const n = opts.night; if (!n || !n.enabled) return false; const h = new Date().getHours(), f = +n.from, t = +n.to; return f > t ? (h >= f || h < t) : (h >= f && h < t); };
+    const nightTick = () => { const v = isNight(); el.classList.toggle('night', v); if (opts.onNight) opts.onNight(v); };
+    const nightT = setInterval(nightTick, 60000);
+    // 🌦 погода над головою
+    let wxKey = '';
+    function drawWeather() {
+      const w = opts.weather || {}, k = w.enabled === false ? '' : (w.kind || '') + (w.isDay ? 'd' : 'n');
+      if (k === wxKey) return; wxKey = k;
+      const old = walk.querySelector('.mdm-wx'); if (old) old.remove();
+      if (!w.kind || w.enabled === false) return;
+      const x = document.createElement('div'); x.className = 'mdm-wx ' + w.kind;
+      const cloud = c => `<div class="mdm-cloud"><svg viewBox="0 0 200 80"><path d="M40 70 C 10 70, 8 36, 36 34 C 40 10, 80 4, 96 26 C 110 8, 150 12, 152 40 C 186 38, 190 70, 160 70 Z" fill="${c}" stroke="rgba(0,0,0,.12)" stroke-width="2"/></svg></div>`;
+      if (w.kind === 'clear') { if (w.isDay) x.innerHTML = '<div class="mdm-sunr"></div>'; else return; }
+      else if (w.kind === 'fog') x.innerHTML = '<div class="mdm-fog"></div>';
+      else if (w.kind === 'clouds') x.innerHTML = cloud('#e6ecf5');
+      else {
+        const n = w.kind === 'snow' ? 18 : 26;
+        let d = ''; for (let i = 0; i < n; i++) d += `<i style="--l:${Math.random() * 100}%;--d:${(w.kind === 'snow' ? 3.5 : .8) + Math.random() * (w.kind === 'snow' ? 2.5 : .5)}s;--dl:${-Math.random() * 4}s"></i>`;
+        x.innerHTML = cloud(w.kind === 'storm' ? '#7b8499' : w.kind === 'snow' ? '#eef3fa' : '#c9d3e2') + `<div class="mdm-drops">${d}</div>` + (w.kind === 'storm' ? '<div class="mdm-flash"></div>' : '');
+      }
+      walk.insertBefore(x, walk.firstChild);
+    }
+    // 🌺 друг-квіточка модера проростає поруч, махає й ховається
+    function buddy(kind, name) {
+      if (!opts.enabled || !window.MDBuddies) return;
+      const old = walk.querySelector('.mdm-buddy'); if (old) old.remove();
+      const b = document.createElement('div'); b.className = 'mdm-buddy';
+      b.innerHTML = MDBuddies.svg(kind);
+      if (name) { const t = document.createElement('div'); t.className = 'mdm-tag'; t.textContent = name; b.appendChild(t); }
+      walk.appendChild(b);
+      setTimeout(() => { el.classList.add('look-' + (opts.corner === 'br' ? 'l' : 'r')); setTimeout(() => el.classList.remove('look-l', 'look-r'), 1600); }, 500);
+      setTimeout(() => { b.classList.add('out'); setTimeout(() => b.remove(), 650); }, 4600);
+    }
+    function prop(html, cls, ms, style) { const d = document.createElement('div'); d.className = 'mdm-prop ' + (cls || ''); d.innerHTML = html; if (style) d.style.cssText = style; fx.appendChild(d); setTimeout(() => d.remove(), ms); return d; }
     function heart(ch) {
       for (let i = 0; i < 3; i++) setTimeout(() => {
         const h = document.createElement('div'); h.className = 'mdm-heart'; h.textContent = ch;
@@ -241,7 +347,7 @@
     }
     set(opts);
     const act = k => { if (ACTS[k] && opts.enabled && !sleeping) busy = Date.now() + ACTS[k](); };
-    return { el, set, say, react, sleep, walkTo, act, destroy: () => { alive = false; clearTimeout(idleT); clearTimeout(bubbleT); clearTimeout(reactT); el.remove(); } };
+    return { el, set, say, react, sleep, walkTo, act, buddy, isNight, destroy: () => { alive = false; clearInterval(nightT); clearTimeout(idleT); clearTimeout(bubbleT); clearTimeout(reactT); el.remove(); } };
   }
 
   window.MDMascot = { create };

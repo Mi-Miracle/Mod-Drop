@@ -100,6 +100,12 @@ const DEFAULTS = () => ({
   countdownBar: true,     // ⏳ смужка відліку / прогресу на дропах
   qrLinks: true,          // 🔳 QR-код на статтях і відео з посилання
   alerts: { follow: true, sub: true, gift: true, raid: true, bits: true, mascot: true, modchat: true, volume: 70 },   // 🎉 реакції на події
+  field: { enabled: true, size: 'm', drops: true },     // 🌾 поле, що росте за стрім
+  goal: { enabled: false, type: 'follow', target: 20, title: 'Ціль на сьогодні', count: 0, pos: 'tc', resetOnLive: false },   // 🧶 ціль-вишивка
+  weather: { enabled: false, city: '', name: '', lat: null, lon: null },   // 🌦 справжня погода над маскотом
+  night: { enabled: false, from: 22, to: 6 },           // 🌙 вечірній маскот
+  buddiesOn: true, buddies: {},                         // 🌺 друзі маскота: login → квіточка
+  session: null,                                        // статистика поточного стріму (для поля й титрів)
   avoidZones: [],         // 🚫 зони, які плашки оминають: [{x,y,w,h}] у частках екрана 1920×1080
   cardStyle: 'vysh',      // 🪡 «вишиванка» або 'classic'
   cardFont: 'ruslan',     // 🔤 classic | philosopher | ruslan | marck | custom
@@ -117,7 +123,7 @@ const DEFAULT_TEMPLATES = () => [
   ['💸 Донат!', 'Тобі задонатили, глянь сповіщення'],
   ['⏰ Час перерви?', 'Ти вже довго без перерви 🙂'],
 ].map(([title, text], i) => ({ id: 'd' + i, title, text, by: '' }));
-const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear', 'request', 'replay', 'clip'];
+const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear', 'request', 'replay', 'clip', 'credits'];
 const CONTROL_ACTIONS = [...HOTKEY_ACTIONS, 'resume', 'pauseon', 'on', 'off'];
 
 // ───────────────────────── Runtime-стан ─────────────────────────
@@ -160,6 +166,15 @@ function fireAlert(a, test) {
   if (!cfg || (!test && !cfg.alerts[a.kind])) return;
   const out = { ...a, name: String(a.name || '').slice(0, 40), message: a.message ? String(a.message).slice(0, 200) : '', volume: cfg.alerts.volume, mascot: cfg.alerts.mascot, test: !!test };
   broadcastOverlay('alert', out);
+  if (!test) {
+    const S = cfg.session, nm = out.anonymous ? 'Анонім' : out.name;
+    if (a.kind === 'follow') { S.follows.push({ name: nm }); plant('follow', nm); goalAdd('follow', 1); }
+    else if (a.kind === 'sub') { S.subs.push({ name: nm, months: a.months || 1 }); plant('sub', nm); goalAdd('sub', 1); }
+    else if (a.kind === 'gift') { S.gifts.push({ name: nm, amount: a.amount }); for (let i = 0; i < Math.min(8, a.amount || 1); i++) plant('gift', i ? '' : nm); goalAdd('sub', a.amount || 1); }
+    else if (a.kind === 'raid') { S.raids.push({ name: nm, amount: a.amount }); plant('raid', nm); }
+    else if (a.kind === 'bits') { S.bits.push({ name: nm, amount: a.amount }); plant('bits', nm); goalAdd('bits', a.amount || 1); }
+    persistSoon();
+  }
   console.log('🎉', ALERT_LINE[a.kind] ? ALERT_LINE[a.kind](out) : a.kind, test ? '(тест)' : '');
   if (!test && cfg.alerts.modchat && a.kind !== 'follow') chatSystem({ ...chanBy() }, ALERT_LINE[a.kind](out), { kind: 'alert' });
 }
@@ -225,6 +240,13 @@ function sanitizeConfig(input, base) {
     c.predictMods = c.predictMods !== false;
     c.countdownBar = c.countdownBar !== false;
     c.qrLinks = c.qrLinks !== false;
+    { const f = c.field || {}; c.field = { enabled: f.enabled !== false, size: ['s', 'm', 'l'].includes(f.size) ? f.size : 'm', drops: f.drops !== false }; }
+    { const g = c.goal || {}; c.goal = { enabled: !!g.enabled, type: ['follow', 'sub', 'bits', 'drop'].includes(g.type) ? g.type : 'follow', target: Math.min(100000, Math.max(1, Math.round(Number(g.target) || 20))), title: String(g.title ?? 'Ціль на сьогодні').slice(0, 60), count: Math.max(0, Math.round(Number(g.count) || 0)), pos: ['tl', 'tc', 'tr'].includes(g.pos) ? g.pos : 'tc', resetOnLive: !!g.resetOnLive }; }
+    { const w = c.weather || {}; c.weather = { enabled: !!w.enabled, city: String(w.city || '').slice(0, 80), name: String(w.name || '').slice(0, 120), lat: Number.isFinite(w.lat) ? w.lat : null, lon: Number.isFinite(w.lon) ? w.lon : null }; }
+    { const n = c.night || {}; const hr = (v, d) => { v = Math.round(Number(v)); return Number.isFinite(v) && v >= 0 && v <= 23 ? v : d; }; c.night = { enabled: !!n.enabled, from: hr(n.from, 22), to: hr(n.to, 6) }; }
+    c.buddiesOn = c.buddiesOn !== false;
+    c.buddies = c.buddies && typeof c.buddies === 'object' ? Object.fromEntries(Object.entries(c.buddies).filter(([k, v]) => /^\w{1,40}$/.test(k) && BUDDY_KINDS.includes(v)).slice(0, 500)) : {};
+    c.session = cleanSession(c.session);
     { const a = c.alerts && typeof c.alerts === 'object' ? c.alerts : {}; c.alerts = { follow: a.follow !== false, sub: a.sub !== false, gift: a.gift !== false, raid: a.raid !== false, bits: a.bits !== false, mascot: a.mascot !== false, modchat: a.modchat !== false, volume: Math.min(100, Math.max(0, Math.round(Number(a.volume ?? 70)))) }; }
     c.avoidZones = cleanZones(c.avoidZones);
     c.cardStyle = ['vysh', 'classic'].includes(c.cardStyle) ? c.cardStyle : 'vysh';
@@ -372,6 +394,7 @@ function applyExtras(prev) {
   if (!prev || JSON.stringify(prev.hotkeys) !== JSON.stringify(cfg.hotkeys)) hotkeys.start(cfg.hotkeys);
   if (cfg.chatCommands && cfg.channel) chat.start(cfg.channel); else chat.stop();
   syncEventSub();
+  pollWeather();
   if (!prev) setTimeout(probeObs, 3000);
 }
 
@@ -446,6 +469,8 @@ function publicState() {
     autoLive: cfg ? cfg.autoLive : null,
     countdownBar: cfg ? cfg.countdownBar : true,
     qrLinks: cfg ? cfg.qrLinks : true,
+    scene: cfg ? { field: cfg.field, flowers: cfg.session.flowers.length, goal: cfg.goal, weather: { ...cfg.weather, kind: wx.kind, temp: wx.temp, isDay: wx.isDay, error: wx.error }, night: cfg.night, buddiesOn: cfg.buddiesOn, credits: creditsOn,
+      session: { start: cfg.session.start, follows: cfg.session.follows.length, subs: cfg.session.subs.length, raids: cfg.session.raids.length, drops: cfg.session.drops } } : null,
     alerts: cfg ? { ...cfg.alerts, status: evs.status, error: evs.error, active: evs.active, needReconnect: !!(cfg.bcAuth && !ALERT_SCOPES.every(x => (cfg.bcAuth.scopes || []).includes(x))), connected: !!cfg.bcAuth } : null,
     look: cfg ? { style: cfg.cardStyle, font: cfg.cardFont, fontV: cfg.customFont ? cfg.customFont.v : '', fontName: cfg.customFont ? cfg.customFont.name : '', season: seasonNow(), seasonal: cfg.seasonal, birthday: cfg.channelBirthday, ranks: cfg.ranks } : null,
     avoidZones: cfg ? cfg.avoidZones : [],
@@ -453,6 +478,61 @@ function publicState() {
     clipNeedsReconnect: !!(cfg && cfg.bcAuth && !(cfg.bcAuth.scopes && cfg.bcAuth.scopes.includes('clips:edit'))),
   };
 }
+// 🌺 квіточки-друзі модерів (той самий список, що в public/assets/buddies.js)
+const BUDDY_KINDS = ['mak', 'voloshka', 'kalyna', 'romashka', 'tulip', 'chornobryvtsi', 'barvinok', 'konvalia'];
+const autoBuddy = login => { let h = 0; for (const c of String(login || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return BUDDY_KINDS[h % BUDDY_KINDS.length]; };
+const buddyOf = login => (cfg.buddies[login] || autoBuddy(login));
+// 📊 статистика поточного стріму: хто зафоловив, підписався, рейдив, хто з модерів надсилав — для поля й титрів
+function newSession() { return { start: Date.now(), follows: [], subs: [], gifts: [], raids: [], bits: [], mods: {}, drops: 0, flowers: [] }; }
+function cleanSession(x) {
+  if (!x || typeof x !== 'object') return newSession();
+  const arr = (a, n) => (Array.isArray(a) ? a.slice(-n) : []);
+  return { start: Number(x.start) || Date.now(), follows: arr(x.follows, 300), subs: arr(x.subs, 300), gifts: arr(x.gifts, 200), raids: arr(x.raids, 50), bits: arr(x.bits, 200),
+    mods: x.mods && typeof x.mods === 'object' ? x.mods : {}, drops: Number(x.drops) || 0, flowers: arr(x.flowers, 160) };
+}
+const fieldState = () => ({ enabled: cfg.field.enabled, size: cfg.field.size, flowers: cfg.session.flowers });
+function plant(k, n) {
+  if (!cfg.field.enabled && k !== 'x') { /* поле вимкнене — квіти все одно садимо, щоб з'явились, коли ввімкнуть */ }
+  const f = { k, n: String(n || '').slice(0, 30) };
+  cfg.session.flowers.push(f); if (cfg.session.flowers.length > 160) cfg.session.flowers = cfg.session.flowers.slice(-160);
+  broadcastOverlay('fieldadd', f); persistSoon();
+}
+const goalState = () => ({ ...cfg.goal });
+function goalAdd(type, n) {
+  if (!cfg.goal.enabled || cfg.goal.type !== type) return;
+  cfg.goal.count += Math.max(1, n || 1); persistSoon(); broadcastOverlay('goal', goalState()); broadcastPanels();
+}
+function resetSession() {
+  cfg.session = newSession();
+  if (cfg.goal.resetOnLive) cfg.goal.count = 0;
+  persistSoon(); broadcastOverlay('field', fieldState()); broadcastOverlay('goal', goalState()); broadcastPanels();
+}
+function creditsData() {
+  const S = cfg.session, mins = Math.round((Date.now() - S.start) / 60000);
+  const mods = Object.entries(S.mods).map(([login, m]) => ({ name: m.name || login, count: m.count })).sort((a, b) => b.count - a.count);
+  return { title: 'Дякую, що були поруч!', sub: `${cfg.channel} · ${mins >= 60 ? Math.floor(mins / 60) + ' год ' : ''}${mins % 60} хв разом`,
+    follows: S.follows.map(x => ({ name: x.name })), subs: S.subs, gifts: S.gifts, raids: S.raids, bits: S.bits, mods };
+}
+let creditsOn = false;
+function showCredits(on) {
+  creditsOn = on == null ? !creditsOn : !!on;
+  if (creditsOn) broadcastOverlay('credits', creditsData()); else broadcastOverlay('creditsoff', {});
+  broadcastPanels();
+}
+// 🌦 погода (Open-Meteo, без ключів): раз на 15 хв
+const wx = { kind: '', isDay: true, temp: null, code: null, at: 0, error: '' };
+function wxKind(c) { return c == null ? '' : c === 0 || c === 1 ? 'clear' : c <= 3 ? 'clouds' : c === 45 || c === 48 ? 'fog' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow' : c >= 95 ? 'storm' : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) ? 'rain' : 'clouds'; }
+async function pollWeather() {
+  if (!cfg || !cfg.weather.enabled || cfg.weather.lat == null) return;
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${cfg.weather.lat}&longitude=${cfg.weather.lon}&current=weather_code,is_day,temperature_2m`, { signal: AbortSignal.timeout(10000) });
+    const j = await r.json(); const c = j.current || {};
+    Object.assign(wx, { code: c.weather_code, kind: wxKind(c.weather_code), isDay: c.is_day !== 0, temp: c.temperature_2m, at: Date.now(), error: '' });
+  } catch (e) { wx.error = 'погода недоступна'; }
+  mascotSync(); broadcastPanels();
+}
+setInterval(pollWeather, 15 * 60 * 1000);
+
 // 🔤 шрифти карток
 const CARD_FONTS = ['classic', 'philosopher', 'ruslan', 'marck', 'custom'];
 const FONT_EXT = ['.woff2', '.woff', '.ttf', '.otf'];
@@ -512,7 +592,7 @@ function preloadSync(res) {
   lastPreload = k; broadcastOverlay('preload', { list });
 }
 // 🌻 стан маскота для оверлею: налаштування + чи «спить» (прийом вимкнено або черга на паузі)
-const mascotState = () => (cfg ? { ...cfg.mascot, enabled: cfg.mascot.enabled && !state.panic, sleep: !state.enabled || state.queuePaused } : { enabled: false });
+const mascotState = () => (cfg ? { ...cfg.mascot, enabled: cfg.mascot.enabled && !state.panic, sleep: !state.enabled || state.queuePaused, night: cfg.night, buddies: cfg.buddiesOn, weather: { enabled: cfg.weather.enabled, kind: wx.kind, isDay: wx.isDay } } : { enabled: false });
 let lastMascot = '';
 function mascotSync(force) {
   const m = mascotState(), k = JSON.stringify(m);
@@ -604,6 +684,7 @@ function control(action, src) {
     case 'clear': state.queue = []; broadcastPanels(); break;
     case 'drawclear': clearDrawings(); break;                                   // стерти всі малюнки з екрана
     case 'replay': doReplay({ ...chanBy(), id: cfg.bcAuth ? cfg.bcAuth.id : '' }, false).then(r => { if (r.started) console.log('⏪ Буфер повтору запущено'); }, e => console.log('⏪', e.message)); break;   // ⏪ повтор з клавіші / Stream Deck
+    case 'credits': showCredits(); break;   // 📜 титри з клавіші / Stream Deck
     case 'clip': doClip(chanBy()).then(r => console.log('✂️ Кліп:', r.url), e => console.log('✂️', e.message)); break;   // ✂️ кліп з клавіші / Stream Deck
     case 'request': createRequest('', { login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '' }); break;   // 🙋 покликати модерів
     case 'toggle': case 'on': case 'off':
@@ -1143,7 +1224,12 @@ function submit(item, user, via, now) {
   if (item.private) showPrivate(item);
   markSent(user);
   if (user.role !== 'broadcaster' && !item.rehearsal) autoFinishRequests(user);
-  if (user.login !== cfg.channel && !item.rehearsal) { const c = modDropCounts(); c[user.login] = (c[user.login] || 0) + 1; persistSoon(); }
+  if (user.login !== cfg.channel && !item.rehearsal) {
+    const c = modDropCounts(); c[user.login] = (c[user.login] || 0) + 1;
+    const m = cfg.session.mods[user.login] || (cfg.session.mods[user.login] = { name: user.name || user.login, count: 0 }); m.count++;
+    persistSoon();
+  }
+  if (!item.rehearsal && !item.private) { cfg.session.drops++; if (cfg.field.drops) plant('drop', user.login !== cfg.channel ? user.name : ''); goalAdd('drop', 1); }
   state.history.unshift(item);
   state.history = state.history.slice(0, 30);
   const { shownAt, notify: _n, ...clean } = item;
@@ -1465,10 +1551,14 @@ app.post('/api/show', requireUser, (req, res) => {
 
 app.post('/api/hide', requireUser, (req, res) => { hideCurrent('manual'); res.json({ ok: true }); });
 // повторний показ з «Нещодавніх»: новий запис (новий id), від того, хто натиснув, але з тим самим вмістом
+// «від кого» в дропі: колір, 🧵 шеврон і 🌺 квіточка модера
+function byOfDrop(user) {
+  const rk = rankOf(user.login);
+  return { ...byOf(user), ...(rk ? { rank: { i: rk.i, n: rk.n, c: rk.c } } : {}), ...(user.login !== cfg.channel ? { buddy: buddyOf(user.login) } : {}) };
+}
 function cloneFor(src, user) {
   const { shownAt, notify: _n, qid, queuedAt, fid, savedBy, savedAt, lid, ...clean } = src;
-  const rk = rankOf(user.login);
-  return { ...clean, id: crypto.randomBytes(6).toString('hex'), by: { ...byOf(user), ...(rk ? { rank: { i: rk.i, n: rk.n, c: rk.c } } : {}) }, createdAt: Date.now() };
+  return { ...clean, id: crypto.randomBytes(6).toString('hex'), by: byOfDrop(user), createdAt: Date.now() };
 }
 app.post('/api/reshow/:id', requireUser, async (req, res) => {
   try {
@@ -1563,6 +1653,32 @@ app.post('/api/settings', requireUser, requireSettings, async (req, res) => {
   if (typeof b.predictMods === 'boolean') cfg.predictMods = b.predictMods;
   if (typeof b.countdownBar === 'boolean') cfg.countdownBar = b.countdownBar;
   if (typeof b.qrLinks === 'boolean') cfg.qrLinks = b.qrLinks;
+  if (b.field && typeof b.field === 'object') {
+    if (typeof b.field.enabled === 'boolean') cfg.field.enabled = b.field.enabled;
+    if (typeof b.field.drops === 'boolean') cfg.field.drops = b.field.drops;
+    if (['s', 'm', 'l'].includes(b.field.size)) cfg.field.size = b.field.size;
+    broadcastOverlay('field', fieldState());
+  }
+  if (b.goal && typeof b.goal === 'object') {
+    const g = b.goal;
+    if (typeof g.enabled === 'boolean') cfg.goal.enabled = g.enabled;
+    if (['follow', 'sub', 'bits', 'drop'].includes(g.type)) cfg.goal.type = g.type;
+    if (g.target != null) cfg.goal.target = Math.min(100000, Math.max(1, Math.round(Number(g.target) || 1)));
+    if (typeof g.title === 'string') cfg.goal.title = g.title.slice(0, 60);
+    if (g.count != null) cfg.goal.count = Math.max(0, Math.round(Number(g.count) || 0));
+    if (g.add != null) cfg.goal.count = Math.max(0, cfg.goal.count + Math.round(Number(g.add) || 0));
+    if (['tl', 'tc', 'tr'].includes(g.pos)) cfg.goal.pos = g.pos;
+    if (typeof g.resetOnLive === 'boolean') cfg.goal.resetOnLive = g.resetOnLive;
+    broadcastOverlay('goal', goalState());
+  }
+  if (b.night && typeof b.night === 'object') {
+    if (typeof b.night.enabled === 'boolean') cfg.night.enabled = b.night.enabled;
+    for (const k of ['from', 'to']) { const v = Math.round(Number(b.night[k])); if (Number.isFinite(v) && v >= 0 && v <= 23) cfg.night[k] = v; }
+  }
+  if (typeof b.buddiesOn === 'boolean') cfg.buddiesOn = b.buddiesOn;
+  if (b.weather && typeof b.weather.enabled === 'boolean') { cfg.weather.enabled = b.weather.enabled; if (cfg.weather.enabled) pollWeather(); else { wx.kind = ''; } }
+  if (b.resetField) resetSession();
+  mascotSync();
   if (b.alerts && typeof b.alerts === 'object') {
     for (const k of ['follow', 'sub', 'gift', 'raid', 'bits', 'mascot', 'modchat']) if (typeof b.alerts[k] === 'boolean') cfg.alerts[k] = b.alerts[k];
     if (b.alerts.volume != null) cfg.alerts.volume = Math.min(100, Math.max(0, Math.round(Number(b.alerts.volume) || 0)));
@@ -1894,6 +2010,7 @@ async function appHeaders() {
 const chanBy = () => ({ login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '', role: 'broadcaster' });
 function onLiveStart() {
   console.log('🔴 Стрім почався');
+  resetSession();   // нове поле й нові титри на кожен стрім
   if (cfg.autoLive.accept && !state.enabled) { control('on'); chatSystem(chanBy(), '🔴 Стрім почався — прийом дропів увімкнено автоматично', { kind: 'live' }); }
   if (cfg.autoLive.notify) notify(subLogins().filter(l => l !== cfg.channel && hasAccessNow(l)), 'other', { title: '🔴 Стрім почався', body: liveSt.title || cfg.channel, tag: 'md-live', url: '/' });
 }
@@ -2080,6 +2197,33 @@ app.delete('/api/font', requireUser, requireBroadcaster, (req, res) => {
   cfg.customFont = null; if (cfg.cardFont === 'custom') cfg.cardFont = 'ruslan';
   persistSoon(); broadcastPanels(); res.json({ ok: true });
 });
+// 📜 титри стріму
+app.post('/api/credits', requireUser, (req, res) => {
+  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  showCredits((req.body || {}).on); res.json({ ok: true, on: creditsOn });
+});
+// 🌦 місто для погоди
+app.post('/api/weather', requireUser, requireBroadcaster, async (req, res) => {
+  const city = String((req.body || {}).city || '').trim().slice(0, 80);
+  if (!city) return res.status(400).json({ error: 'Вкажи місто' });
+  try {
+    const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=uk&name=' + encodeURIComponent(city), { signal: AbortSignal.timeout(10000) });
+    const p = ((await r.json()).results || [])[0];
+    if (!p) throw new UserError('Не знайшла таке місто');
+    cfg.weather = { enabled: true, city, name: [p.name, p.admin1, p.country].filter(Boolean).join(', '), lat: p.latitude, lon: p.longitude };
+    persistSoon(); await pollWeather();
+    res.json({ ok: true, name: cfg.weather.name, kind: wx.kind, temp: wx.temp });
+  } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Сервіс погоди недоступний' }); }
+});
+// 🌺 моя квіточка-друг
+app.get('/api/buddy', requireUser, (req, res) => res.json({ kind: buddyOf(req.user.login), chosen: !!cfg.buddies[req.user.login], on: cfg.buddiesOn }));
+app.post('/api/buddy', requireUser, (req, res) => {
+  const k = String((req.body || {}).kind || '');
+  if (k && !BUDDY_KINDS.includes(k)) return res.status(400).json({ error: 'Невідома квіточка' });
+  if (k) cfg.buddies[req.user.login] = k; else delete cfg.buddies[req.user.login];
+  persistSoon(); res.json({ ok: true, kind: buddyOf(req.user.login) });
+});
+
 // 🎉 тест реакцій на події (стрімер і супер-модератор)
 const ALERT_TEST = { follow: { name: 'sunny_viewer' }, sub: { name: 'kozak_mamai', months: 7, tier: '1000', message: 'Слава соняшникам! 🌻' }, gift: { name: 'shchedryk', amount: 5 }, raid: { name: 'friendly_streamer', amount: 42 }, bits: { name: 'zolotko', amount: 500, message: 'Тримай насіння ✨' } };
 app.post('/api/alerts/test', requireUser, (req, res) => {
@@ -2505,7 +2649,7 @@ const clampNum = (v, min, max, def) => { const n = Number(v); return Number.isFi
 async function buildItem(req) {
   const b = req.body || {};
   const type = String(b.type || '');
-  const by = byOf(req.user);
+  const by = byOfDrop(req.user);
   let duration = b.duration === undefined || b.duration === '' ? NaN : Number(b.duration);
   const mediaType = type === 'video' || type === 'audio';
   if (!Number.isFinite(duration) || duration < 0) duration = mediaType ? 0 : cfg.defaultDuration;
@@ -2672,6 +2816,8 @@ app.get('/overlay/events', checkKey, (req, res) => {
   if (state.current) sse(res, 'show', state.current);
   sse(res, 'drawsync', { list: state.drawings });
   sse(res, 'mascot', mascotState());
+  sse(res, 'field', fieldState());
+  sse(res, 'goal', goalState());
   preloadSync(res);
   const cid = crypto.randomBytes(6).toString('hex');
   overlayInfo.set(res, { cid, obs: null, active: null, at: Date.now() });

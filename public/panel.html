@@ -397,6 +397,13 @@
   .obbar { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 9px 10px 9px 14px; border-radius: 12px; background: rgba(255,196,61,.1); border: 1px solid rgba(255,196,61,.4); font-size: 13px; font-weight: 600; }
   .obbar .t { flex: 1; min-width: 0; }
   .obbar .btn { padding: 6px 10px; font-size: 12px; }
+  .bd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-top: 8px; }
+  .bd-grid div { text-align: center; font-size: 12px; font-weight: 700; color: var(--mute); }
+  .bd-grid svg { width: 56px; height: auto; display: block; margin: 0 auto 2px; }
+  .buddybox { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 2px; border-radius: 99px; background: var(--glass2); border: 1px solid var(--line); }
+  .buddybox #buddyIc svg { width: 28px; height: 34px; display: block; }
+  .buddybox select { border: 0; background: transparent; color: var(--text); font: 700 12.5px "Manrope", sans-serif; padding: 4px 2px; max-width: 112px; cursor: pointer; }
+  @media (max-width: 640px) { .buddybox select { max-width: 24px; } }
   .al-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
   .al-grid .row-switch { padding: 7px 0; cursor: pointer; }
   .al-need { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; background: rgba(255,196,61,.14); border: 1px solid rgba(255,196,61,.45); font-size: 13px; font-weight: 600; }
@@ -703,6 +710,7 @@
       <button class="btn ghost icon chatbtn" id="chatTop" title="Чат модерів">💬<span id="chatTopN"></span></button>
       <span class="chip" id="cdChip" hidden>⏱ <span id="cdTxt"></span></span>
       <span class="chip" id="liveChip"><span class="dot"></span><span id="liveTxt">…</span></span>
+      <label class="buddybox" id="buddyBox" hidden title="Твоя квіточка — виростає біля маскота, коли твій дроп на екрані"><span id="buddyIc"></span><select id="myBuddy"></select></label>
       <label class="mycolor" id="myColorBox" hidden title="Твій колір на плашці «від кого»"><input type="color" id="myColor"><button type="button" id="myColorReset" title="Повернути колір з Twitch" hidden>↺</button></label>
       <div class="user" id="userBox"></div>
       <button class="btn ghost icon" id="themeBtn" type="button" title="Тема панелі: полотно чи темна">🧵</button>
@@ -722,6 +730,7 @@
       <button class="btn qb req" type="button" id="reqBtn" hidden title="Попросити модерів: знайти щось, глянути чат, перевірити звук…">🙋 <span>Запит</span></button>
       <button class="btn qb" type="button" id="markBtn" title="Поставити мітку в записі стріму (для нарізок)">🔖 <span>Мітка</span></button>
       <button class="btn qb" type="button" id="clipBtn" title="Кліп останніх секунд ефіру на Twitch — посилання прийде в чат модерів">✂️ <span>Кліп</span></button>
+      <button class="btn qb" type="button" id="credBtn" hidden title="Вишиті титри: усі фоловери, підписники, рейдери й модери цього стріму">📜 <span>Титри</span></button>
       <button class="btn qb" type="button" id="snapBtn" title="Скрін того, що зараз на стрімі → у чат модерів">📸 <span>Скрін</span></button>
       <button class="btn qb" type="button" id="rpBtn" title="Показати повтор останніх секунд ефіру">⏪ <span>Повтор</span></button>
       <button class="btn qb" type="button" id="predBtn" hidden title="Прогноз Twitch на бали каналу">🎲 <span>Прогноз</span></button>
@@ -1046,6 +1055,7 @@
       <button type="button" data-g="mods">👥 <span>Модератори</span></button>
       <button type="button" data-g="links">🔗 <span>OBS і посилання</span></button>
       <button type="button" data-g="voice">🌻 <span>Маскот і голос</span></button>
+      <button type="button" data-g="scene">🌾 <span>Сцена</span></button>
       <button type="button" data-g="zones">🎨 <span>Вигляд</span></button>
       <button type="button" data-g="keys">⌨️ <span>Кнопки й клавіші</span></button>
       <button type="button" data-g="log">📊 <span>Журнал</span></button>
@@ -1114,6 +1124,42 @@
         <div class="card-title">🎛 Stream Deck <span class="sub">або будь-яка кнопка, що вміє відкрити посилання</span></div>
         <div class="sd" id="sdList"></div>
         <div class="hint">У Stream Deck: дія <b>System → Website</b>, встав посилання й увімкни <b>«GET request in background»</b>, щоб не відкривався браузер. Посилання працюють лише на цьому ПК. <button class="link-reset" id="sdRegen" type="button">🔑 Новий ключ</button> (старі посилання перестануть працювати)</div>
+      </div>
+
+      <div class="glass card" id="fieldBox" data-group="scene">
+        <div class="card-title">🌾 Поле стріму <span class="sub" id="fdSt"></span></div>
+        <div class="hint" style="margin:0 0 6px">Тонка смуга внизу екрана: кожен фоловер садить соняшник, підписка — великий, дарунок — волошки, рейд — мак, бітси — золотий, дроп модера — ромашку. До кінця стріму виростає ціле поле. Нове поле — на кожен стрім.</div>
+        <div class="row-switch"><div class="t"><b>Показувати поле</b></div><label class="switch"><input type="checkbox" id="fdOn"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>Дропи модерів теж садять квіти</b><span>ромашки</span></div><label class="switch"><input type="checkbox" id="fdDrops"><span></span></label></div>
+        <div class="lk-row"><b>Висота</b><div class="seg" id="fdSize" style="max-width:300px"><button type="button" data-v="s">Низьке</button><button type="button" data-v="m">Середнє</button><button type="button" data-v="l">Високе</button></div></div>
+        <div class="btns" style="margin-top:10px"><button class="btn ghost" type="button" id="fdReset">🌱 Почати нове поле й титри</button></div>
+        <div class="card-title" style="margin-top:20px">📜 Вишиті титри</div>
+        <div class="hint" style="margin:0 0 8px">Сувій розгортається й пливуть усі, хто був на стрімі: рейдери, підписники, щедрі душі, бітси, нові друзі поля й модери з кількістю дропів. Кнопка 📜 є і в рядку швидких дій, і для гарячої клавіші / Stream Deck.</div>
+        <div class="btns"><button class="btn primary" type="button" id="crShow">📜 Показати титри</button><button class="btn ghost" type="button" id="crHide">Сховати</button></div>
+      </div>
+
+      <div class="glass card" id="goalBox" data-group="scene">
+        <div class="card-title">🧶 Ціль-вишивка</div>
+        <div class="hint" style="margin:0 0 6px">Рядок вишивки вгорі екрана: кожна подія додає хрестик, а коли ціль досягнуто — вишивка сяє.</div>
+        <div class="row-switch"><div class="t"><b>Показувати ціль</b></div><label class="switch"><input type="checkbox" id="glOn"><span></span></label></div>
+        <div class="grid2">
+          <div><label class="lbl">Що рахуємо</label><select class="input" id="glType"><option value="follow">💛 Фоловери</option><option value="sub">💙 Підписки (і подаровані)</option><option value="bits">✨ Бітси</option><option value="drop">📤 Дропи модерів</option></select></div>
+          <div><label class="lbl">Ціль</label><input class="input" type="number" min="1" id="glTarget"></div>
+        </div>
+        <label class="lbl">Назва</label><input class="input" id="glTitle" maxlength="60" placeholder="Ціль на сьогодні">
+        <div class="lk-row"><b>Зараз</b><button class="btn ghost" type="button" id="glMinus">−1</button><input class="input" type="number" min="0" id="glCount" style="max-width:110px"><button class="btn ghost" type="button" id="glPlus">+1</button><button class="btn ghost" type="button" id="glZero">↺ 0</button></div>
+        <div class="lk-row"><b>Де</b><div class="seg" id="glPos" style="max-width:320px"><button type="button" data-v="tl">↖ Зліва</button><button type="button" data-v="tc">⬆ Посередині</button><button type="button" data-v="tr">↗ Справа</button></div></div>
+        <div class="row-switch"><div class="t"><b>Обнуляти на початку стріму</b></div><label class="switch"><input type="checkbox" id="glReset"><span></span></label></div>
+      </div>
+
+      <div class="glass card" id="moodBox" data-group="scene">
+        <div class="card-title">🌙 Маскот: ніч, погода, друзі</div>
+        <div class="row-switch"><div class="t"><b>🌙 Вечірній маскот</b><span>У нічному ковпаку з ліхтариком, картки м'якші й тепліші</span></div><label class="switch"><input type="checkbox" id="ntOn"><span></span></label></div>
+        <div class="lk-row"><b>З</b><select class="input" id="ntFrom" style="max-width:110px"></select><b style="min-width:0">до</b><select class="input" id="ntTo" style="max-width:110px"></select></div>
+        <div class="row-switch"><div class="t"><b>🌦 Справжня погода</b><span id="wxSt">Дощ, сніг, гроза чи туман над маскотом — як надворі у твоєму місті</span></div><label class="switch"><input type="checkbox" id="wxOn"><span></span></label></div>
+        <div class="copyline"><input class="input" id="wxCity" placeholder="Місто, напр. Київ"><button class="btn" type="button" id="wxSave">Зберегти</button></div>
+        <div class="row-switch" style="margin-top:8px"><div class="t"><b>🌺 Друзі маскота</b><span>У кожного модера своя квіточка: коли його дроп на екрані, вона виростає поруч із маскотом і махає. Модер вибирає її в шапці панелі.</span></div><label class="switch"><input type="checkbox" id="bdOn"><span></span></label></div>
+        <div class="bd-grid" id="bdGrid"></div>
       </div>
 
       <div class="glass card" id="alertsBox" data-group="voice">
@@ -1260,6 +1306,7 @@
 <script src="/assets/secret.js"></script>
 <script src="/assets/imgedit.js"></script>
 <script src="/assets/stitch.js"></script>
+<script src="/assets/buddies.js"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -1292,7 +1339,9 @@
     "📶 Немає зв'язку — дроп відправиться сам, щойно мережа повернеться": "📶 No connection — the drop will send itself once the network is back",
     "Зв'язок є — дроп надіслано": "Back online — drop sent", "у черзі": "in queue", "↻ Зараз": "↻ Now",
     "Скасувати дроп, що чекає відправки?": "Cancel the drop that's waiting to send?",
-    "Кліп": "Clip", "Темна тема": "Dark theme", "Тема «полотно»": "Linen theme", "Вимкнути звуки інтерфейсу": "Turn off UI sounds", "Увімкнути звуки інтерфейсу": "Turn on UI sounds", "Кошик порожній — ще ніхто нічого не надсилав": "The basket is empty — nobody has sent anything yet", "Тема панелі: полотно чи темна": "Panel theme: linen or dark", "Тихі звуки інтерфейсу": "Quiet UI sounds", "Вигляд": "Look", "🎨 Вигляд дропів": "🎨 Drop look", "так їх бачать глядачі": "as viewers see them", "Стиль": "Style", "Шрифт": "Font",
+    "Кліп": "Clip", "Сцена": "Scene", "Титри": "Credits", "📜 Титри на стрімі": "📜 Credits on stream", "Титри сховано": "Credits hidden", "Твоя квіточка": "Your flower", "фоловерів": "follows",
+    "Почати нове поле? Квіти й список для титрів обнуляться.": "Start a new field? Flowers and the credits list will be reset.",
+    "Мак": "Poppy", "Волошка": "Cornflower", "Калина": "Viburnum", "Ромашка": "Daisy", "Тюльпан": "Tulip", "Чорнобривці": "Marigold", "Барвінок": "Periwinkle", "Конвалія": "Lily of the valley", "Темна тема": "Dark theme", "Тема «полотно»": "Linen theme", "Вимкнути звуки інтерфейсу": "Turn off UI sounds", "Увімкнути звуки інтерфейсу": "Turn on UI sounds", "Кошик порожній — ще ніхто нічого не надсилав": "The basket is empty — nobody has sent anything yet", "Тема панелі: полотно чи темна": "Panel theme: linen or dark", "Тихі звуки інтерфейсу": "Quiet UI sounds", "Вигляд": "Look", "🎨 Вигляд дропів": "🎨 Drop look", "так їх бачать глядачі": "as viewers see them", "Стиль": "Style", "Шрифт": "Font",
     "🪡 Вишиванка": "🪡 Vyshyvanka", "◻️ Класичний": "◻️ Classic", "Класичний": "Classic", "Рукопис": "Handwritten", "Свій файл": "Own file", "Свій файл — завантаж нижче": "Own file — upload below",
     "Вишиванка: рамка вишивається хрестиком, картка розкривається з соняшника і йде пелюстками, а «від кого» — стрічка з віночка.": "Vyshyvanka: the frame is cross-stitched in, the card blooms out of a sunflower, and “from” is a wreath ribbon.",
     "📁 Завантажити свій шрифт": "📁 Upload your font", "✕ Прибрати свій": "✕ Remove yours", "Шрифт збережено": "Font saved", "Прибрати свій шрифт?": "Remove your font?",
@@ -1500,6 +1549,7 @@
       initZones();
       initLook();
       initAlerts();
+      initScene();
       $('nowOpt').hidden = false;
       initPrivateView();
       initLink();
@@ -1634,7 +1684,8 @@
   function render(s) {
     st = s;
     try { drawSunflower(s); } catch {}
-    try { if (me && me.role === 'broadcaster') drawAlerts(s); } catch {}
+    try { if (me && me.role === 'broadcaster') { drawAlerts(s); drawScene(s); } } catch {}
+    try { if ($('credBtn')) $('credBtn').classList.toggle('on', !!(s.scene && s.scene.credits)); } catch {}
     renderFavs();
     // звук сповіщення в панелі стрімера
     const key = s.current ? s.current.id + ':' + s.current.shownAt : null;
@@ -2419,7 +2470,7 @@
   function initSuperMod() {
     initViews();
     MDSecret.enhance($('manage'));
-    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
+    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
     $('setupLink').hidden = true; $('setupTop').hidden = true;
     const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = '⭐ супер-модератор';
     const note = document.createElement('div'); note.className = 'hint'; note.style.margin = '0 0 10px';
@@ -2527,6 +2578,7 @@
 
   // ═════ свій колір плашки ═════
   function initMyColor() {
+    initBuddy(); initCredBtn();
     const box = $('myColorBox'), inp = $('myColor'), rst = $('myColorReset');
     if (!cfg.myColor) return;
     box.hidden = false;
@@ -3479,8 +3531,9 @@
     ['request', '🙋 Покликати модерів', 'Запит «зазирни в чат» усім модерам зі сповіщенням'],
     ['replay', '⏪ Повтор моменту', 'Останні секунди ефіру з буфера повтору OBS — одразу на стрім'],
     ['clip', '✂️ Кліп', 'Кліп останніх секунд ефіру на Twitch, посилання — у чат модерів'],
+    ['credits', '📜 Титри', 'Показати / сховати вишиті титри стріму'],
   ];
-  const SD = [['skip', 'Прибрати з екрана'], ['hide', 'Сховати все'], ['pause', 'Пауза / продовжити'], ['pauseon', 'Пауза'], ['resume', 'Продовжити'], ['clear', 'Очистити чергу'], ['toggle', 'Прийом увімк./вимк.'], ['on', 'Прийом увімкнути'], ['off', 'Прийом вимкнути'], ['drawclear', 'Стерти малюнки'], ['request', '🙋 Покликати модерів'], ['replay', '⏪ Повтор моменту'], ['clip', '✂️ Кліп']];
+  const SD = [['skip', 'Прибрати з екрана'], ['hide', 'Сховати все'], ['pause', 'Пауза / продовжити'], ['pauseon', 'Пауза'], ['resume', 'Продовжити'], ['clear', 'Очистити чергу'], ['toggle', 'Прийом увімк./вимк.'], ['on', 'Прийом увімкнути'], ['off', 'Прийом вимкнути'], ['drawclear', 'Стерти малюнки'], ['request', '🙋 Покликати модерів'], ['replay', '⏪ Повтор моменту'], ['clip', '✂️ Кліп'], ['credits', '📜 Титри']];
   let extras = null;
   const KEYNAME = c => {
     if (/^Key[A-Z]$/.test(c)) return c.slice(3);
@@ -3578,8 +3631,8 @@
   let logT = null, logSeq = 0, lastHistTop = null;
   const logSoon = () => { clearTimeout(logT); logT = setTimeout(loadLog, 700); };
   // ═════ 🧵 вигляд самої панелі: полотно, живий соняшник, монограма, вишиті іконки, час доби, звуки ═════
-  const ICON_BY_ID = { reqBtn: 'hand', markBtn: 'bookmark', clipBtn: 'scissors', snapBtn: 'camera', rpBtn: 'rewind', predBtn: 'die', mascotTgl: 'sunflower', mascotBtn: 'bubble', pttBtn: 'radio', rehearseBtn: 'masks', panicBtn: 'siren' };
-  const ICON_BY_G = { main: 'gear', mods: 'people', links: 'chain', voice: 'sunflower', zones: 'diamond', keys: 'keyboard', log: 'bars', diag: 'heart' };
+  const ICON_BY_ID = { credBtn: 'scroll', reqBtn: 'hand', markBtn: 'bookmark', clipBtn: 'scissors', snapBtn: 'camera', rpBtn: 'rewind', predBtn: 'die', mascotTgl: 'sunflower', mascotBtn: 'bubble', pttBtn: 'radio', rehearseBtn: 'masks', panicBtn: 'siren' };
+  const ICON_BY_G = { main: 'gear', mods: 'people', links: 'chain', voice: 'sunflower', scene: 'field', zones: 'diamond', keys: 'keyboard', log: 'bars', diag: 'heart' };
   const ICON_BY_V = { drops: 'drops', manage: 'sliders' };
   function stitchButton(b, name) {
     if (!b || !name || b.querySelector('svg.xi')) return;
@@ -3651,6 +3704,65 @@
     if (window.MDStitch) MDStitch.play('rustle');
   }
   initStitch();
+
+  // ═════ 🌾 сцена: поле, титри, ціль, ніч, погода, друзі ═════
+  function initScene() {
+    const set = b => api('/api/settings', { json: b }).then(() => toast(tr('Збережено'))).catch(e => toast(e.message, true));
+    $('fdOn').onchange = e => set({ field: { enabled: e.target.checked } });
+    $('fdDrops').onchange = e => set({ field: { drops: e.target.checked } });
+    $('fdSize').onclick = e => { const b = e.target.closest('button'); if (b) set({ field: { size: b.dataset.v } }); };
+    $('fdReset').onclick = () => confirm(tr('Почати нове поле? Квіти й список для титрів обнуляться.')) && set({ resetField: true });
+    $('crShow').onclick = () => api('/api/credits', { json: { on: true } }).then(() => toast(tr('📜 Титри на стрімі'))).catch(e => toast(e.message, true));
+    $('crHide').onclick = () => api('/api/credits', { json: { on: false } }).catch(e => toast(e.message, true));
+    $('glOn').onchange = e => set({ goal: { enabled: e.target.checked } });
+    $('glType').onchange = e => set({ goal: { type: e.target.value } });
+    $('glTarget').onchange = e => set({ goal: { target: +e.target.value } });
+    $('glTitle').onchange = e => set({ goal: { title: e.target.value } });
+    $('glCount').onchange = e => set({ goal: { count: +e.target.value } });
+    $('glPlus').onclick = () => set({ goal: { add: 1 } }); $('glMinus').onclick = () => set({ goal: { add: -1 } }); $('glZero').onclick = () => set({ goal: { count: 0 } });
+    $('glPos').onclick = e => { const b = e.target.closest('button'); if (b) set({ goal: { pos: b.dataset.v } }); };
+    $('glReset').onchange = e => set({ goal: { resetOnLive: e.target.checked } });
+    const hrs = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
+    $('ntFrom').innerHTML = hrs; $('ntTo').innerHTML = hrs;
+    $('ntOn').onchange = e => set({ night: { enabled: e.target.checked } });
+    $('ntFrom').onchange = e => set({ night: { from: +e.target.value } }); $('ntTo').onchange = e => set({ night: { to: +e.target.value } });
+    $('wxOn').onchange = e => set({ weather: { enabled: e.target.checked } });
+    $('wxSave').onclick = () => api('/api/weather', { json: { city: $('wxCity').value } }).then(r => toast(`🌦 ${r.name}${r.temp != null ? ' · ' + Math.round(r.temp) + '°' : ''}`)).catch(e => toast(e.message, true));
+    $('bdOn').onchange = e => set({ buddiesOn: e.target.checked });
+    $('bdGrid').innerHTML = MDBuddies.list.map(([k, n]) => `<div>${MDBuddies.svg(k)}${tr(n)}</div>`).join('');
+  }
+  const WXN = { clear: '☀️ ясно', clouds: '☁️ хмарно', rain: '🌧 дощ', snow: '❄️ сніг', storm: '⛈ гроза', fog: '🌫 туман' };
+  function drawScene(s) {
+    const c = s.scene; if (!c || !$('fieldBox')) return;
+    const act = document.activeElement;
+    $('fdOn').checked = c.field.enabled; $('fdDrops').checked = c.field.drops;
+    $('fdSize').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === c.field.size));
+    $('fdSt').textContent = `🌼 ${c.flowers} · ${tr('фоловерів')} ${c.session.follows} · ${tr('дропів')} ${c.session.drops}`;
+    $('crShow').hidden = c.credits; $('crHide').hidden = !c.credits;
+    const g = c.goal;
+    $('glOn').checked = g.enabled; $('glType').value = g.type; $('glReset').checked = g.resetOnLive;
+    if (act !== $('glTarget')) $('glTarget').value = g.target; if (act !== $('glTitle')) $('glTitle').value = g.title; if (act !== $('glCount')) $('glCount').value = g.count;
+    $('glPos').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === g.pos));
+    $('ntOn').checked = c.night.enabled; $('ntFrom').value = c.night.from; $('ntTo').value = c.night.to;
+    const w = c.weather; $('wxOn').checked = w.enabled; if (act !== $('wxCity') && !$('wxCity').value) $('wxCity').value = w.city || '';
+    $('wxSt').textContent = w.name ? `${w.name}: ${WXN[w.kind] ? tr(WXN[w.kind]) : '…'}${w.temp != null ? ' · ' + Math.round(w.temp) + '°' : ''}${w.error ? ' · ⚠️ ' + w.error : ''}` : tr('Дощ, сніг, гроза чи туман над маскотом — як надворі у твоєму місті');
+    $('bdOn').checked = c.buddiesOn;
+  }
+  // 🌺 моя квіточка (для модерів)
+  async function initBuddy() {
+    if (!me || me.role === 'broadcaster') return;
+    const sel = $('myBuddy'), ic = $('buddyIc');
+    sel.innerHTML = MDBuddies.list.map(([k, n, e]) => `<option value="${k}">${e} ${tr(n)}</option>`).join('');
+    const draw = k => { sel.value = k; ic.innerHTML = MDBuddies.svg(k); };
+    try { const r = await api('/api/buddy'); if (!r.on) return; draw(r.kind); $('buddyBox').hidden = false; } catch { return; }
+    sel.onchange = () => api('/api/buddy', { json: { kind: sel.value } }).then(r => { draw(r.kind); toast('🌺 ' + tr('Твоя квіточка') + ': ' + sel.selectedOptions[0].textContent); }).catch(e => toast(e.message, true));
+  }
+  // 📜 кнопка титрів у рядку швидких дій
+  function initCredBtn() {
+    const can = me && (me.role === 'broadcaster' || me.super);
+    $('credBtn').hidden = !can; if (!can) return;
+    $('credBtn').onclick = () => api('/api/credits', { json: {} }).then(r => toast(r.on ? tr('📜 Титри на стрімі') : tr('Титри сховано'))).catch(e => toast(e.message, true));
+  }
 
   // ═════ 🎉 реакції на події каналу ═════
   function initAlerts() {

@@ -332,3 +332,7 @@
 .md-card.season-ind .md-head .tag { color: #002a5c; text-shadow: none; }
 /* Різдво: золоте сяйво */
 .md-card.season-xmas { box-shadow: 0 26px 70px rgba(0,0,0,.6), 0 0 46px rgba(255,214,102,.35); }
+
+/* 🌙 вечірній режим: картки м'якші й тепліші */
+.md-night .md-card { filter: saturate(.86) brightness(.93) sepia(.07); }
+.md-night .md-card::after { opacity: .5; }
