@@ -1302,6 +1302,20 @@ async function onChatMessage(msg) {
   }
 }
 
+// ⚡ швидкий дроп з вкладки «Стрім»: посилання (тип визначається сам) або текст
+app.post('/api/quickdrop', requireUser, async (req, res) => {
+  try {
+    const arg = String((req.body || {}).text || '').trim().slice(0, 1000);
+    if (!arg) throw new UserError('Напиши текст або встав посилання');
+    canSend(req.user);
+    const um = arg.match(/^(https?:\/\/\S+)\s*([\s\S]*)$/i);
+    const look = { size: ['s', 'm', 'l'].includes(req.body.size) ? req.body.size : 'm', ...(req.body.private === true ? { private: '1' } : {}) };
+    const body = um && safeHttpUrl(um[1]) ? { type: guessType(safeHttpUrl(um[1])), url: safeHttpUrl(um[1]), note: um[2], ...look } : { type: 'text', text: arg, ...look };
+    const item = await buildItem({ body, user: req.user, file: null });
+    const queued = submit(item, req.user, 'quick', false);
+    res.json({ ok: true, item, queued, private: !!item.private });
+  } catch (e) { if (!(e instanceof UserError)) console.error('quickdrop:', e); res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося показати' }); }
+});
 const requireBroadcaster = (req, res, next) => (req.user.role === 'broadcaster' ? next() : res.status(403).json({ error: 'Тільки для стрімера' }));
 // супер-модератор: стрімер видав права на налаштування-перемикачі (без ключів і без керування людьми)
 const isSuper = login => !!(cfg && cfg.users[login] && cfg.users[login].super && cfg.users[login].status !== 'block');
@@ -1915,7 +1929,7 @@ app.get('/api/imgfetch', requireUser, async (req, res) => {
 });
 
 // 🎭 трюк маскота на замовлення (стрімер і супер-модератор)
-const MASCOT_ACTS = ['walk', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee', 'sopilka', 'water', 'sneeze', 'juggle', 'drink', 'eat', 'burp', 'puke', 'spit', 'hiccup', 'selfie', 'whistle', 'stretch', 'look'];
+const MASCOT_ACTS = ['walk', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee', 'sopilka', 'water', 'sneeze', 'juggle', 'drink', 'eat', 'burp', 'puke', 'spit', 'hiccup', 'selfie', 'whistle', 'stretch', 'look', 'girl', 'headphones', 'bubbles', 'ladybug', 'kite', 'hello'];
 app.post('/api/mascot/act', requireUser, (req, res) => {
   if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
   const k = String((req.body || {}).act || '');

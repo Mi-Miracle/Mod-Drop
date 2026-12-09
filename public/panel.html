@@ -410,6 +410,30 @@
   @media (max-width: 640px) { .buddybox select { max-width: 24px; } }
   .m-acts { display: flex; flex-wrap: wrap; gap: 6px; }
   .m-acts button { padding: 6px 10px; font-size: 12.5px; }
+  /* 📺 Стрім і чат */
+  .streamview { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+  .streamview .card { margin-bottom: 18px; }
+  .sv-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; }
+  .sv-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .sv-ph { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.6); font-size: 13px; pointer-events: none; }
+  .sv-row { display: flex; gap: 10px; align-items: stretch; }
+  .sv-row textarea { flex: 1; min-height: 56px; resize: vertical; }
+  .sv-row .btn { flex: none; }
+  .sv-opts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
+  .sv-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .sv-tpl { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .sv-tpl button { padding: 6px 10px; font: 700 12.5px "Manrope", sans-serif; border-radius: 99px; border: 1px solid var(--line); background: var(--glass2); color: var(--text); cursor: pointer; }
+  .sv-now { margin-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--mute); }
+  .sv-now b { color: var(--text); }
+  .sv-right { position: sticky; top: 96px; display: flex; flex-direction: column; padding: 14px; }
+  .sv-tabs { margin-bottom: 10px; }
+  .sv-chat { position: relative; height: calc(100vh - 230px); min-height: 420px; border-radius: 12px; overflow: hidden; background: #18181b; }
+  .sv-chat iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .sv-mod #chatBox { margin: 0; box-shadow: none; border: 0; padding: 0; background: transparent; }
+  .sv-mod #chatBox::before, .sv-mod #chatBox::after { display: none; }
+  .sv-mod .mchat { max-height: calc(100vh - 330px); }
+  .sv-hint { margin-top: 8px; font-size: 11.5px; }
+  @media (max-width: 1100px) { .streamview { grid-template-columns: 1fr; } .sv-right { position: static; } .sv-chat { height: 520px; } }
   .al-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
   .al-grid .row-switch { padding: 7px 0; cursor: pointer; }
   .al-need { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; background: rgba(255,196,61,.14); border: 1px solid rgba(255,196,61,.45); font-size: 13px; font-weight: 600; }
@@ -781,7 +805,7 @@
       </form>
     </div>
 
-    <nav class="glass viewtabs" id="viewTabs" hidden><button type="button" data-v="drops" class="on">📤 <span>Дропи</span></button><button type="button" data-v="manage">🎛 <span>Налаштування дропу</span><i class="vt-dot" id="vtDot" hidden></i></button></nav>
+    <nav class="glass viewtabs" id="viewTabs" hidden><button type="button" data-v="drops" class="on">📤 <span>Дропи</span></button><button type="button" data-v="stream">📺 <span>Стрім і чат</span></button><button type="button" data-v="manage">🎛 <span>Налаштування дропу</span><i class="vt-dot" id="vtDot" hidden></i></button></nav>
 
     <div class="glass reh-ban" id="rehearseBan" hidden>🎭 Режим репетиції — усе, що ти надсилаєш, іде у тренувальне вікно, на стрім нічого не потрапляє</div>
 
@@ -1067,6 +1091,32 @@
       <button type="button" data-g="log">📊 <span>Журнал</span></button>
       <button type="button" data-g="diag">🩺 <span>Діагностика</span></button>
     </nav>
+    <!-- ═════ 📺 Стрім і чат: дивитися ефір, Twitch-чат, чат модерів і швидкий дроп — в одному вікні ═════ -->
+    <div class="streamview" id="streamView" hidden>
+      <div class="sv-left">
+        <div class="glass card sv-player">
+          <div class="card-title">📺 Ефір <span class="sub" id="svLive"></span>
+            <button class="btn ghost icon" type="button" id="svReload" title="Перезавантажити плеєр">↻</button></div>
+          <div class="sv-frame"><iframe id="svPlayer" title="Twitch" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe><div class="sv-ph" id="svPh">Плеєр завантажується…</div></div>
+        </div>
+        <div class="glass card sv-quick">
+          <div class="card-title">⚡ Швидкий дроп <span class="sub">текст або посилання — тип визначиться сам</span></div>
+          <div class="sv-row"><textarea class="input" id="svText" rows="2" maxlength="1000" placeholder="Напр.: «Глянь чат» або https://… — Enter, щоб надіслати"></textarea>
+            <button class="btn primary ribbon" type="button" id="svSend">Показати</button></div>
+          <div class="sv-opts"><div class="seg" id="svSize" style="max-width:220px"><button type="button" data-v="s">S</button><button type="button" data-v="m" class="on">M</button><button type="button" data-v="l">L</button></div>
+            <label class="sv-chk"><input type="checkbox" id="svPriv"> 🔒 Тільки стрімеру</label></div>
+          <div class="sv-tpl" id="svTpl"></div>
+          <div class="sv-now" id="svNow"></div>
+        </div>
+      </div>
+      <div class="glass card sv-right">
+        <div class="seg sv-tabs" id="svTabs"><button type="button" data-c="tw" class="on">💬 Twitch-чат</button><button type="button" data-c="mod">🤫 Чат модерів <span id="svModN"></span></button></div>
+        <div class="sv-chat" id="svChatWrap"><iframe id="svChat" title="Twitch chat"></iframe></div>
+        <div class="sv-mod" id="svModSlot" hidden></div>
+        <div class="hint sv-hint">Щоб писати й модерувати в Twitch-чаті тут, увійди в Twitch у цьому браузері. Якщо чат просить увійти, а ти вже увійшов — дозволь сторонні cookies для twitch.tv.</div>
+      </div>
+    </div>
+
     <div class="manage" id="manage" hidden>
       <div class="glass card" id="ownerBox" data-group="main">
         <div class="card-title">⚙️ Основне</div>
@@ -1347,7 +1397,7 @@
     "📶 Немає зв'язку — дроп відправиться сам, щойно мережа повернеться": "📶 No connection — the drop will send itself once the network is back",
     "Зв'язок є — дроп надіслано": "Back online — drop sent", "у черзі": "in queue", "↻ Зараз": "↻ Now",
     "Скасувати дроп, що чекає відправки?": "Cancel the drop that's waiting to send?",
-    "Кліп": "Clip", "Сцена": "Scene", "Титри": "Credits", "📜 Титри на стрімі": "📜 Credits on stream", "Титри сховано": "Credits hidden", "Твоя квіточка": "Your flower", "фоловерів": "follows",
+    "Кліп": "Clip", "Стрім і чат": "Stream & chat", "Ефір": "Live", "Швидкий дроп": "Quick drop", "Показати": "Show", "На екрані нічого": "Nothing on screen", "Прибрати": "Remove", "💬 Twitch-чат": "💬 Twitch chat", "🤫 Чат модерів": "🤫 Mod chat", "Сцена": "Scene", "Титри": "Credits", "📜 Титри на стрімі": "📜 Credits on stream", "Титри сховано": "Credits hidden", "Твоя квіточка": "Your flower", "фоловерів": "follows",
     "Почати нове поле? Квіти й список для титрів обнуляться.": "Start a new field? Flowers and the credits list will be reset.",
     "Мак": "Poppy", "Волошка": "Cornflower", "Калина": "Viburnum", "Ромашка": "Daisy", "Тюльпан": "Tulip", "Чорнобривці": "Marigold", "Барвінок": "Periwinkle", "Конвалія": "Lily of the valley", "Темна тема": "Dark theme", "Тема «полотно»": "Linen theme", "Вимкнути звуки інтерфейсу": "Turn off UI sounds", "Увімкнути звуки інтерфейсу": "Turn on UI sounds", "Кошик порожній — ще ніхто нічого не надсилав": "The basket is empty — nobody has sent anything yet", "Тема панелі: полотно чи темна": "Panel theme: linen or dark", "Тихі звуки інтерфейсу": "Quiet UI sounds", "Вигляд": "Look", "🎨 Вигляд дропів": "🎨 Drop look", "так їх бачать глядачі": "as viewers see them", "Стиль": "Style", "Шрифт": "Font",
     "🪡 Вишиванка": "🪡 Vyshyvanka", "◻️ Класичний": "◻️ Classic", "Класичний": "Classic", "Рукопис": "Handwritten", "Свій файл": "Own file", "Свій файл — завантаж нижче": "Own file — upload below",
@@ -1569,6 +1619,7 @@
     }
     $$('[data-copy]').forEach(b => b.onclick = () => copy($(b.dataset.copy).value));
     if (cfg.version) $('verTxt').textContent = 'v' + cfg.version;
+    if (me.role !== 'broadcaster' && !me.super) initViews(true);
     initMyColor();
     initPrivOpt();
     initVoice();
@@ -1692,6 +1743,7 @@
   function render(s) {
     st = s;
     try { drawSunflower(s); } catch {}
+    try { drawStreamView(); } catch {}
     try { if (me && me.role === 'broadcaster') { drawAlerts(s); drawScene(s); } } catch {}
     try { if ($('credBtn')) $('credBtn').classList.toggle('on', !!(s.scene && s.scene.credits)); } catch {}
     renderFavs();
@@ -2435,18 +2487,23 @@
   let view = 'drops';
   function setView(v, save = true) {
     if ($('viewTabs').hidden) v = 'drops';
-    view = v === 'manage' ? 'manage' : 'drops';
-    document.querySelector('.main').hidden = view === 'manage';
+    view = v === 'manage' && !$('viewTabs').querySelector('[data-v=manage]').hidden ? 'manage' : v === 'stream' ? 'stream' : 'drops';
+    document.querySelector('.main').hidden = view !== 'drops';
+    $('streamView').hidden = view !== 'stream';
+    if (view === 'stream') openStreamView(); else closeStreamView();
     $('manage').hidden = view !== 'manage';
     $('mTabs').hidden = view !== 'manage';
     if (view === 'manage') setGroup(group, false);
     setTimeout(refreshFrame);
     document.body.classList.toggle('view-manage', view === 'manage');
+    document.body.classList.toggle('view-stream', view === 'stream');
     for (const b of $$('#viewTabs button')) b.classList.toggle('on', b.dataset.v === view);
     if (save) { try { localStorage.setItem('md_view', view); } catch {} }
   }
-  function initViews() {
+  function initViews(modOnly) {
+    if (initViews.done) return; initViews.done = true;
     $('viewTabs').hidden = false;
+    $('viewTabs').querySelector('[data-v=manage]').hidden = !!modOnly;
     for (const b of $$('#viewTabs button')) b.onclick = () => { setView(b.dataset.v); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     let v = 'drops'; try { v = localStorage.getItem('md_view') || 'drops'; } catch {}
     setView(v, false);
@@ -2984,7 +3041,7 @@
     $('mModsTgl').onchange = e => set({ modsToggle: e.target.checked });
     $('mHello').onclick = () => api('/api/mascot/say', { json: { text: 'Привіт усім! Я соняшник цього стріму 🌻' } }).then(() => toast('🌻 Привітався')).catch(e => toast(e.message, true));
     $('mPrev').onclick = () => { mPrev.react('cheer'); };
-    const ACTS = [['drink', '🍵 П\'є'], ['eat', '🥟 Їсть'], ['burp', '😮‍💨 Відригує'], ['puke', '🤢 Ригає'], ['spit', '💦 Плює'], ['hiccup', '😵 Гикає'], ['sneeze', '🤧 Чхає'], ['selfie', '🤳 Селфі'], ['whistle', '😗 Свистить'],
+    const ACTS = [['girl', '😍 Дівчинка-соняшник'], ['headphones', '🎧 Музика'], ['bubbles', '🫧 Бульбашки'], ['ladybug', '🐞 Сонечко'], ['kite', '🪁 Змій'], ['hello', '👋 Привіт чату'], ['drink', '🍵 П\'є'], ['eat', '🥟 Їсть'], ['burp', '😮‍💨 Відригує'], ['puke', '🤢 Ригає'], ['spit', '💦 Плює'], ['hiccup', '😵 Гикає'], ['sneeze', '🤧 Чхає'], ['selfie', '🤳 Селфі'], ['whistle', '😗 Свистить'],
       ['sopilka', '🎶 Сопілка'], ['water', '🚿 Поливається'], ['juggle', '🤹 Жонглює'], ['dance', '💃 Танцює'], ['butterfly', '🦋 Метелик'], ['bee', '🐝 Бджілка'], ['yawn', '🥱 Позіхає'], ['peek', '🙈 Ховається'], ['walk', '🚶 Гуляє']];
     $('mActs').innerHTML = ACTS.map(([k, n]) => `<button class="btn ghost" type="button" data-act="${k}">${n}</button>`).join('');
     $('mActs').onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return; mPrev.act && mPrev.act(b.dataset.act); api('/api/mascot/act', { json: { act: b.dataset.act } }).catch(er => toast(er.message, true)); };
@@ -3645,7 +3702,7 @@
   // ═════ 🧵 вигляд самої панелі: полотно, живий соняшник, монограма, вишиті іконки, час доби, звуки ═════
   const ICON_BY_ID = { credBtn: 'scroll', reqBtn: 'hand', markBtn: 'bookmark', clipBtn: 'scissors', snapBtn: 'camera', rpBtn: 'rewind', predBtn: 'die', mascotTgl: 'sunflower', mascotBtn: 'bubble', pttBtn: 'radio', rehearseBtn: 'masks', panicBtn: 'siren' };
   const ICON_BY_G = { main: 'gear', mods: 'people', links: 'chain', voice: 'sunflower', scene: 'field', zones: 'diamond', keys: 'keyboard', log: 'bars', diag: 'heart' };
-  const ICON_BY_V = { drops: 'drops', manage: 'sliders' };
+  const ICON_BY_V = { drops: 'drops', stream: 'tv', manage: 'sliders' };
   function stitchButton(b, name) {
     if (!b || !name || b.querySelector('svg.xi')) return;
     const tn = [...b.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
@@ -3774,6 +3831,59 @@
     const can = me && (me.role === 'broadcaster' || me.super);
     $('credBtn').hidden = !can; if (!can) return;
     $('credBtn').onclick = () => api('/api/credits', { json: {} }).then(r => toast(r.on ? tr('📜 Титри на стрімі') : tr('Титри сховано'))).catch(e => toast(e.message, true));
+  }
+
+  // ═════ 📺 Стрім і чат ═════
+  let svInit = false, svChatTab = 'tw', chatHome = null, svSize = 'm';
+  const svHost = () => location.hostname;
+  function svUrls() {
+    const ch = encodeURIComponent((cfg && cfg.channel) || ''), h = encodeURIComponent(svHost()), dark = !document.body.classList.contains('th-linen');
+    return { player: `https://player.twitch.tv/?channel=${ch}&parent=${h}&muted=true&autoplay=true`, chat: `https://www.twitch.tv/embed/${ch}/chat?parent=${h}${dark ? '&darkpopout' : ''}` };
+  }
+  function openStreamView() {
+    if (!svInit) {
+      svInit = true;
+      const u = svUrls();
+      $('svPlayer').src = u.player; $('svChat').src = u.chat;
+      $('svPlayer').onload = () => { $('svPh').hidden = true; };
+      $('svReload').onclick = () => { $('svPh').hidden = false; $('svPlayer').src = svUrls().player; };
+      $('svTabs').onclick = e => { const b = e.target.closest('button'); if (b) svTab(b.dataset.c); };
+      $('svSize').onclick = e => { const b = e.target.closest('button'); if (!b) return; svSize = b.dataset.v; $$('#svSize button').forEach(x => x.classList.toggle('on', x === b)); };
+      const send = async () => {
+        const t = $('svText').value.trim(); if (!t) return;
+        $('svSend').disabled = true;
+        try {
+          const r = await api('/api/quickdrop', { json: { text: t, size: svSize, private: $('svPriv').checked } });
+          toast(sentMsg(r)); $('svText').value = ''; flyFlower();
+        } catch (e) { toast(e.message, true); } finally { $('svSend').disabled = false; }
+      };
+      $('svSend').onclick = send;
+      $('svText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+      $('svTpl').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { $('svText').value = b.dataset.t; $('svText').focus(); } };
+    }
+    svTab(svChatTab); drawStreamView();
+  }
+  function svTab(c) {
+    svChatTab = c;
+    $$('#svTabs button').forEach(b => b.classList.toggle('on', b.dataset.c === c));
+    $('svChatWrap').hidden = c !== 'tw'; $('svModSlot').hidden = c !== 'mod';
+    const box = $('chatBox');
+    if (c === 'mod' && box && box.parentNode !== $('svModSlot')) { if (!chatHome) { chatHome = document.createComment('chat'); box.parentNode.insertBefore(chatHome, box); } $('svModSlot').appendChild(box); }
+    if (c !== 'mod') putChatBack();
+  }
+  function putChatBack() { const box = $('chatBox'); if (chatHome && box && box.parentNode === $('svModSlot')) chatHome.parentNode.insertBefore(box, chatHome); }
+  function closeStreamView() { putChatBack(); }
+  function drawStreamView() {
+    if (view !== 'stream' || !st) return;
+    const l = st.live || {};
+    $('svLive').textContent = l.known ? (l.live ? '🔴 ' + tr('В ефірі') + (l.game ? ' · ' + l.game : '') : '⚫ ' + tr('Офлайн')) : '';
+    const tk = JSON.stringify((st.templates || []).map(t => t.id));
+    if ($('svTpl')._k !== tk) { $('svTpl')._k = tk; $('svTpl').innerHTML = ''; for (const t of (st.templates || []).slice(0, 12)) { const b = document.createElement('button'); b.type = 'button'; b.dataset.t = t.text || ''; b.textContent = t.title || (t.text || '').slice(0, 28); $('svTpl').appendChild(b); } }
+    const n = $('svNow'); n.innerHTML = '';
+    const cur = st.current;
+    const a = document.createElement('span'); a.innerHTML = cur ? '🖼 <b></b>' : '🌙 ' + tr('На екрані нічого'); if (cur) a.querySelector('b').textContent = `${cur.by ? cur.by.name + ': ' : ''}${(cur.title || cur.text || cur.type || '').slice(0, 60)}`; n.appendChild(a);
+    if (st.queue && st.queue.length) { const q = document.createElement('span'); q.textContent = `📋 ${tr('у черзі')}: ${st.queue.length}`; n.appendChild(q); }
+    if (cur) { const b = document.createElement('button'); b.className = 'btn ghost'; b.type = 'button'; b.textContent = '✕ ' + tr('Прибрати'); b.onclick = () => api('/api/hide', { method: 'POST' }).catch(e => toast(e.message, true)); n.appendChild(b); }
   }
 
   // ═════ 🎉 реакції на події каналу ═════

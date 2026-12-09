@@ -62,10 +62,12 @@
     if (item.notify) MDRender.chime(item.notify.sound, item.notify.volume);
     if (current) current.destroy(false);
     current = MDRender.render(item, stage, { defaultPos, cardScale, onEnded: ended });
+    mascot.set({ quiet: true });   // поки на екрані дроп — маскот не відволікає
   }
   function hide() {
     currentKey = null;
     if (current) { current.destroy(true); current = null; }
+    mascot.set({ quiet: false });
   }
 
   let ovCid = '', ovActive = null;

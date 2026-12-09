@@ -141,6 +141,40 @@
   .mdm-flashw { position: fixed; inset: 0; background: #fff; pointer-events: none; z-index: 99; animation: mdm-flash .5s ease-out forwards; }
   @keyframes mdm-flash { from { opacity: .85; } to { opacity: 0; } }
   .mdm.whistle .mdm-mouth { opacity: 0; } .mdm.whistle .mdm-mouthO { opacity: 1; transform: scale(.35); transform-box: fill-box; transform-origin: 50% 50%; }
+  /* 😍 закоханий: очі-сердечка, пелюстки дибки, щелепа відвисла */
+  .mdm-love { opacity: 0; transition: opacity .2s; transform-box: fill-box; transform-origin: 50% 50%; }
+  .mdm.love .mdm-eye { opacity: 0; } .mdm.love .mdm-love { opacity: 1; animation: mdm-lovebeat .45s ease-in-out infinite alternate; }
+  .mdm.love .mdm-petals { transform: scale(1.12); transition: transform .3s cubic-bezier(.3,1.8,.5,1); animation-duration: 3s; }
+  .mdm.jaw .mdm-mouth { opacity: 0; } .mdm.jaw .mdm-mouthO { opacity: 1; transform: scale(1.3, 1.9); transform-box: fill-box; transform-origin: 50% 0; }
+  .mdm.swoon .mdm-body { animation: mdm-swoon 1.6s ease-in-out; }
+  @keyframes mdm-lovebeat { from { transform: scale(.9); } to { transform: scale(1.2); } }
+  @keyframes mdm-swoon { 0%,100% { transform: rotate(0); } 40%,60% { transform: rotate(-14deg) translateY(4px); } }
+  /* 🌻 дівчинка-соняшник */
+  .mdm-girl { position: absolute; bottom: 0; width: 78%; z-index: 3; transition: transform var(--gt, 2.4s) linear; }
+  .mdm.bl .mdm-girl { left: 100%; } .mdm.br .mdm-girl { right: 100%; }
+  .mdm-girl svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 8px 14px rgba(0,0,0,.4)); }
+  .mdm-girl.walking .gb { animation: mdm-hop .45s ease-in-out infinite; transform-origin: 50% 100%; }
+  .mdm-girl .gb { transform-origin: 50% 100%; }
+  .mdm-girl .lash, .mdm-girl .wink { transition: opacity .15s; } .mdm-girl .wink { opacity: 0; }
+  .mdm-girl.winking .eyeR { opacity: 0; } .mdm-girl.winking .wink { opacity: 1; }
+  .mdm-girl .garm { transform-box: fill-box; transform-origin: 100% 60%; }
+  .mdm-girl.waving .garm { animation: mdm-gwave .3s ease-in-out 8 alternate; }
+  .mdm-girl.blush .gch { opacity: .9; }
+  .mdm-girl .gch { opacity: .45; transition: opacity .3s; }
+  .mdm.bl .mdm-girl .gflip { transform: scaleX(-1); transform-origin: 100px 135px; }
+  @keyframes mdm-gwave { from { transform: rotate(10deg); } to { transform: rotate(-35deg); } }
+  .mdm-kiss { position: absolute; font-size: 34px; animation: mdm-kiss 1s ease-in-out forwards; }
+  @keyframes mdm-kiss { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 20% { opacity: 1; transform: translate(calc(var(--kx) * .2), -40px) scale(1.2); } 100% { opacity: .9; transform: translate(var(--kx), -10px) scale(.9); } }
+  /* 🎧 навушники, 🫧 бульбашки, 🐞 сонечко, 🪁 повітряний змій */
+  .mdm.vibe .mdm-head { animation: mdm-vibe .42s ease-in-out infinite alternate; } .mdm.vibe .mdm-body { animation: mdm-dance .84s ease-in-out infinite; }
+  @keyframes mdm-vibe { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+  .mdm-bub { position: absolute; width: var(--z); height: var(--z); border-radius: 50%; border: 2px solid rgba(255,255,255,.85); background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.9), rgba(180,220,255,.25) 40%, rgba(255,180,240,.2) 70%, transparent);
+    animation: mdm-bub var(--t) ease-out forwards; }
+  @keyframes mdm-bub { 0% { opacity: 0; transform: translate(0,0) scale(.2); } 15% { opacity: 1; } 85% { opacity: 1; transform: translate(var(--bx), var(--by)) scale(1); } 100% { opacity: 0; transform: translate(var(--bx), var(--by)) scale(1.5); } }
+  .mdm-lady { position: absolute; width: 26px; height: 22px; animation: mdm-lady 4.2s ease-in-out forwards; }
+  @keyframes mdm-lady { 0% { left: 92%; top: 66%; transform: rotate(-20deg); } 45% { left: 60%; top: 72%; transform: rotate(-30deg); } 55% { left: 60%; top: 72%; transform: rotate(10deg); } 100% { left: 30%; top: 70%; transform: rotate(-10deg); opacity: 1; } }
+  .mdm-kite { position: absolute; left: 70%; top: -120%; width: 34%; animation: mdm-kite 6s ease-in-out forwards; transform-origin: 50% 100%; }
+  @keyframes mdm-kite { 0% { opacity: 0; transform: translate(-40px, 200px) rotate(-20deg); } 15% { opacity: 1; } 30% { transform: translate(20px, 0) rotate(8deg); } 50% { transform: translate(-10px, -20px) rotate(-6deg); } 70% { transform: translate(30px, 10px) rotate(10deg); } 90% { opacity: 1; } 100% { opacity: 0; transform: translate(80px, -60px) rotate(20deg); } }
   @keyframes mdm-hop { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-14px) rotate(3deg); } }
   @keyframes mdm-stretch { 0%,100% { transform: scaleY(1); } 40%,60% { transform: scaleY(1.09) scaleX(.96); } }
   @keyframes mdm-dance { 0%,100% { transform: rotate(-9deg) translateY(0); } 25% { transform: rotate(0) translateY(-18px); } 50% { transform: rotate(9deg) translateY(0); } 75% { transform: rotate(0) translateY(-10px); } }
@@ -182,6 +216,7 @@
         <ellipse cx="80" cy="102" rx="8" ry="5" fill="#ff7a7a" opacity=".55"/><ellipse cx="120" cy="102" rx="8" ry="5" fill="#ff7a7a" opacity=".55"/>
         <g class="mdm-eyes"><g class="mdm-eye"><ellipse cx="86" cy="86" rx="6.5" ry="8.5" fill="#1b0f05"/><circle cx="88.5" cy="83" r="2.4" fill="#fff"/></g>
         <g class="mdm-eye"><ellipse cx="114" cy="86" rx="6.5" ry="8.5" fill="#1b0f05"/><circle cx="116.5" cy="83" r="2.4" fill="#fff"/></g></g>
+        <g class="mdm-love"><path d="M86 94 C 72 84, 76 72, 86 80 C 96 72, 100 84, 86 94 Z" fill="#ff3d6e" stroke="#b0123f" stroke-width="1.5"/><path d="M114 94 C 100 84, 104 72, 114 80 C 124 72, 128 84, 114 94 Z" fill="#ff3d6e" stroke="#b0123f" stroke-width="1.5"/></g>
         <path class="mdm-happy" d="M79 89 Q86 81 93 89 M107 89 Q114 81 121 89" stroke="#1b0f05" stroke-width="3.2" fill="none" stroke-linecap="round"/>
         <path class="mdm-closed" d="M79 88 Q86 93 93 88 M107 88 Q114 93 121 88" stroke="#1b0f05" stroke-width="3" fill="none" stroke-linecap="round"/>
         <path class="mdm-mouth" d="M88 104 Q100 116 112 104" stroke="#1b0f05" stroke-width="3.5" fill="none" stroke-linecap="round"/>
@@ -195,6 +230,22 @@
       <g class="mdm-zzz" font-family="Manrope, sans-serif" font-weight="800" fill="#cfe7ff"><text x="140" y="50" font-size="22">z</text><text x="152" y="34" font-size="28">z</text><text x="166" y="16" font-size="34">Z</text></g>
     </g></g></svg>`;
   }
+
+  // 🌻 дівчинка-соняшник: вії, бантик, рум'янець, рука-листочок махає
+  let gp = ''; for (let i = 0; i < 18; i++) gp += `<ellipse cx="100" cy="46" rx="12" ry="28" fill="${i % 2 ? '#ffc24a' : '#ffdc6e'}" stroke="#e8a020" stroke-width="2" transform="rotate(${i * 20} 100 92)"/>`;
+  const GIRL = `<svg viewBox="0 0 200 270" xmlns="http://www.w3.org/2000/svg"><g class="gflip"><g class="gb">
+    <path d="M100 128 C 104 170, 96 210, 101 262" stroke="#3f9c3a" stroke-width="11" fill="none" stroke-linecap="round"/>
+    <path d="M100 206 C 74 200, 52 212, 30 196 C 54 182, 80 186, 99 198 Z" fill="#5cc24f" stroke="#2f7d2b" stroke-width="2.5"/>
+    <g class="garm"><path d="M102 194 C 126 186, 150 194, 172 176 C 148 164, 120 168, 101 186 Z" fill="#5cc24f" stroke="#2f7d2b" stroke-width="2.5"/></g>
+    <ellipse cx="88" cy="262" rx="18" ry="7" fill="#2f7d2b"/><ellipse cx="114" cy="262" rx="18" ry="7" fill="#2f7d2b"/>
+    <g>${gp}<circle cx="100" cy="92" r="38" fill="#9a5826" stroke="#5a3110" stroke-width="3"/>
+      <path d="M124 52 C 116 38, 134 32, 138 46 C 144 32, 162 40, 152 54 C 146 62, 132 60, 124 52 Z" fill="#e1262f" stroke="#a5141b" stroke-width="2"/><circle cx="138" cy="50" r="5" fill="#ff5a6e"/>
+      <ellipse class="gch" cx="80" cy="104" rx="9" ry="6" fill="#ff6f8f"/><ellipse class="gch" cx="120" cy="104" rx="9" ry="6" fill="#ff6f8f"/>
+      <g><ellipse cx="86" cy="88" rx="6" ry="8" fill="#1b0f05"/><circle cx="88" cy="85" r="2.3" fill="#fff"/><path class="lash" d="M78 80 l-5 -4 M82 78 l-3 -6 M87 77 l-1 -6" stroke="#1b0f05" stroke-width="2.2" stroke-linecap="round"/></g>
+      <g class="eyeR"><ellipse cx="114" cy="88" rx="6" ry="8" fill="#1b0f05"/><circle cx="116" cy="85" r="2.3" fill="#fff"/><path class="lash" d="M122 80 l5 -4 M118 78 l3 -6 M113 77 l1 -6" stroke="#1b0f05" stroke-width="2.2" stroke-linecap="round"/></g>
+      <path class="wink" d="M107 89 Q114 84 121 89" stroke="#1b0f05" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M92 106 Q100 113 108 106 Q100 110 92 106 Z" fill="#e8436b" stroke="#b0123f" stroke-width="2"/></g>
+  </g></g></svg>`;
 
   function injectCss() {
     if (document.getElementById('mdm-css')) return;
@@ -324,18 +375,83 @@
       },
       // 😗 насвистує
       whistle: () => { el.classList.add('whistle'); for (let i = 0; i < 6; i++) setTimeout(() => { const n = prop(['♪', '♫'][i % 2], 'mdm-note', 1900, `left:${60 + Math.random() * 10}%;top:${32 + Math.random() * 6}%`); n.className = 'mdm-note'; }, 200 + i * 450); setTimeout(() => el.classList.remove('whistle'), 3000); return 3300; },
+      // 😍 як у мультиках: проходить дівчинка-соняшник, він свистить, вона підморгує й шле поцілунок
+      girl: () => {
+        const g = document.createElement('div'); g.className = 'mdm-girl walking';
+        g.innerHTML = GIRL; walk.appendChild(g);
+        const side = opts.corner === 'br' ? -1 : 1, far = Math.min(900, W() * .5), near = 30;
+        g.style.transform = `translateX(${side * far}px)`; g.style.setProperty('--gt', '0s');
+        requestAnimationFrame(() => requestAnimationFrame(() => { g.style.setProperty('--gt', '2.6s'); g.style.transform = `translateX(${side * near}px)`; }));
+        setTimeout(() => { el.classList.add('look-' + (side > 0 ? 'r' : 'l')); }, 500);
+        setTimeout(() => { el.classList.add('love', 'jaw'); }, 1100);
+        setTimeout(() => { el.classList.remove('jaw'); el.classList.add('whistle'); say1('Фіу-фіть! 😍', 58, 4, 'big'); wolfWhistle(); }, 1700);
+        setTimeout(() => { el.classList.remove('whistle'); g.classList.remove('walking'); g.classList.add('blush'); }, 2700);
+        setTimeout(() => { g.classList.add('winking'); const t = document.createElement('div'); t.className = 'mdm-say'; t.textContent = 'Привіт 😉'; t.style.cssText = 'left:20%;top:-6%'; g.appendChild(t); setTimeout(() => t.remove(), 1500); }, 3000);
+        setTimeout(() => { g.classList.remove('winking'); const k = prop('💋', 'mdm-kiss', 1100, `left:${side > 0 ? 120 : -40}%;top:30%`); k.className = 'mdm-kiss'; k.style.setProperty('--kx', (side > 0 ? -1 : 1) * 160 + 'px'); }, 3700);
+        setTimeout(() => { el.classList.remove('look-l', 'look-r'); el.classList.add('swoon'); heart('💛'); say1('ех…', 66, 16); }, 4700);
+        setTimeout(() => { el.classList.remove('swoon'); g.classList.add('waving', 'walking'); g.style.setProperty('--gt', '2.8s'); g.style.transform = `translateX(${side * (far + 200)}px)`; react('wave', 2600); }, 6100);
+        setTimeout(() => { el.classList.remove('love'); }, 8200);
+        setTimeout(() => g.remove(), 9200);
+        return 9400;
+      },
+      // 🎧 слухає музику й кайфує
+      headphones: () => {
+        prop('<svg viewBox="0 0 120 70" style="width:100%;overflow:visible"><path d="M14 56 C 14 6, 106 6, 106 56" stroke="#2a2a33" stroke-width="9" fill="none" stroke-linecap="round"/><rect x="2" y="44" width="22" height="30" rx="9" fill="#ff5fa2" stroke="#2a2a33" stroke-width="3"/><rect x="96" y="44" width="22" height="30" rx="9" fill="#ff5fa2" stroke="#2a2a33" stroke-width="3"/></svg>', '', 5200, 'left:16%;top:6%;width:68%');
+        el.classList.add('vibe', 'happy');
+        for (let i = 0; i < 8; i++) setTimeout(() => { const n = prop(['♪', '♫', '♬'][i % 3], 'mdm-note', 1900, `left:${(i % 2 ? 8 : 80) + Math.random() * 8}%;top:${20 + Math.random() * 10}%`); n.className = 'mdm-note'; }, 300 + i * 550);
+        setTimeout(() => el.classList.remove('vibe', 'happy'), 5000); return 5300;
+      },
+      // 🫧 пускає мильні бульбашки
+      bubbles: () => {
+        el.classList.add('sip');
+        for (let i = 0; i < 12; i++) setTimeout(() => { const b = prop('', 'mdm-bub', 3200, 'left:56%;top:38%'); b.className = 'mdm-bub'; b.style.setProperty('--z', 14 + Math.random() * 26 + 'px'); b.style.setProperty('--t', 2 + Math.random() * 1.2 + 's'); b.style.setProperty('--bx', (opts.corner === 'br' ? -1 : 1) * (40 + Math.random() * 160) + 'px'); b.style.setProperty('--by', -(60 + Math.random() * 160) + 'px'); }, 200 + i * 230);
+        setTimeout(() => { el.classList.remove('sip'); tmp(['happy'], 1200); }, 3000); return 3600;
+      },
+      // 🐞 сонечко повзе по листочку, він хихоче
+      ladybug: () => {
+        prop('<svg viewBox="0 0 26 22"><ellipse cx="13" cy="13" rx="11" ry="9" fill="#e1262f" stroke="#2a1708" stroke-width="1.5"/><path d="M13 4 v18" stroke="#2a1708" stroke-width="1.5"/><circle cx="8" cy="11" r="2" fill="#2a1708"/><circle cx="18" cy="11" r="2" fill="#2a1708"/><circle cx="9" cy="17" r="1.6" fill="#2a1708"/><circle cx="17" cy="17" r="1.6" fill="#2a1708"/><circle cx="13" cy="4" r="3.5" fill="#2a1708"/></svg>', 'mdm-lady', 4300);
+        setTimeout(() => { el.classList.add('look-r'); }, 300); setTimeout(() => { el.classList.remove('look-r'); el.classList.add('look-l'); }, 2100);
+        setTimeout(() => { el.classList.remove('look-l'); tmp(['happy', 'spin'], 1400); say1('хі-хі, лоскотно!', 64, 18); }, 2600); return 4500;
+      },
+      // 🪁 запускає повітряного змія
+      kite: () => {
+        prop('<svg viewBox="0 0 60 120" style="width:100%;overflow:visible"><path d="M30 2 L56 34 L30 76 L4 34 Z" fill="#3d8bff" stroke="#1d4f9a" stroke-width="2.5"/><path d="M30 2 L30 76 M4 34 L56 34" stroke="#ffd23f" stroke-width="3"/><path d="M30 76 q-10 10 0 18 q10 8 0 18" stroke="#c8172b" stroke-width="2.5" fill="none"/><path d="M30 76 L -30 260" stroke="#fff" stroke-width="1.2" opacity=".8"/></svg>', 'mdm-kite', 6100);
+        el.classList.add('cheer', 'look-u', 'happy'); setTimeout(() => el.classList.remove('cheer', 'look-u', 'happy'), 5800); return 6200;
+      },
+      // 👋 махає чату
+      hello: () => { react('wave', 2200); tmp(['happy'], 2200); say1(['Привіт, чат!', 'Як ви там?', 'Я тут 🌻', 'Пийте водичку!'][Math.floor(Math.random() * 4)], 64, 14); return 2600; },
       // 🤹 жонглює насінинками
       juggle: () => { el.classList.add('cheer'); const d = prop('<div class="mdm-jug"><i></i></div><div class="mdm-jug" style="animation-delay:-.37s"><i style="animation-delay:-.18s"></i></div><div class="mdm-jug" style="animation-delay:-.74s"><i style="animation-delay:-.36s"></i></div>', '', 4000, 'left:0;top:0;width:100%;height:100%'); setTimeout(() => el.classList.remove('cheer'), 3900); return 4200; },
     };
-    // ходить частіше за інше, щоб не стояв на місці
-    const IDLE = ['walk', 'walk', 'walk', 'home', 'look', 'stretch', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee', 'sopilka', 'water', 'sneeze', 'juggle', 'drink', 'eat', 'burp', 'puke', 'spit', 'hiccup', 'selfie', 'whistle'].map(k => ACTS[k]);
+    // 🌿 природний розклад: здебільшого дрібниці, рідше — цікаве, зовсім рідко — сміховинки, і ніколи двічі поспіль
+    //   [дія, вага, мінімальна пауза до повтору (с)]
+    const SMALL = [['look', 5, 20], ['walk', 6, 25], ['home', 2, 60], ['stretch', 2, 90], ['yawn', 1.5, 150], ['bask', 2, 120], ['hello', 1, 240]];
+    const MID = [['dance', 2, 240], ['spin', 2, 120], ['sopilka', 2, 300], ['whistle', 2, 240], ['butterfly', 2.5, 240], ['bee', 1.5, 300], ['juggle', 1.5, 300], ['drink', 2, 300],
+      ['eat', 1.5, 400], ['selfie', 1, 420], ['headphones', 2, 300], ['bubbles', 2, 300], ['ladybug', 2, 300], ['kite', 1.5, 400], ['peek', 1, 300], ['water', 1, 400]];
+    const RARE = [['burp', 2, 600], ['sneeze', 2, 400], ['hiccup', 2, 600], ['spit', 1.5, 600], ['puke', .6, 1500], ['girl', 1.2, 900]];
+    const lastAct = {}, started = Date.now();
+    let lastKey = '', lastMid = Date.now(), lastRare = Date.now();
+    function pick(list) {
+      const now = Date.now(), ok = list.filter(([k, , cd]) => k !== lastKey && (!lastAct[k] || now - lastAct[k] > cd * 1000));
+      const tot = ok.reduce((a, x) => a + x[1], 0); if (!tot) return null;
+      let r = Math.random() * tot; for (const x of ok) { r -= x[1]; if (r <= 0) return x[0]; } return ok[ok.length - 1][0];
+    }
+    function choose() {
+      const now = Date.now(), quiet = opts.quiet;   // коли на екрані дроп — тільки дрібниці, щоб не відволікати
+      if (!quiet && now - started > 120000 && now - lastRare > 180000 && Math.random() < .22) { const k = pick(RARE); if (k) { lastRare = now; return k; } }
+      if (!quiet && now - lastMid > 45000 && Math.random() < .45) { const k = pick(MID); if (k) { lastMid = now; return k; } }
+      return pick(SMALL.filter(x => !quiet || x[0] !== 'walk'));
+    }
     function idle() {
       clearTimeout(idleT);
       if (!alive) return;
-      if (opts.enabled && opts.idle !== false && !isBusy()) { busy = Date.now() + IDLE[Math.floor(Math.random() * IDLE.length)](); }
-      idleT = setTimeout(idle, 5000 + Math.random() * 7000);
+      if (opts.enabled && opts.idle !== false && !isBusy()) {
+        const k = choose();
+        if (k && ACTS[k]) { lastKey = k; lastAct[k] = Date.now(); busy = Date.now() + ACTS[k](); }
+      }
+      idleT = setTimeout(idle, 12000 + Math.random() * 18000);
     }
-    idleT = setTimeout(idle, 6000);
+    idleT = setTimeout(idle, 9000);
 
     function set(o) {
       opts = { ...opts, ...o };
@@ -377,6 +493,21 @@
       walk.appendChild(b);
       setTimeout(() => { el.classList.add('look-' + (opts.corner === 'br' ? 'l' : 'r')); setTimeout(() => el.classList.remove('look-l', 'look-r'), 1600); }, 500);
       setTimeout(() => { b.classList.add('out'); setTimeout(() => b.remove(), 650); }, 4600);
+    }
+    // 🎶 мультяшний «фіу-фіть» (тихо, синтезом)
+    function wolfWhistle() {
+      if (opts.sounds === false) return;
+      try {
+        const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+        const c = wolfWhistle.c || (wolfWhistle.c = new C()); if (c.state === 'suspended') c.resume();
+        const g = c.createGain(); g.gain.value = 0; g.connect(c.destination);
+        const o = c.createOscillator(); o.type = 'sine'; o.connect(g); const t = c.currentTime;
+        o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(2400, t + .22);
+        o.frequency.setValueAtTime(1300, t + .38); o.frequency.exponentialRampToValueAtTime(2300, t + .55); o.frequency.exponentialRampToValueAtTime(900, t + .95);
+        g.gain.linearRampToValueAtTime(.12, t + .03); g.gain.setValueAtTime(.12, t + .22); g.gain.linearRampToValueAtTime(0, t + .3);
+        g.gain.linearRampToValueAtTime(.12, t + .4); g.gain.setValueAtTime(.12, t + .85); g.gain.linearRampToValueAtTime(0, t + 1);
+        o.start(t); o.stop(t + 1.05);
+      } catch {}
     }
     // коротка репліка-бульбашка біля маскота (x, y — у % від маскота)
     function say1(text, x, y, cls) { const d = document.createElement('div'); d.className = 'mdm-say' + (cls ? ' ' + cls : ''); d.textContent = text; d.style.left = x + '%'; d.style.top = y + '%'; fx.appendChild(d); setTimeout(() => d.remove(), 1500); return d; }
