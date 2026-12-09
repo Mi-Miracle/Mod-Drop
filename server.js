@@ -33,6 +33,30 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const store = new Store(path.join(DATA_DIR, 'config.enc'));
+
+// ═════ 🛡 Збої: записуємо причину в data/crash.log; launcher.js перезапускає програму сам ═════
+const CRASH_LOG = path.join(DATA_DIR, 'crash.log');
+function writeCrash(kind, err) {
+  const line = JSON.stringify({ at: Date.now(), kind, msg: String((err && err.stack) || err).slice(0, 2000) });
+  try {
+    let old = []; try { old = fs.readFileSync(CRASH_LOG, 'utf8').split('\n').filter(Boolean); } catch {}
+    fs.writeFileSync(CRASH_LOG, [...old.slice(-49), line].join('\n') + '\n');
+  } catch {}
+}
+function readCrashes(n = 5) {
+  try { return fs.readFileSync(CRASH_LOG, 'utf8').split('\n').filter(Boolean).slice(-n).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean).reverse(); }
+  catch { return []; }
+}
+process.on('uncaughtException', e => {
+  console.error('💥 Збій:', e);
+  writeCrash('uncaughtException', e);
+  process.exit(1);   // launcher.js перезапустить
+});
+// незловлена помилка в async-коді не повинна валити стрім — лише записуємо
+process.on('unhandledRejection', e => { console.error('⚠️ Незловлена помилка:', e); writeCrash('unhandledRejection', e); });
+// launcher.js тримає майстер-пароль у пам'яті (не на диску), щоб після перезапуску не просити його знову
+const tellLauncher = m => { if (process.send) { try { process.send(m); } catch {} } };
+const RESTARTS = Number(process.env.MODDROP_RESTARTS) || 0;
 const rand = (n = 24) => crypto.randomBytes(n).toString('base64url');
 
 const DEFAULTS = () => ({
@@ -71,6 +95,7 @@ const DEFAULTS = () => ({
   shiftNote: { text: '', by: '', name: '', at: 0 },   // 🔄 нотатка зміни для модерів
   ttsModChat: false,      // читати стрімеру голосом чат модерів (у вікні «Тільки для тебе»)
   templates: DEFAULT_TEMPLATES(),
+  countdownBar: true,     // ⏳ смужка відліку / прогресу на дропах
 });
 const DEFAULT_TEMPLATES = () => [
   ['👀 Глянь чат', 'Глянь у чат, там питають'],
@@ -158,6 +183,7 @@ function sanitizeConfig(input, base) {
       c.shiftNote = { text: String(sn.text || '').slice(0, 600), by: String(sn.by || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25), name: String(sn.name || '').slice(0, 40), at: Number(sn.at) || 0 }; }
     { const a = c.autoLive && typeof c.autoLive === 'object' ? c.autoLive : {}; c.autoLive = { accept: a.accept === true, notify: a.notify === true }; }
     c.predictMods = c.predictMods !== false;
+    c.countdownBar = c.countdownBar !== false;
     c.mascot = { enabled: m.enabled === true, corner: m.corner === 'br' ? 'br' : 'bl', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', drops: m.drops !== false, voice: m.voice !== false, modsToggle: m.modsToggle !== false }; }
   c.obsPassword = String(c.obsPassword || '').slice(0, 200);
   c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300), ...(Array.isArray(c.bcAuth.scopes) ? { scopes: c.bcAuth.scopes.map(String).slice(0, 20) } : {}) } : null;
@@ -287,6 +313,7 @@ async function applyConfig(next, prev) {
   applyExtras(prev);
   const tunnelChanged = !prev || prev.ngrokEnabled !== cfg.ngrokEnabled || prev.ngrokAuthtoken !== cfg.ngrokAuthtoken || prev.ngrokDomain !== cfg.ngrokDomain;
   if (tunnelChanged) await restartTunnel();
+  tellLauncher({ type: 'unlock', pw: masterPassword });
 }
 // гарячі клавіші й чат перезапускаємо лише тоді, коли змінилось щось своє
 function applyExtras(prev) {
@@ -333,6 +360,7 @@ function lockService() {
   hotkeys.stop(); chat.stop(); dropLog.close(); modChat.close();
   for (const c of privateClients) { try { c.end(); } catch {} } privateClients.clear();
   cfg = null; masterPassword = null; adminToken = null; sessionMw = null;
+  tellLauncher({ type: 'lock' });
   state.current = null; state.queue = []; state.queuePaused = false; state.privateFeed = []; state.panic = false; clearDrawings();
   clearTimeout(persistTimer);
   for (const c of [...overlayClients, ...panelClients.keys()]) { try { c.end(); } catch {} }
@@ -363,9 +391,20 @@ function publicState() {
     predictMods: cfg ? cfg.predictMods : true, prediction: predState(),
     live: { live: liveSt.live, since: liveSt.since, title: liveSt.title, game: liveSt.game, known: liveSt.checkedAt > 0 },
     autoLive: cfg ? cfg.autoLive : null,
+    countdownBar: cfg ? cfg.countdownBar : true,
   };
 }
-function broadcastPanels() { const s = publicState(); for (const c of panelClients.keys()) sse(c, 'state', s); mascotSync(); }
+function broadcastPanels() { const s = publicState(); for (const c of panelClients.keys()) sse(c, 'state', s); mascotSync(); preloadSync(); }
+// ⚡ оверлей заздалегідь вантажить те, що стоїть першим у черзі, щоб воно з'явилось без затримки
+const preloadOf = i => ({ id: i.id, type: i.type, src: i.src || '', shot: i.shot || '', image: i.image || '', embed: i.embed ? { kind: i.embed.kind, id: i.embed.id } : null, direct: !!i.direct, local: !!i.local });
+const preloadList = () => (state.enabled ? state.queue.slice(0, 2).map(preloadOf) : []);
+let lastPreload = '';
+function preloadSync(res) {
+  const list = preloadList(), k = JSON.stringify(list);
+  if (res) return sse(res, 'preload', { list });
+  if (k === lastPreload) return;
+  lastPreload = k; broadcastOverlay('preload', { list });
+}
 // 🌻 стан маскота для оверлею: налаштування + чи «спить» (прийом вимкнено або черга на паузі)
 const mascotState = () => (cfg ? { ...cfg.mascot, enabled: cfg.mascot.enabled && !state.panic, sleep: !state.enabled || state.queuePaused } : { enabled: false });
 let lastMascot = '';
@@ -398,7 +437,7 @@ function itemLabel0(i) {
 
 function showItem(item) {
   clearTimeout(hideTimer); clearTimeout(advanceTimer);
-  state.current = { ...item, shownAt: Date.now() };
+  state.current = { ...item, shownAt: Date.now(), ...(cfg.countdownBar ? {} : { noBar: true }) };
   const n = cfg.notify;
   broadcastOverlay('show', { ...state.current, notify: n.where === 'overlay' || n.where === 'both' ? { sound: n.sound, volume: n.volume } : null });
   if (item.duration > 0) hideTimer = setTimeout(() => hideCurrent('timeout'), item.duration * 1000 + 800);
@@ -1281,18 +1320,33 @@ app.post('/api/resolve', requireUser, async (req, res) => {
   res.json({ embed, info });
 });
 
+// 🔁 повторна відправка після обриву зв'язку: той самий cid → та сама відповідь, без дубля на екрані
+const sentOnce = new Map();   // login:cid → { at, p }
+const onceKey = req => { const c = String((req.body || {}).cid || '').replace(/[^\w-]/g, '').slice(0, 40); return c ? req.user.login + ':' + c : ''; };
+setInterval(() => { const old = Date.now() - 30 * 60 * 1000; for (const [k, v] of sentOnce) if (v.at < old) sentOnce.delete(k); }, 5 * 60 * 1000);
 app.post('/api/show', requireUser, (req, res) => {
   makeUpload()(req, res, async err => {
     const cleanup = () => { if (req.file) fs.unlink(req.file.path, () => {}); };
+    const ok = onceKey(req);
+    if (!err && ok && sentOnce.has(ok)) {
+      cleanup();
+      const r = await sentOnce.get(ok).p;
+      return r ? res.json({ ...r, repeat: true }) : res.status(400).json({ error: 'Цей дроп уже не вдалося надіслати' });
+    }
+    let resolveOnce = () => {};
+    if (!err && ok) sentOnce.set(ok, { at: Date.now(), p: new Promise(r => { resolveOnce = r; }) });
     try {
       if (err) throw new UserError(err.code === 'LIMIT_FILE_SIZE' ? `Файл завеликий (макс. ${cfg.maxUploadMb} МБ)` : err.message);
       canSend(req.user);
       const item = await buildItem(req);
       const via = (req.body || {}).via === 'template' ? 'template' : 'panel';
-      if (isReh(req)) { rehearsalShow(item); return res.json({ ok: true, item, rehearsal: true }); }
+      if (isReh(req)) { rehearsalShow(item); const out = { ok: true, item, rehearsal: true }; resolveOnce(out); return res.json(out); }
       const queued = submit(item, req.user, via, nowFlag(req));
-      res.json({ ok: true, item, queued, private: !!item.private });
+      const out = { ok: true, item, queued, private: !!item.private };
+      resolveOnce(out);
+      res.json(out);
     } catch (e) {
+      if (ok) { sentOnce.delete(ok); resolveOnce(null); }
       cleanup();
       if (!(e instanceof UserError)) console.error(e);
       res.status(400).json({ error: e instanceof UserError ? e.message : 'Щось пішло не так' });
@@ -1397,6 +1451,7 @@ app.post('/api/settings', requireUser, requireSettings, async (req, res) => {
   if (b.notify && typeof b.notify === 'object') cfg.notify = sanitizeConfig({ notify: { ...cfg.notify, ...b.notify } }, cfg).notify;
   if (b.autoLive && typeof b.autoLive === 'object') cfg.autoLive = { accept: typeof b.autoLive.accept === 'boolean' ? b.autoLive.accept : cfg.autoLive.accept, notify: typeof b.autoLive.notify === 'boolean' ? b.autoLive.notify : cfg.autoLive.notify };
   if (typeof b.predictMods === 'boolean') cfg.predictMods = b.predictMods;
+  if (typeof b.countdownBar === 'boolean') cfg.countdownBar = b.countdownBar;
   broadcastPanels();
   persistSoon(); notifyMods();
   for (const [r, c] of panelClients) if (c.role !== 'broadcaster') sse(r, 'me', myLimits(c));
@@ -1823,6 +1878,104 @@ app.post('/api/snap', requireUser, async (req, res) => {
     if (!obsOk) { obsOk = true; broadcastPanels(); }
     res.json({ ok: true, id: m.id });
   } catch (e) { lastSnap = 0; res.status(400).json({ error: e.message }); }
+});
+// ═════ 🖼 Кадр стріму для передпоказу: свіжий знімок з OBS (спільний для всіх панелей, не частіше ніж раз на 8 с) ═════
+const frame = { at: 0, jpg: null, p: null };
+app.get('/api/frame', requireUser, async (req, res) => {
+  if (!obsOk) return res.status(404).json({ error: 'OBS не підключено' });
+  try {
+    if (!frame.jpg || Date.now() - frame.at > 8000) {
+      frame.p = frame.p || obs.screenshot(obsOpts(), 960).then(r => { if (r.jpg.length) { frame.jpg = r.jpg; frame.at = Date.now(); } }).finally(() => { frame.p = null; });
+      await frame.p;
+    }
+    if (!frame.jpg) throw new Error('OBS повернув порожній кадр');
+    res.setHeader('Content-Type', 'image/jpeg'); res.setHeader('Cache-Control', 'no-store');
+    res.end(frame.jpg);
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
+
+// ═════ 🩺 Діагностика: що працює, а що ні — одним списком + текстовий звіт ═════
+app.get('/api/ping', (req, res) => res.json({ ok: true, app: 'mod-drop', t: Date.now() }));
+const fmtBytes = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' ГБ' : b >= 1e6 ? Math.round(b / 1e6) + ' МБ' : Math.round(b / 1e3) + ' КБ';
+const fmtDur = s => { s = Math.round(s); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d} д ${h} год` : h ? `${h} год ${m} хв` : `${m} хв`; };
+const withTimeoutP = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+async function diagnose() {
+  const out = [];
+  const add = (group, label, status, detail, hint) => out.push({ group, label, status, detail: detail || '', hint: hint || '' });
+  // програма
+  const lv = upd.local || {};
+  add('app', 'Версія', upd.available ? 'warn' : 'ok', `v${APP_VERSION}${lv.sha ? ' · ' + String(lv.sha).slice(0, 7) : ''}${upd.available ? ' · є оновлення' + (upd.remote && upd.remote.version ? ' v' + upd.remote.version : '') : ''}`, upd.available ? 'Онови в налаштуваннях' : '');
+  add('app', 'Node.js', Number(process.versions.node.split('.')[0]) >= 22 ? 'ok' : 'warn', `${process.version} · ${process.platform}`, Number(process.versions.node.split('.')[0]) >= 22 ? '' : 'Для OBS WebSocket потрібен Node.js 22 або новіший');
+  add('app', 'Працює без перерви', 'ok', fmtDur(process.uptime()) + ` · пам'ять ${fmtBytes(process.memoryUsage().rss)}`);
+  add('app', 'Автоперезапуск', process.send ? 'ok' : 'warn', process.send ? (RESTARTS ? `після збою перезапускалась ${RESTARTS} раз(и)` : 'увімкнено') : 'вимкнено', process.send ? '' : 'Запускай програму через start.bat (або перезапусти її після оновлення)');
+  const cr = readCrashes(3);
+  if (cr.length) add('app', 'Останній збій', Date.now() - cr[0].at < 86400000 ? 'warn' : 'info', new Date(cr[0].at).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' }) + ' · ' + String(cr[0].msg).split('\n')[0].slice(0, 160));
+  // стрім
+  const ov = overlayStatus();
+  add('stream', 'Оверлей в OBS', { ok: 'ok', hidden: 'warn', browser: 'warn', none: 'bad' }[ov.status],
+    { ok: `на стрімі (відкрито ${ov.count})`, hidden: 'є в OBS, але не в поточній сцені', browser: 'відкритий лише у звичайному браузері', none: 'не підключено' }[ov.status],
+    ov.status === 'ok' ? '' : 'OBS → Browser Source з посиланням «OBS і посилання», 1920×1080');
+  try {
+    const t = await withTimeoutP(obs.test(obsOpts()), 5000, 'OBS не відповідає');
+    if (!obsOk) { obsOk = true; broadcastPanels(); }
+    add('stream', 'OBS WebSocket', 'ok', `OBS ${t.obs} · сцена «${t.scene}»`);
+  } catch (e) { add('stream', 'OBS WebSocket', 'warn', e.message, 'Потрібен для скрінів, повтору й кадру стріму в передпоказі'); }
+  add('stream', 'Статус стріму', liveSt.checkedAt ? 'info' : 'warn', liveSt.checkedAt ? (liveSt.live ? `🔴 в ефірі${liveSt.game ? ' · ' + liveSt.game : ''}` : 'не в ефірі') : 'ще не перевірено');
+  // Twitch
+  add('twitch', 'Ключі Twitch-застосунку', cfg.twitchClientId && cfg.twitchClientSecret ? 'ok' : 'bad', cfg.twitchClientId && cfg.twitchClientSecret ? 'вказано' : 'не вказано', 'Без них модери не зможуть увійти');
+  add('twitch', 'Чат Twitch (!drop)', !cfg.chatCommands ? 'info' : chat.status === 'on' ? 'ok' : chat.status === 'connecting' ? 'warn' : 'bad',
+    !cfg.chatCommands ? 'команди вимкнено' : chat.status === 'on' ? `підключено до #${chat.channel}` : chat.status === 'connecting' ? 'підключаюсь…' : (chat.error || 'не підключено'));
+  const sc = cfg.bcAuth && cfg.bcAuth.scopes;
+  add('twitch', 'Дозволи стрімера', !cfg.bcAuth ? 'warn' : sc && !sc.includes('channel:manage:predictions') ? 'warn' : 'ok',
+    !cfg.bcAuth ? 'не підключено' : sc ? sc.join(', ') : 'підключено',
+    !cfg.bcAuth ? 'Потрібні для міток і прогнозів: Керування → OBS і посилання' : sc && !sc.includes('channel:manage:predictions') ? 'Перепідключи Twitch, щоб увімкнути прогнози' : '');
+  // мережа
+  if (cfg.ngrokEnabled) add('net', 'Тунель ngrok', tunnel.status === 'on' ? 'ok' : tunnel.status === 'starting' ? 'warn' : 'bad', tunnel.status === 'on' ? tunnel.url : (tunnel.error || tunnel.status), tunnel.status === 'on' ? '' : 'Перевір authtoken і домен на сторінці налаштувань');
+  const pub = publicUrl();
+  if (pub !== localUrl()) {
+    try {
+      const t0 = Date.now();
+      const r = await fetch(pub + '/api/ping', { signal: AbortSignal.timeout(8000), headers: { 'ngrok-skip-browser-warning': '1' } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.app !== 'mod-drop') throw new Error('відповідає щось інше (' + r.status + ')');
+      add('net', 'Панель з інтернету', 'ok', `${pub.replace(/^https?:\/\//, '')} · ${Date.now() - t0} мс`);
+    } catch (e) { add('net', 'Панель з інтернету', 'bad', `${pub.replace(/^https?:\/\//, '')} не відкривається: ${e.message}`, 'Модери з телефона зараз не зайдуть'); }
+  } else add('net', 'Панель з інтернету', 'warn', 'тільки локально (localhost)', 'Увімкни ngrok або вкажи публічну адресу');
+  add('net', 'Модерів у панелі', 'info', String(onlineList().filter(u => u.role !== 'broadcaster').length));
+  // ПК
+  try {
+    const st = fs.statfsSync(DATA_DIR), free = st.bavail * st.bsize;
+    add('pc', 'Місце на диску', free < 1e9 ? 'bad' : free < 5e9 ? 'warn' : 'ok', 'вільно ' + fmtBytes(free), free < 5e9 ? 'Великі відео можуть не завантажитись' : '');
+  } catch {}
+  try {
+    let n = 0, sz = 0; for (const f of fs.readdirSync(UPLOAD_DIR)) { try { sz += fs.statSync(path.join(UPLOAD_DIR, f)).size; n++; } catch {} }
+    add('pc', 'Тимчасові файли', 'info', `${n} шт · ${fmtBytes(sz)} (старі прибираються самі)`);
+  } catch {}
+  const hk = hotkeys.status;
+  add('pc', 'Гарячі клавіші', !hotkeys.supported ? 'info' : hk.state === 'on' ? (hk.failed && hk.failed.length ? 'warn' : 'ok') : hk.state === 'off' ? 'info' : hk.state === 'error' ? 'bad' : 'warn',
+    !hotkeys.supported ? 'лише на Windows' : hk.state === 'on' ? (hk.failed && hk.failed.length ? 'не спрацюють: ' + hk.failed.join(', ') : 'працюють') : hk.state === 'off' ? 'не задано' : (hk.error || hk.state),
+    hk.failed && hk.failed.length ? 'Цю комбінацію вже зайняла інша програма — вибери іншу' : '');
+  add('pc', 'Пуш-сповіщення', cfg.vapidPublic ? 'ok' : 'warn', cfg.vapidPublic ? `підписаних пристроїв: ${Object.values(cfg.pushSubs || {}).reduce((a, l) => a + (l ? l.length : 0), 0)}` : 'ключі не створено');
+  return out;
+}
+let diagRun = null;
+app.get('/api/diag', requireUser, requireBroadcaster, async (req, res) => {
+  try {
+    diagRun = diagRun || diagnose().finally(() => { diagRun = null; });
+    const checks = await diagRun;
+    const ICON = { ok: '✅', warn: '⚠️', bad: '❌', info: 'ℹ️' };
+    const GR = { app: 'Програма', stream: 'Стрім і OBS', twitch: 'Twitch', net: 'Мережа', pc: 'Комп\'ютер' };
+    let report = `Mod Drop — діагностика · ${new Date().toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' })}\n`, g = '';
+    for (const c of checks) {
+      if (c.group !== g) { g = c.group; report += `\n[${GR[g]}]\n`; }
+      report += `${ICON[c.status]} ${c.label}: ${c.detail}${c.hint ? ' — ' + c.hint : ''}\n`;
+    }
+    const cr = readCrashes(3);
+    if (cr.length) report += '\n[Останні збої]\n' + cr.map(c => `${new Date(c.at).toISOString()} ${c.kind}: ${String(c.msg).split('\n').slice(0, 4).join(' | ')}`).join('\n') + '\n';
+    // ключі й посилання з ключами у звіт не потрапляють
+    for (const sec of [cfg.overlayKey, cfg.controlKey, cfg.twitchClientSecret, cfg.ngrokAuthtoken, cfg.obsPassword].filter(x => x && x.length > 5)) report = report.split(sec).join('•••');
+    res.json({ checks, report, groups: GR });
+  } catch (e) { console.error(e); res.status(500).json({ error: e.message }); }
 });
 app.get('/api/obs', requireUser, requireBroadcaster, (req, res) => res.json({ host: cfg.obsHost, port: cfg.obsPort, hasPassword: !!cfg.obsPassword, ok: !!obsOk }));
 app.post('/api/obs', requireUser, requireBroadcaster, async (req, res) => {
@@ -2277,7 +2430,7 @@ const rehearsal = { current: null, drawings: [], timer: null };
 const rehSend = (event, data) => { for (const c of rehearsalClients) sse(c, event, data); };
 function rehearsalShow(item) {
   clearTimeout(rehearsal.timer);
-  rehearsal.current = { ...item, shownAt: Date.now() };
+  rehearsal.current = { ...item, shownAt: Date.now(), ...(cfg.countdownBar ? {} : { noBar: true }) };
   rehSend('show', rehearsal.current);
   if (item.duration > 0) rehearsal.timer = setTimeout(() => { rehearsal.current = null; rehSend('hide', { reason: 'timeout' }); }, item.duration * 1000 + 800);
   return 0;
@@ -2298,6 +2451,7 @@ app.get('/overlay/events', checkKey, (req, res) => {
   if (state.current) sse(res, 'show', state.current);
   sse(res, 'drawsync', { list: state.drawings });
   sse(res, 'mascot', mascotState());
+  preloadSync(res);
   const cid = crypto.randomBytes(6).toString('hex');
   overlayInfo.set(res, { cid, obs: null, active: null, at: Date.now() });
   sse(res, 'cid', { cid });
@@ -2361,7 +2515,7 @@ function openBrowser(url) {
   exec(cmd, () => {});
 }
 
-app.listen(PORT, '0.0.0.0', async () => {
+const httpServer = app.listen(PORT, '0.0.0.0', async () => {
   console.log(`\n🌻 Mod Drop запущено`);
   console.log(`   Налаштування: ${localUrl()}/setup`);
   // для сервера без екрана: MASTER_PASSWORD=... npm start
@@ -2375,8 +2529,28 @@ app.listen(PORT, '0.0.0.0', async () => {
       return;
     } catch (e) { masterPassword = null; console.error('❌ MASTER_PASSWORD не підійшов'); }
   }
+  // після автоперезапуску launcher.js повертає майстер-пароль з пам'яті
+  if (process.send && store.exists()) {
+    process.on('message', async m => {
+      if (!m || m.type !== 'unlock' || cfg || typeof m.pw !== 'string') return;
+      try {
+        masterPassword = m.pw;
+        await applyConfig(sanitizeConfig(await store.load(m.pw), DEFAULTS()), null);
+        console.log('🔓 Розблоковано автоматично (після перезапуску)');
+      } catch (e) { masterPassword = null; tellLauncher({ type: 'lock' }); console.error('❌ Автоматичне розблокування не вдалося:', e.message); }
+    });
+    tellLauncher({ type: 'ready' });
+    if (process.env.MODDROP_RESUME === '1') return console.log('   🔓 Розблоковую після перезапуску…\n');
+  }
   console.log(store.exists() ? '   🔒 Відкрий сторінку налаштувань і введи майстер-пароль\n' : '   ✨ Перший запуск — відкриваю майстер налаштування\n');
   openBrowser(`${localUrl()}/setup`);
 });
 
+// порт зайнятий — найчастіше Mod Drop уже відкрито в іншому вікні; перезапуск тут не допоможе
+httpServer.on('error', e => {
+  if (e.code !== 'EADDRINUSE') throw e;
+  console.error(`\n⛔ Порт ${PORT} уже зайнятий — мабуть, Mod Drop уже запущено в іншому вікні. Закрий його й запусти знову.\n`);
+  writeCrash('port', `Порт ${PORT} зайнятий`);
+  process.exit(3);   // launcher.js не перезапускає
+});
 process.on('SIGINT', async () => { await stopTunnel(); process.exit(0); });

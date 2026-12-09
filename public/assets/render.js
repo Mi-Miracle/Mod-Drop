@@ -38,6 +38,36 @@
     });
   }
 
+  // ⚡ наступне з черги вантажимо заздалегідь: картинки (разом із перевіркою прозорості), знімки сторінок, відеофайли
+  const pre = new Map();   // url → вже завантажений вузол
+  function prefetch(list) {
+    const want = new Set();
+    const img = (u, alpha) => {
+      want.add(u); if (pre.has(u)) return;
+      const im = new Image(); im.decoding = 'async'; im.src = u; pre.set(u, im);
+      if (alpha && !alphaCache.has(u)) detectAlpha(im, u);
+      if (im.decode) im.decode().catch(() => {});
+    };
+    for (const it of Array.isArray(list) ? list : []) {
+      if (!it) continue;
+      if ((it.type === 'image' || it.type === 'gif') && it.src) img(it.src, true);
+      else if (it.type === 'article') { if (it.shot) img(it.shot); else if (it.image) img(it.image); }
+      else if ((it.type === 'video' || it.type === 'audio') && it.src && (!it.embed || it.direct)) {
+        want.add(it.src); if (pre.has(it.src)) continue;
+        const m = document.createElement(it.type === 'audio' ? 'audio' : 'video');
+        m.preload = 'auto'; m.muted = true; m.playsInline = true; m.src = it.src; m.load(); pre.set(it.src, m);
+      } else if (it.embed && it.embed.kind === 'youtube') loadYT().catch(() => {});
+    }
+    for (const [u, n] of pre) if (!want.has(u)) { pre.delete(u); if (n.tagName === 'VIDEO' || n.tagName === 'AUDIO') { n.removeAttribute('src'); n.load(); } }
+  }
+  // взяти вже завантажений відео/аудіо-елемент, щоб не качати файл удруге
+  function adopt(src, tag) {
+    const n = pre.get(src);
+    if (!n || n.tagName !== tag) return null;
+    pre.delete(src); n.muted = false; n.currentTime = 0;
+    return n;
+  }
+
   let ytPromise = null;
   function loadYT() {
     if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
@@ -137,6 +167,9 @@
     const slot = parent => { placeholder = el('div'); parent.appendChild(placeholder); };
 
     const card = el('div', `md-card size-${item.size || 'm'} t-${item.type}`);
+    // ⏳ смужка: для дропу з часом — відлік, для відео «до кінця» — скільки ще лишилось
+    const bar = !item.noBar && opts.bar !== false ? el('div', 'md-bar') : null;
+    const setBar = f => { if (!bar || item.duration > 0) return; bar.style.transform = `scaleX(${Math.max(0, 1 - f)})`; };
     const sc = (opts.cardScale || 1) * (item.scale > 0 ? item.scale : 1);
     if (sc !== 1) card.style.setProperty('--card-scale', sc);
     // своє місце: «якір» стоїть у точці (cx, cy) — це центр картки; масштаб і анімації рахуються від центру
@@ -207,7 +240,13 @@
             width: '100%', height: '100%', videoId: e.id,
             playerVars: { autoplay: 1, start: e.start || 0, ...(e.end ? { end: e.end } : {}), controls: 0, rel: 0, modestbranding: 1, playsinline: 1 },
             events: {
-              onReady: ev => { if (item.muted) ev.target.mute(); else ev.target.setVolume(Math.round(vol * 100)); ev.target.playVideo(); ytEndWatch(ev.target, e.end, fireEnded); },
+              onReady: ev => {
+                if (item.muted) ev.target.mute(); else ev.target.setVolume(Math.round(vol * 100)); ev.target.playVideo(); ytEndWatch(ev.target, e.end, fireEnded);
+                if (bar && !(item.duration > 0)) {
+                  const iv = setInterval(() => { try { const d = ev.target.getDuration(); if (d) setBar(fragFrac(ev.target.getCurrentTime(), d, e.start, e.end)); } catch {} }, 250);
+                  cleanups.push(() => clearInterval(iv));
+                }
+              },
               onStateChange: ev => { if (ev.data === YT.PlayerState.ENDED) fireEnded(); },
               onError: () => fireEnded(),
             },
@@ -221,12 +260,13 @@
     }
     else if (item.type === 'video' && reuse) slot(body);
     else if (item.type === 'video') {
-      const v = el('video', 'md-media'); mediaNode = v;
-      v.playsInline = true; v.autoplay = true; v.src = item.src; applySink(v);
+      const v = (!preview && adopt(item.src, 'VIDEO')) || el('video'); v.className = 'md-media'; mediaNode = v;
+      v.playsInline = true; v.autoplay = true; if (v.getAttribute('src') !== item.src) v.src = item.src; applySink(v);
       v.volume = vol; v.muted = preview || !!item.muted;
       if (preview) { v.loop = true; v.controls = true; }
       v.addEventListener('loadedmetadata', () => { if (item.start) v.currentTime = Math.min(item.start, v.duration || item.start); });
       fragStop(v, item, preview, fireEnded);
+      v.addEventListener('timeupdate', () => { if (v.duration) setBar(fragFrac(v.currentTime, v.duration, item.start, item.end)); });
       v.addEventListener('ended', fireEnded);
       v.addEventListener('error', fireEnded);
       body.appendChild(v);
@@ -279,7 +319,7 @@
         }
       } else if (preview && reuse) slot(meta);
       else {
-        const a = el('audio'); a.src = item.src; applySink(a); if (preview) mediaNode = a; a.volume = vol; a.muted = !!item.muted && !preview;
+        const a = (!preview && adopt(item.src, 'AUDIO')) || el('audio'); if (a.getAttribute('src') !== item.src) a.src = item.src; applySink(a); if (preview) mediaNode = a; a.volume = vol; a.muted = !!item.muted && !preview;
         a.addEventListener('loadedmetadata', () => { if (item.start) a.currentTime = Math.min(item.start, a.duration || item.start); });
         a.addEventListener('timeupdate', () => { if (a.duration) tfill.style.transform = `scaleX(${fragFrac(a.currentTime, a.duration, item.start, item.end)})`; });
         fragStop(a, item, preview, () => { setPlaying(false); fireEnded(); });
@@ -351,12 +391,15 @@
 
     if (item.note) card.appendChild(el('div', 'md-note', item.note));
 
-    if (item.duration > 0 && frame !== 'none') {
-      const bar = el('div', 'md-bar');
+    if (bar && item.duration > 0) {
       const total = item.duration * 1000;
       const left = preview ? total : Math.max(0, total - (Date.now() - (item.shownAt || Date.now())));
       bar.animate([{ transform: `scaleX(${left / total})` }, { transform: 'scaleX(0)' }],
         { duration: left, easing: 'linear', fill: 'forwards', iterations: preview ? Infinity : 1 });
+      card.appendChild(bar);
+    } else if (bar && item.type === 'video' && (!item.embed || item.direct || (item.embed.kind === 'youtube' && !preview))) {
+      // прогрес з'являється, щойно плеєр скаже, скільки триває відео
+      bar.classList.add('prog'); bar.style.transform = 'scaleX(1)';
       card.appendChild(bar);
     }
 
@@ -434,5 +477,5 @@
     return c.state === 'running';
   }
 
-  window.MDRender = { render, TAGS, chime, setSink, unlockAudio: ctx, SOUND_NAMES: Object.keys(SOUNDS) };
+  window.MDRender = { render, prefetch, TAGS, chime, setSink, unlockAudio: ctx, SOUND_NAMES: Object.keys(SOUNDS) };
 })();

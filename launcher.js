@@ -39,16 +39,51 @@ async function autoUpdate() {
   }
 }
 
-let restarted = false, child = null;
+// 🛡 Автоперезапуск: якщо програма впала посеред стріму, запускаємо її знову.
+// Майстер-пароль сервер передає сюди через IPC і він живе лише в пам'яті цього процесу,
+// тож після перезапуску (збій чи оновлення) вводити його знову не треба. На диск він не пишеться.
+let restarted = false, child = null, pw = null, crashes = [], restarts = 0, stopping = false;
+const CRASH_LOG = path.join(DATA, 'crash.log');
+function logCrash(msg) {
+  try {
+    fs.mkdirSync(DATA, { recursive: true });
+    let old = []; try { old = fs.readFileSync(CRASH_LOG, 'utf8').split('\n').filter(Boolean); } catch {}
+    fs.writeFileSync(CRASH_LOG, [...old.slice(-49), JSON.stringify({ at: Date.now(), kind: 'launcher', msg })].join('\n') + '\n');
+  } catch {}
+}
 function run() {
   child = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
-    stdio: 'inherit',
-    env: { ...process.env, MODDROP_LAUNCHER: '1', ...(restarted ? { NO_OPEN: '1' } : {}) },
+    stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
+    env: { ...process.env, MODDROP_LAUNCHER: '1', MODDROP_RESTARTS: String(restarts), ...(restarted ? { NO_OPEN: '1' } : {}), ...(pw ? { MODDROP_RESUME: '1' } : {}) },
   });
-  child.on('exit', code => {
-    if (code === 42) { console.log('\n♻️  Оновлення встановлено — перезапускаю…\n'); restarted = true; setTimeout(run, 800); }
-    else process.exit(code ?? 0);
+  child.on('message', m => {
+    if (!m || typeof m !== 'object') return;
+    if (m.type === 'unlock' && typeof m.pw === 'string') pw = m.pw;
+    else if (m.type === 'lock') pw = null;
+    else if (m.type === 'ready' && pw) { try { child.send({ type: 'unlock', pw }); } catch {} }
+  });
+  child.on('exit', (code, signal) => {
+    child = null;
+    if (stopping) return process.exit(0);
+    if (code === 42) { console.log('\n♻️  Оновлення встановлено — перезапускаю…\n'); restarted = true; return setTimeout(run, 800); }
+    if (code === 0) return process.exit(0);   // звичайне закриття
+    if (code === 3) return process.exit(3);   // порт зайнятий — перезапуск не допоможе
+    // збій: перезапускаємо, але якщо падає знову й знову — зупиняємось, щоб не крутитися безкінечно
+    const now = Date.now();
+    crashes = crashes.filter(t => now - t < 120000); crashes.push(now);
+    logCrash(`server.js завершився з помилкою (${signal ? 'сигнал ' + signal : 'код ' + code})`);
+    if (crashes.length > 4) {
+      console.log('\n⛔ Програма падає знову й знову — зупиняюсь. Причина в data/crash.log або вище в цьому вікні.');
+      logCrash('забагато збоїв поспіль — автоперезапуск зупинено');
+      return process.exit(code || 1);
+    }
+    restarts++; restarted = true;
+    const wait = 1000 * crashes.length;
+    console.log(`\n🛡  Програма впала (${signal || 'код ' + code}) — перезапускаю через ${wait / 1000} с…\n`);
+    setTimeout(run, wait);
   });
 }
-process.on('SIGINT', () => { if (child) child.kill('SIGINT'); else process.exit(0); });
+const stop = () => { stopping = true; if (child) child.kill('SIGINT'); else process.exit(0); };
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);
 autoUpdate().finally(run);

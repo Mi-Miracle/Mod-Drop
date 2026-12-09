@@ -172,6 +172,10 @@
 .md-note::before { content: "💬 "; }
 
 .md-bar { position: absolute; left: 0; bottom: 0; height: 6px; width: 100%; background: linear-gradient(90deg, var(--sky), var(--sun)); transform-origin: left; will-change: transform; }
+.md-bar.prog { transition: transform .25s linear; }
+/* без рамки / прозора картинка: смужка — окрема тонка пігулка під контентом */
+.md-card.frame-none:is(.t-image, .t-gif, .t-video) .md-bar, .md-card.alpha .md-bar { bottom: -14px; height: 5px; border-radius: 5px; box-shadow: 0 2px 10px rgba(0,0,0,.45); }
+.md-card.frame-none:is(.t-image, .t-gif, .t-video):has(.md-note) .md-bar, .md-card.alpha:has(.md-note) .md-bar { bottom: -10px; }
 
 /* ═════ Без рамки: тільки контент ═════ */
 .md-card.frame-none { border: 0 !important; background: transparent; box-shadow: none; overflow: visible; }

@@ -392,6 +392,20 @@
   .dcolors input { width: 34px; height: 34px; border: 0; padding: 0; background: none; cursor: pointer; }
   .dact { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .dact .btn { padding: 8px 12px; font-size: 13px; }
+  .obbar { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 9px 10px 9px 14px; border-radius: 12px; background: rgba(255,196,61,.1); border: 1px solid rgba(255,196,61,.4); font-size: 13px; font-weight: 600; }
+  .obbar .t { flex: 1; min-width: 0; }
+  .obbar .btn { padding: 6px 10px; font-size: 12px; }
+  .diag-g { font: 700 12px "Manrope", "Segoe UI", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .1em; color: var(--sun); margin: 16px 0 6px; }
+  .diag-g:first-child { margin-top: 0; }
+  .diag-row { display: grid; grid-template-columns: 22px minmax(140px, 220px) 1fr; gap: 10px; align-items: start; padding: 9px 12px; border-radius: 12px; background: var(--glass2); border: 1px solid var(--line); margin-bottom: 6px; }
+  .diag-row .d { color: var(--text); word-break: break-word; }
+  .diag-row .h { grid-column: 3; color: var(--dim); font-size: 12.5px; margin-top: -4px; }
+  .diag-row.bad { border-color: rgba(255,90,95,.45); background: rgba(255,90,95,.08); }
+  .diag-row.warn { border-color: rgba(255,196,61,.4); }
+  @media (max-width: 640px) { .diag-row { grid-template-columns: 22px 1fr; } .diag-row .d, .diag-row .h { grid-column: 2; } }
+  #pvFrame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; pointer-events: none; }
+  #pvFrameBtn.on { box-shadow: inset 0 0 0 1px var(--sun); color: var(--sun); }
+  .screen .lbl-frame { position: absolute; right: 12px; top: 12px; z-index: 2; font: 700 10.5px "Manrope", "Segoe UI", system-ui, sans-serif; padding: 4px 8px; border-radius: 6px; background: rgba(0,0,0,.55); color: rgba(255,255,255,.85); }
   #twPlayer { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; z-index: 0; pointer-events: none; }
   #drawSurf { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; touch-action: none; cursor: crosshair; }
   .screen.drawing { background: #0c0b12; }
@@ -888,10 +902,12 @@
       <!-- ── Права колонка: передпоказ + стан ── -->
       <div class="col">
         <div class="glass card">
-          <div class="card-title">👁 Передпоказ <span class="sub">так це виглядатиме на стрімі</span><button class="btn icon ghost" id="replayBtn" title="Програти ефект ще раз" style="margin-left:6px">▶</button></div>
+          <div class="card-title">👁 Передпоказ <span class="sub">так це виглядатиме на стрімі</span><button class="btn icon ghost" id="replayBtn" title="Програти ефект ще раз" style="margin-left:6px">▶</button><button class="btn icon ghost" id="pvFrameBtn" hidden title="Фон передпоказу: свіжий кадр зі стріму (OBS) або звичайна картинка">🎬</button></div>
           <div class="screen no-anim" id="screen">
             <span class="lbl-live">LIVE</span>
+            <span class="lbl-frame" id="pvFrameLbl" hidden>🎬 кадр зі стріму</span>
             <div class="empty" id="pvEmpty">Додай щось ліворуч, і тут з'явиться передпоказ</div>
+            <img id="pvFrame" hidden alt="">
             <div class="md-stage" id="pvStage"></div>
             <iframe id="twPlayer" hidden allow="autoplay; fullscreen" title="Стрім"></iframe>
             <img id="drawBg" hidden alt="">
@@ -991,6 +1007,7 @@
       <button type="button" data-g="voice">🌻 <span>Маскот і голос</span></button>
       <button type="button" data-g="keys">⌨️ <span>Кнопки й клавіші</span></button>
       <button type="button" data-g="log">📊 <span>Журнал</span></button>
+      <button type="button" data-g="diag">🩺 <span>Діагностика</span></button>
     </nav>
     <div class="manage" id="manage" hidden>
       <div class="glass card" id="ownerBox" data-group="main">
@@ -1003,6 +1020,7 @@
         <div class="row-switch"><div class="t"><b>🟢 Прийом за статусом стріму</b><span>Почався стрім — прийом дропів вмикається сам, закінчився — вимикається. Вручну можна перемикати як завжди</span></div><label class="switch"><input type="checkbox" id="alAccept"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>🔴 Сповістити модерів про старт стріму</b><span>Пуш-сповіщення всім модерам, щойно ти в ефірі</span></div><label class="switch"><input type="checkbox" id="alNotify"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>🎲 Модери можуть запускати прогнози</b><span>Прогнози Twitch на бали каналу з панелі (потрібен дозвіл «Підключити Twitch»)</span></div><label class="switch"><input type="checkbox" id="predMods"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>⏳ Смужка відліку на дропах</b><span>Тонка смужка внизу показує, скільки дроп ще висітиме. У відео «до кінця» — скільки лишилось</span></div><label class="switch"><input type="checkbox" id="barOn"><span></span></label></div>
         <div class="section-h" style="margin-top:6px">🔔 Звук сповіщення</div>
         <div class="grid2">
           <div><label class="lbl">Де грати</label>
@@ -1100,6 +1118,14 @@
         <div class="hint">Натисни на поле й затисни комбінацію: Ctrl, Alt, Shift або Win + клавіша. ✕ вимикає. Клавіші ловить сама програма на цьому ПК, тож панель можна закрити.</div>
       </div>
 
+      <div class="glass card diagbox" id="diagBox" data-group="diag">
+        <div class="card-title">🩺 Діагностика <span class="sub" id="diagWhen"></span>
+          <button class="btn ghost" id="diagRun" style="margin-left:auto;padding:6px 10px;font-size:12px">↻ Перевірити ще раз</button>
+          <button class="btn sky" id="diagCopy" style="padding:6px 10px;font-size:12px" disabled>📋 Скопіювати звіт</button></div>
+        <div class="hint" style="margin:0 0 12px">Що працює, а що ні. Якщо щось зламалось, натисни «Скопіювати звіт» і скинь текст: ключів і паролів у ньому немає.</div>
+        <div id="diagList"><div class="dim">Перевіряю…</div></div>
+      </div>
+
       <div class="glass card logbox" id="logBox" data-group="log">
         <div class="card-title">📊 Журнал і статистика <span class="sub" id="logSince"></span>
           <button class="btn ghost" id="logRefresh" style="margin-left:auto;padding:6px 10px;font-size:12px" title="Оновити">↻</button>
@@ -1161,6 +1187,19 @@
   const svg = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
   // ═════ 🌐 Мова / Language ═════
   const I18N = { en: {"панель модерів": "moderators' panel", "стрімер": "streamer", "модератор": "moderator", "Повернутися до налаштувань": "Back to settings", "Налаштування": "Settings", "Чат модерів": "Mod chat", "Твій колір на плашці «від кого»": "Your colour on the “from” label", "Повернути колір з Twitch": "Reset to the Twitch colour", "Вийти": "Exit", "Сервіс ще не запущено": "Service not running yet", "Стрімер має відкрити програму на своєму комп'ютері і розблокувати її. Спробуй трохи пізніше.": "The streamer needs to open the app on their computer and unlock it. Try again a little later.", "Оновити": "Refresh", "Мітка": "Marker", "Скрін": "Snapshot", "Маскот": "Mascot", "Сказати": "Say", "Рація": "Walkie", "Репетиція": "Rehearsal", "Паніка": "Panic", "Поставити мітку в записі стріму (для нарізок)": "Mark the stream recording (for clips)", "Скрін того, що зараз на стрімі → у чат модерів": "Snapshot of what's live now → to the mod chat", "Показати / сховати маскота-соняшника на стрімі": "Show / hide the sunflower mascot on stream", "Маскот-соняшник скаже твій текст на стрімі": "The sunflower mascot says your text on stream", "Затисни й говори: стрімер чує тебе наживо, глядачі — ні": "Hold and talk: the streamer hears you live, viewers don't", "Режим репетиції: усе, що надсилаєш, іде в тренувальне вікно, а не на стрім": "Rehearsal mode: everything you send goes to a practice window, not to the stream", "НЕГАЙНО прибрати все з екрана: дроп, малюнки, маскота. Для надзвичайних випадків": "Instantly clear everything from the screen: drop, drawings, mascot. For emergencies", "Хто зараз у панелі": "Who's in the panel now", "⏸ Стрімер тимчасово вимкнув показ. Надіслати поки не вийде.": "⏸ The streamer has paused display. You can't send for now.", "🚨 Паніка: екран очищено, нове притримано": "🚨 Panic: screen cleared, new items held", "✅ Відновити показ": "✅ Resume display", "🎭 Режим репетиції — усе, що ти надсилаєш, іде у тренувальне вікно, на стрім нічого не потрапляє": "🎭 Rehearsal mode — everything you send goes to a practice window; nothing reaches the stream", "🔎 Шукати всюди: картинки, GIF, YouTube, кліпи каналу…": "🔎 Search everywhere: images, GIFs, YouTube, channel clips…", "Знайти": "Search", "Картинка": "Image", "Відео": "Video", "Аудіо": "Audio", "Текст": "Text", "Стаття": "Article", "Малювати": "Draw", "Улюблене": "Favourites", "або посилання": "or a link", "або свій файл / посилання": "or your own file / link", "Можна вставити скрін з буфера: просто натисни": "You can paste a screenshot from the clipboard: just press", "будь-де на сторінці.": "anywhere on the page.", "YouTube, Twitch, Vimeo, TikTok, Streamable або .mp4": "YouTube, Twitch, Vimeo, TikTok, Streamable or .mp4", "Відтворення": "Playback", "Почати з (хв:сек)": "Start at (min:sec)", "Без звуку": "Muted", "Відео піде беззвучно": "The video plays without sound", "YouTube (тільки звук) або .mp3 / .ogg / .wav": "YouTube (audio only) or .mp3 / .ogg / .wav", "🎙 Записати голосове": "🎙 Record a voice clip", "🎵 Назва треку": "🎵 Track title", "визначиться автоматично": "detected automatically", "Виконавець": "Artist", "необов'язково": "optional", "Назва і виконавець підтягуються з тегів MP3 або з YouTube. Можна змінити вручну.": "Title and artist are pulled from MP3 tags or YouTube. You can edit them by hand.", "⚡ Шаблони": "⚡ Templates", "· клік — вставити, подвійний клік — одразу на стрім": "· click to insert, double-click to send to the stream", "Заголовок": "Title", "Напр.: Підказка до боса": "e.g. Boss hint", "Що треба пояснити стрімеру…": "What to explain to the streamer…", "🗣 Озвучити голосом": "🗣 Read aloud", "Голос": "Voice", "▶ Прослухати": "▶ Preview", "Прослухати, як звучатиме": "Preview how it will sound", "💾 Зберегти як шаблон": "💾 Save as a template", "Шаблони спільні для всіх модерів": "Templates are shared by all mods", "Посилання на статтю / сторінку": "Link to an article / page", "Як показати": "How to show", "📄 Сторінка з картинками": "📄 Page with images", "🗂 Картка (заголовок + опис)": "🗂 Card (title + description)", "«Сторінка» — справжній вигляд сайту, який плавно гортається вниз під час показу.": "“Page” is the real look of the site, scrolling smoothly down while shown.", "Свій заголовок (інакше візьметься зі сторінки)": "Custom title (otherwise taken from the page)", "Свій опис (необов'язково)": "Custom description (optional)", "Малюй просто в передпоказі": "Draw right in the preview", "праворуч": "on the right", "нижче": "below", ": під ним видно стрім (із затримкою в кілька секунд). Стрілки, кола й підписи з'являються поверх гри.": ": the stream shows underneath it (a few seconds delayed). Arrows, circles and labels appear over the game.", "Інструмент": "Tool", "✏️ Олівець": "✏️ Pen", "🖍 Маркер": "🖍 Highlighter", "➜ Стрілка": "➜ Arrow", "◯ Коло": "◯ Circle", "▭ Рамка": "▭ Box", "🔤 Текст": "🔤 Text", "Колір": "Colour", "Товщина": "Thickness", "Тонка": "Thin", "Середня": "Medium", "Товста": "Thick", "Скільки тримати на екрані": "How long to keep it on screen", "5 секунд": "5 seconds", "10 секунд": "10 seconds", "20 секунд": "20 seconds", "15 секунд": "15 seconds", "30 секунд": "30 seconds", "1 хвилина": "1 minute", "2 хвилини": "2 minutes", "5 хвилин": "5 minutes", "Поки не зітруть": "Until erased", "⚡ Наживо": "⚡ Live", "Кожна лінія одразу йде на стрім. Вимкни, щоб спершу намалювати все, а тоді показати разом": "Each line goes to the stream at once. Turn it off to draw everything first, then show it together", "📺 Стрім під малюнком": "📺 Stream under the drawing", "Плеєр Twitch у передпоказі, щоб влучати куди треба": "A Twitch player in the preview so you aim where you need to", "↶ Скасувати": "↶ Undo", "🧽 Стерти мої": "🧽 Erase mine", "🧹 Стерти все": "🧹 Erase all", "⛶ На весь екран": "⛶ Fullscreen", "✕ Прибрати скрін з фону": "✕ Remove the background snapshot", "Натисни ⭐ біля будь-чого в «Нещодавніх», щоб зберегти сюди. Тут вибери, що показати, і тисни «Показати на стрімі».": "Tap ⭐ next to anything in “Recent” to save it here. Then pick what to show and press “Show on stream”.", "🔎 Фільтр за назвою…": "🔎 Filter by name…", "Оформлення": "Appearance", "💬 Пояснення для стрімера": "💬 Note for the streamer", "Напр.: ось як пройти цю загадку": "e.g. here's how to solve this puzzle", "Де показати": "Where to show", "Лівий верхній кут": "Top-left", "Згори": "Top", "Правий верхній кут": "Top-right", "Ліворуч": "Left", "По центру": "Centre", "Праворуч": "Right", "Лівий нижній кут": "Bottom-left", "Знизу": "Bottom", "Правий нижній кут": "Bottom-right", "Авто": "Auto", "Розмір на екрані": "On-screen size", "🖼 Рамка": "🖼 Frame", "Відправника завжди видно в історії": "The sender is always visible in history", "Повна": "Full", "Рамка і «від кого»": "Frame and “from”", "Без імені": "No name", "Рамка без шапки «від кого»": "Frame without the “from” header", "Без рамки": "No frame", "Тільки сам контент: без рамки, фону й підпису": "Content only: no frame, background or caption", "✨ Ефект появи": "✨ Reveal effect", "Авто (під позицію)": "Auto (by position)", "Ковзання з краю": "Slide from the edge", "Поп з відскоком": "Pop with a bounce", "3D-фліп": "3D flip", "Кіно-зум": "Cinematic zoom", "Розгортання": "Unfold", "Глітч": "Glitch", "Без ефекту": "No effect", "Скільки показувати": "How long to show", "Поки не приберуть": "Until removed", "👁 Передпоказ": "👁 Preview", "так це виглядатиме на стрімі": "this is how it'll look on stream", "Програти ефект ще раз": "Play the effect again", "Додай щось ліворуч, і тут з'явиться передпоказ": "Add something on the left and the preview will appear here", "✋ Перетягни плашку": "✋ Drag the card", "мишкою": "with the mouse", "пальцем": "with your finger", "куди треба · тягни жовтий кутик ↘, щоб змінити розмір": "wherever you need · drag the yellow corner ↘ to resize", "Очистити": "Clear", "Очистити форму": "Clear the form", "Показати на стрімі": "Show on stream", "Не піде на стрім: стрімер побачить і почує це тільки у своєму вікні «Тільки для тебе»": "Won't go to the stream: the streamer sees and hears this only in their “Just for you” window", "🔒 Тільки для стрімера (не на стрім)": "🔒 Streamer only (not on stream)", "Покаже одразу, замінивши те, що зараз на екрані, і не чекатиме черги": "Shows at once, replacing what's on screen, without waiting in the queue", "⚡ Одразу, повз чергу": "⚡ Now, skip the queue", "Ctrl + Enter — швидко надіслати": "Ctrl + Enter — send quickly", "На екрані нічого": "Nothing on screen", "Тут буде видно, що зараз показується": "Shows what's currently on screen", "✕ Прибрати": "✕ Remove", "🎭 Репетиція": "🎭 Rehearsal", "тренуйся — на стрім не йде": "practice — not sent to the stream", "Усе, що надсилаєш і малюєш зараз, показується тут, а не на стрімі. Зручно вчити нових модерів.": "Everything you send and draw now shows here, not on the stream. Handy for training new mods.", "🔄 Нотатка зміни": "🔄 Shift note", "✏️ Змінити": "✏️ Edit", "Лиши нотатку наступній зміні: що пильнувати, плани на стрім…": "Leave a note for the next shift: what to watch for, plans for the stream…", "Зберегти": "Save", "Скасувати": "Cancel", "🔒 Тільки для тебе": "🔒 Just for you", "на стрімі цього немає": "this is not on the stream", "📋 Черга": "📋 Queue", "⏸ Пауза": "⏸ Pause", "Прибрати все з черги": "Clear the whole queue", "⏸ Черга на паузі: нове чекає, поки стрімер не продовжить": "⏸ Queue paused: new items wait until the streamer resumes", "Порожньо. Якщо на екрані вже щось є, нове стане сюди й покажеться слідом.": "Empty. If something's already on screen, new items land here and show next.", "🤫 Чат модерів": "🤫 Mod chat", "глядачі не бачать": "viewers can't see it", "Напиши модерам…": "Message the mods…", "Enter — надіслати, Shift+Enter — новий рядок": "Enter — send, Shift+Enter — new line", "📱 Застосунок і сповіщення": "📱 App & notifications", "📲 Встановити": "📲 Install", "💬 Чат модерів": "💬 Mod chat", "Нові повідомлення від модерів": "New messages from mods", "🔔 Усе інше": "🔔 Everything else", "Дропи, черга, пауза, вимкнення прийому": "Drops, queue, pause, intake off", "🔔 Надіслати тестове": "🔔 Send a test", "🕘 Нещодавні": "🕘 Recent", "↻ — показати ще раз": "↻ — show again", "📋 Скопійовано": "📋 Copied", "Не вдалося скопіювати": "Couldn't copy", "🔄 Нотатку збережено": "🔄 Shift note saved", "Нотатку очищено": "Shift note cleared", "Права змінено, оновлюю панель…": "Permissions changed, reloading the panel…", "Відпусти, щоб додати 🌻": "Drop to add 🌻", "На екрані нічого · черга на паузі": "Nothing on screen · queue paused", "Зачекай": "Wait", "с": "s", "⏸ Призупинено": "⏸ Paused", "⚡ Малюй — одразу на стрімі": "⚡ Draw — straight to the stream", "Показати малюнок": "Show the drawing", "🔒 Надіслати стрімеру": "🔒 Send to the streamer", "Надсилаю…": "Sending…", "🎛 Керування стрімом": "🎛 Stream control", "Приймати від модерів": "Accept from mods", "Вимкни, якщо зараз не до того": "Turn off when it's not a good time", "Кулдаун за замовчуванням": "Default cooldown", "Пауза між надсиланнями для кожного модера": "Pause between sends for each mod", "💬 Команди в чаті Twitch": "💬 Twitch chat commands", "Модери пишуть": "Mods type", "або": "or", "текст, а": "text, and", "прибирає з екрана ·": "removes it from the screen ·", "!drop посилання": "!drop link", "!drop текст": "!drop text", "🚫 Без російського контенту в пошуку": "🚫 No Russian content in search", "Ховає результати російською та з російських сайтів": "Hides results in Russian and from Russian sites", "🔔 Звук сповіщення": "🔔 Notification sound", "Де грати": "Where to play", "В оверлеї OBS (чують і глядачі)": "In the OBS overlay (viewers hear it too)", "Тільки в цій панелі (чую лише я)": "Only in this panel (only I hear it)", "І там, і там": "Both", "Вимкнено": "Off", "Звук": "Sound", "Дзвіночок": "Chime", "Пінг": "Ping", "Поп": "Pop", "Арфа": "Harp", "Дзвін": "Bell", "Увага!": "Alert!", "Прослухати": "Preview", "Гучність": "Volume", "Звучить щоразу, коли модер щось показує. Так ти точно помітиш.": "Plays every time a mod shows something, so you won't miss it.", "Посилання для OBS → Browser Source (1920×1080)": "Link for OBS → Browser Source (1920×1080)", "Копіювати": "Copy", "🔒 Вікно «Тільки для тебе» → OBS: Docks → Custom Browser Docks": "🔒 “Just for you” window → OBS: Docks → Custom Browser Docks", "Сюди приходить те, що модери надіслали з галочкою «🔒 Тільки для стрімера». На стрім не йде. Те саме вікно є і в цій панелі.": "This receives what mods send with “🔒 Streamer only” ticked. It doesn't go to the stream. The same window is in this panel.", "Посилання для модерів": "Link for mods", "⚙️ Налаштування": "⚙️ Settings", "Очистити історію": "Clear history", "👥 Модератори": "👥 Moderators", "Додати за логіном Twitch, напр. friend_123": "Add by Twitch login, e.g. friend_123", "+ Дати доступ": "+ Grant access", "Увійти через Twitch і підтягнути список модерів каналу": "Sign in via Twitch and pull the channel's mod list", "🔄 Підтягнути з Twitch": "🔄 Pull from Twitch", "або будь-яка кнопка, що вміє відкрити посилання": "or any button that can open a link", "У Stream Deck: дія": "In Stream Deck: action", ", встав посилання й увімкни": ", paste the link and enable", ", щоб не відкривався браузер. Посилання працюють лише на цьому ПК.": ", so no browser opens. Links work only on this PC.", "🔑 Новий ключ": "🔑 New key", "(старі посилання перестануть працювати)": "(old links will stop working)", "🌻 Маскот": "🌻 Mascot", "соняшник у кутку стріму": "a sunflower in the corner of the stream", "Показувати маскота": "Show the mascot", "Живе в кутку, радіє дропам, засинає, коли прийом вимкнено або черга на паузі": "Lives in the corner, cheers at drops, falls asleep when intake is off or the queue is paused", "Куток": "Corner", "↙ Ліворуч": "↙ Left", "↘ Праворуч": "↘ Right", "Розмір": "Size", "Радіє новим дропам": "Cheers at new drops", "Підстрибує й махає, коли щось з'являється; показує на малюнки модерів": "Jumps and waves when something appears; points at mods' drawings", "Модери можуть показувати й ховати": "Mods can show and hide it", "Кнопка «🌻 Маскот» у рядку під шапкою в усіх модерів. Куток, розмір і голос — тільки ти": "A “🌻 Mascot” button appears under the header for all mods. Corner, size and voice stay yours only", "Говорить голосом": "Speaks aloud", "Модери кнопкою «🌻 Сказати» — маскот промовляє голосом з «Озвучки»": "Mods use the “🌻 Say” button — the mascot speaks with the text-to-speech voice", "👋 Привітатися на стрімі": "👋 Say hi on stream", "🗣 Озвучка": "🗣 Text-to-speech", "українські голоси, безкоштовно": "Ukrainian voices, free", "Голос за замовчуванням": "Default voice", "Швидкість": "Speed", "Повільно": "Slow", "Звичайно": "Normal", "Швидко": "Fast", "💬 Озвучувати": "💬 Read aloud", "з чату": "from chat", "Текстові команди модерів з чату Twitch читатимуться вголос на стрімі": "Mods' text commands from Twitch chat will be read aloud on stream", "🤫 Читати мені чат модерів": "🤫 Read me the mod chat", "Нові повідомлення модерів звучать тільки у вікні «Тільки для тебе» (не на стрімі)": "New mod messages sound only in the “Just for you” window (not on stream)", "🔗 Twitch і OBS": "🔗 Twitch & OBS", "для міток і скрінів": "for markers and snapshots", "🔖 Мітки в записі стріму": "🔖 Markers in the stream recording", "🔗 Підключити Twitch": "🔗 Connect Twitch", "Відключити": "Disconnect", "📸 OBS WebSocket (скрін моменту)": "📸 OBS WebSocket (moment snapshot)", "В OBS:": "In OBS:", "Інструменти → Налаштування сервера WebSocket": "Tools → WebSocket Server Settings", "→ увімкни сервер, натисни «Показати дані підключення» і скопіюй пароль сюди.": "→ enable the server, click “Show Connect Info” and copy the password here.", "Пароль WebSocket": "WebSocket password", "Зберегти й перевірити": "Save and test", "⌨️ Гарячі клавіші": "⌨️ Hotkeys", "працюють навіть у грі": "work even in-game", "Натисни на поле й затисни комбінацію: Ctrl, Alt, Shift або Win + клавіша. ✕ вимикає. Клавіші ловить сама програма на цьому ПК, тож панель можна закрити.": "Click a field and press a combo: Ctrl, Alt, Shift or Win + key. ✕ turns it off. The app itself catches keys on this PC, so you can close the panel.", "📊 Журнал і статистика": "📊 Log & stats", "Очистити журнал": "Clear the log", "Хто скільки надіслав": "Who sent how much", "🔎 Пошук у журналі…": "🔎 Search the log…", "Усі типи": "All types", "Картинки": "Images", "Статті": "Articles", "Усі модери": "All mods", "🌻 створено": "🌻 created by", "Передпоказ": "Preview", "без кулдауну": "no cooldown", "хв": "min", "щойно": "just now", "хв тому": "min ago", "год тому": "h ago", "з": "since", "востаннє": "last", "сьогодні": "today", "за замовч.": "default", "5 хв": "5 min", "15 хв": "15 min", "30 хв": "30 min", "1 год": "1 h", "3 год": "3 h", "12 год": "12 h", "⏸ Пауза…": "⏸ Pause…", "Прибрати з екрана": "Remove from screen", "Поточне зникає, далі йде черга": "The current one disappears, the queue continues", "Сховати все": "Hide everything", "Прибрати з екрана й поставити чергу на паузу": "Remove from screen and pause the queue", "Пауза / продовжити чергу": "Pause / resume the queue", "Нове чекає, поки не продовжиш": "New items wait until you resume", "Прийом від модерів": "Mod intake", "Увімкнути або вимкнути": "Enable or disable", "Очистити чергу": "Clear the queue", "Прибрати все, що чекає": "Clear everything waiting", "Стерти малюнки": "Erase drawings", "Прибрати всі малюнки модерів з екрана": "Clear all mods' drawings from the screen", "Пауза / продовжити": "Pause / resume", "Пауза": "Pause", "Продовжити": "Resume", "Прийом увімк./вимк.": "Intake on/off", "Прийом увімкнути": "Intake on", "Прийом вимкнути": "Intake off", "не задано": "not set", "Жодної комбінації не задано": "No combo set", "Глобальні гарячі клавіші працюють лише на Windows. Посилання для Stream Deck нижче працюють усюди.": "Global hotkeys work only on Windows. The Stream Deck links below work everywhere.", "усього показів": "total shows", "модерів надсилали": "mods sent", "через чат": "via chat", "Поки нічого": "Nothing yet", "Twitch-мод": "Twitch mod", "доступ дано вручну": "access granted manually", "⛔ доступ забрано": "⛔ access revoked", "не модер": "not a mod", "онлайн": "online", "Кулдаун цього модера": "This mod's cooldown", "Колір плашки (вибраний вручну — модер може змінити його й сам)": "Label colour (set manually — the mod can change it too)", "Колір плашки (з ніка в чаті Twitch). Натисни, щоб змінити": "Label colour (from the Twitch chat nick). Click to change", "Колір плашки: стандартний жовтий. Натисни, щоб вибрати": "Label colour: default yellow. Click to choose", "Повернути стандартний": "Reset to default", "Призупинити": "Pause", "▶ Зняти паузу": "▶ Unpause", "⭐ Супер ✓": "⭐ Super ✓", "☆ Супер": "☆ Super", "Супер-модератор: має доступ до налаштувань. Натисни, щоб зняти": "Super-mod: has access to settings. Click to revoke", "Дати доступ до налаштувань стріму (без ключів і керування людьми)": "Grant access to stream settings (no keys, no managing people)", "Забрати доступ": "Remove access", "Дати доступ": "Grant access", "Прибрати зі списку": "Remove from list", "Показати тільки цього модера": "Show only this mod", "Клацни — і він порадіє": "Click and it will cheer", "Права супер-модератора знято": "Super-mod access revoked", "⏭ Прибрано з екрана": "⏭ Removed from screen", "🙈 Сховано, черга на паузі": "🙈 Hidden, queue paused", "⏯ Пауза черги перемкнута": "⏯ Queue pause toggled", "⏸ Черга на паузі": "⏸ Queue paused", "▶ Черга продовжується": "▶ Queue resumed", "🧹 Чергу очищено": "🧹 Queue cleared", "🔀 Прийом від модерів перемкнуто": "🔀 Mod intake toggled", "✅ Прийом увімкнено": "✅ Intake on", "⛔ Прийом вимкнено": "⛔ Intake off", "🧹 Малюнки стерто": "🧹 Drawings erased", "Показ вимкнено": "Display off", "Зараз на екрані": "On screen now", "Оверлей онлайн": "Overlay online", "Оверлей офлайн": "Overlay offline", "Сховати": "Hide", "кулдаун": "cooldown", "ти тут сам(а)": "you're here alone", "Перетягни картинку": "Drag an image", "Перетягни гіфку": "Drag a GIF", "Перетягни відео": "Drag a video", "Перетягни аудіофайл": "Drag an audio file", "Натисни, щоб вибрати картинку": "Click to choose an image", "Натисни, щоб вибрати гіфку": "Click to choose a GIF", "Натисни, щоб вибрати відео": "Click to choose a video", "Натисни, щоб вибрати аудіофайл": "Click to choose an audio file", "або натисни, щоб вибрати": "or click to choose", "до": "up to", "МБ": "MB", "🔗 Google відкрито у вікні поруч.": "🔗 Google opened in a side window.", "Клацни правою кнопкою по картинці →": "Right-click an image →", "«Копіювати адресу зображення»": "“Copy image address”", "(для GIF) або": "(for GIFs) or", "«Копіювати зображення»": "“Copy image”", ", потім повернись сюди — вставлю сам. Можна й просто перетягнути картинку сюди.": ", then come back here — I'll paste it. You can also just drag an image here.", "📋 Вставити з буфера": "📋 Paste from clipboard", "Показати ще": "Show more", "Twitch-кліпи": "Twitch clips", "Вже в улюбленому": "Already in favourites", "Зберегти в улюблене": "Save to favourites", "Твій колір на плашці «від кого» (вибраний тобою)": "Your “from” label colour (chosen by you)", "Твій колір на плашці: з ніка в чаті Twitch. Натисни, щоб змінити": "Your label colour: from the Twitch chat nick. Click to change", "🔎 Пошук картинок…": "🔎 Search images…", "🔎 Пошук GIF… (порожньо — популярні)": "🔎 Search GIFs… (empty — trending)", "🔎 Пошук на YouTube…": "🔎 Search YouTube…", "🔎 Пошук пісні на YouTube Music…": "🔎 Search a song on YouTube Music…", "🔎 Фільтр кліпів за назвою чи автором…": "🔎 Filter clips by title or author…", "Відкрити Google у вікні поруч — скопійована там картинка сама потрапить сюди": "Open Google in a side window — an image copied there lands here automatically", "Сховати маскота-соняшника зі стріму": "Hide the sunflower mascot from the stream", "Показати маскота-соняшника на стрімі": "Show the sunflower mascot on the stream", "Мітки вимкнені: стрімер ще не підключив Twitch (Керування → Twitch і OBS)": "Markers off: the streamer hasn't connected Twitch yet (Control → Twitch & OBS)", "Скріни вимкнені: OBS не підключено (Керування → Twitch і OBS)": "Snapshots off: OBS isn't connected (Control → Twitch & OBS)", "Авто: правий нижній кут, впритул": "Auto: bottom-right, flush", "Авто: як задано в OBS (зазвичай центр)": "Auto: as set in OBS (usually centre)", "Впритул до краю екрана": "Flush to the screen edge", "📝 Чернетка: натисни «Показати малюнок»": "📝 Draft: press “Show the drawing”", "Наживо: зникне через": "Live: disappears in", "— (поки не зітруть)": "— (until erased)", "Встанови Mod Drop": "Install Mod Drop", "Іконка на екрані, повний екран, сповіщення": "Home-screen icon, fullscreen, notifications", "Меню браузера ⋮ → «Встановити застосунок» або «Додати на головний екран»": "Browser menu ⋮ → “Install app” or “Add to Home Screen”", "Нові дропи від модерів (і «тільки тобі»), дропи з чату": "New drops from mods (incl. “just for you”), chat drops", "Твій дроп на екрані, пауза, стрімер вимкнув / увімкнув прийом": "Your drop on screen, pause, streamer turned intake off / on", "Сповіщення заборонені для цього сайту. Дозволь їх у налаштуваннях браузера / телефону": "Notifications are blocked for this site. Allow them in your browser / phone settings", "Твій колір на плашці: стандартний жовтий. Натисни, щоб вибрати": "Your label colour: default yellow. Click to choose", "Повернути стандартний жовтий": "Reset to default yellow", "Свій колір": "Custom colour", "Стрім": "Stream", "Олівець": "Pen", "Стрілка": "Arrow", "Коло": "Circle", "Скасувати (Ctrl+Z)": "Undo (Ctrl+Z)", "На весь екран / назад": "Fullscreen / back", "Тягни, щоб змінити розмір": "Drag to resize", "Тільки для тебе": "Just for you", "Видалити": "Delete", ", куди треба · тягни жовтий кутик ↘, щоб змінити розмір": ", wherever you need · drag the yellow corner ↘ to resize", "Стрімер призупинив тобі надсилання до": "The streamer paused your sending until", "ти": "you", "немає зв'язку з чатом": "no connection to chat", "пробую ще": "trying again", "слухаю": "listening to", "🎙 Остап": "🎙 Ostap", "🎙 Поліна": "🎙 Polina", "— ✅ працюють (потрібен інтернет)": "— ✅ working (needs internet)", "— ⚠️ модуль Edge ще не встановлено (онови програму)": "— ⚠️ the Edge module isn't installed yet (update the app)", "— ⚠️ зараз не відповідають, тимчасово говорить Piper": "— ⚠️ not responding right now, Piper is speaking temporarily", "— не встановлено. Голос гірший, зате працює без інтернету й не залежить від Microsoft": "— not installed. Lower quality, but works offline and doesn't depend on Microsoft", ", а": ", and", "⏱ без кулдауну": "⏱ no cooldown", "⚠️ Оверлей зараз не відкритий в OBS": "⚠️ The overlay isn't open in OBS right now", "Оверлей відкритий в OBS": "Overlay open in OBS", "з доступом:": "with access:", "онлайн:": "online:", "✅ Підключено: модери ставлять мітки кнопкою 🔖, а ти знаходиш їх у менеджері відео Twitch (Highlighter / Stream Markers)": "✅ Connected: mods set markers with the 🔖 button, and you find them in Twitch's video manager (Highlighter / Stream Markers)", "Модери зможуть одним кліком позначати класні моменти для нарізок. Потрібен одноразовий дозвіл Twitch «керування трансляцією».": "Mods will be able to mark great moments for clips with one click. Needs a one-time Twitch “manage broadcast” permission.", "✅ працюють (потрібен інтернет)": "✅ working (needs internet)", "⚠️ модуль Edge ще не встановлено (онови програму)": "⚠️ the Edge module isn't installed yet (update the app)", "⚠️ зараз не відповідають, тимчасово говорить Piper": "⚠️ not responding right now, Piper is speaking temporarily", "не встановлено. Голос гірший, зате працює без інтернету й не залежить від Microsoft": "not installed. Lower quality, but works offline and doesn't depend on Microsoft", "⬇️ Встановити запасний голос (~100 МБ)": "⬇️ Install the backup voice (~100 MB)", "🎙 Остап і Поліна (Edge)": "🎙 Ostap & Polina (Edge)", "💾 Запасний Piper (офлайн)": "💾 Backup Piper (offline)", "вимкнено": "off", "⏳ підключаюсь до чату…": "⏳ connecting to chat…", "Нотатки немає. Натисни «Змінити», щоб лишити повідомлення наступній зміні.": "No note yet. Click “Edit” to leave a message for the next shift.", "Показати": "Show", "Вимкнути": "Turn off", "Показати ще раз": "Show again", "↻ Показано знову": "↻ Shown again", "картинка": "image", "гіфка": "GIF", "відео": "video", "аудіо": "audio", "повідомлення": "message", "стаття": "article", "від": "from"} };
+  Object.assign(I18N.en, {
+    "⏳ Смужка відліку на дропах": "⏳ Countdown bar on drops",
+    "Тонка смужка внизу показує, скільки дроп ще висітиме. У відео «до кінця» — скільки лишилось": "A thin bar at the bottom shows how long a drop stays. For “until the end” videos — how much is left",
+    "Діагностика": "Diagnostics", "🩺 Діагностика": "🩺 Diagnostics", "↻ Перевірити ще раз": "↻ Check again", "⏳ Перевіряю…": "⏳ Checking…", "📋 Скопіювати звіт": "📋 Copy report", "Перевіряю…": "Checking…",
+    "Що працює, а що ні. Якщо щось зламалось, натисни «Скопіювати звіт» і скинь текст: ключів і паролів у ньому немає.": "What works and what doesn't. If something breaks, press “Copy report” and send the text: it contains no keys or passwords.",
+    "🎬 кадр зі стріму": "🎬 stream frame", "Фон передпоказу: свіжий кадр зі стріму (OBS) або звичайна картинка": "Preview background: a fresh frame from the stream (OBS) or a plain picture",
+    "🎬 Під передпоказом — кадр зі стріму": "🎬 Stream frame under the preview", "Під передпоказом — звичайний фон": "Plain background under the preview",
+    "🗜 Стискаю фото…": "🗜 Compressing photo…", "📶 Чекає мережі…": "📶 Waiting for network…",
+    "Немає зв'язку — дроп чекає і відправиться сам": "No connection — the drop is waiting and will send itself",
+    "📶 Немає зв'язку — дроп відправиться сам, щойно мережа повернеться": "📶 No connection — the drop will send itself once the network is back",
+    "Зв'язок є — дроп надіслано": "Back online — drop sent", "у черзі": "in queue", "↻ Зараз": "↻ Now",
+    "Скасувати дроп, що чекає відправки?": "Cancel the drop that's waiting to send?", "Спершу має піти дроп, що чекає мережі": "The drop waiting for the network has to go first",
+  });
   Object.assign(I18N.en, {"Повтор": "Replay", "Прогноз": "Prediction", "Офлайн": "Offline", "В ефірі": "Live", "Повтор останніх секунд ефіру": "Replay of the last seconds of the stream", "На стрім": "To stream", "🔒 Тільки стрімеру": "🔒 Streamer only", "Показати повтор останніх секунд ефіру": "Show a replay of the last seconds of the stream", "Повтор вимкнено: OBS не підключено (Керування → OBS і посилання)": "Replay is off: OBS isn't connected (Stream control → OBS & links)", "⏪ Зберігаю повтор…": "⏪ Saving the replay…", "⏪ Буфер повтору запущено — натисни ще раз за 10–20 с, коли він набереться": "⏪ Replay buffer started — press again in 10–20 s once it fills up", "Повтор у черзі": "Replay queued", "⏪ Повтор надіслано тільки стрімеру": "⏪ Replay sent to the streamer only", "⏪ Повтор на стрімі": "⏪ Replay is on stream", "Новий прогноз": "New prediction", "Питання, напр.: Пройде боса з першої спроби?": "Question, e.g.: Beats the boss first try?", "＋ Варіант": "＋ Option", "Варіант": "Option", "Ставки приймаються:": "Betting open for:", "🎲 Запустити": "🎲 Start", "🎲 Прогноз запущено": "🎲 Prediction started", "Пройде з першої спроби?": "First try?", "Так": "Yes", "Ні": "No", "Скільки смертей до боса?": "Deaths before the boss?", "Виграємо цю катку?": "Win this match?", "Перемога": "Win", "Поразка": "Loss", "Знайде секрет?": "Finds the secret?", "Знайде": "Finds it", "Пройде повз": "Walks past", "Щоб запускати прогнози, стрімеру треба ще раз натиснути «Підключити Twitch» (Керування → OBS і посилання)": "To run predictions the streamer needs to press “Connect Twitch” again (Stream control → OBS & links)", "Питання до 45 символів, варіанти до 25. Прогнози є лише в компаньйонів і партнерів Twitch.": "Question up to 45 characters, options up to 25. Predictions are only for Twitch affiliates and partners.", "ставки ще": "betting ends in", "ставки закрито — чекаємо результат": "betting closed — waiting for the result", "завершено": "finished", "скасовано, бали повернуто": "canceled, points refunded", "балів": "points", "🔒 Закрити ставки": "🔒 Lock bets", "Переміг": "Winner", "Переміг варіант": "Winning option", "Бали буде роздано, це не скасувати.": "Points will be paid out, this can't be undone.", "✕ Скасувати": "✕ Cancel", "Скасувати прогноз і повернути бали всім?": "Cancel the prediction and refund everyone's points?", "🟢 Прийом за статусом стріму": "🟢 Accept drops by stream status", "Почався стрім — прийом дропів вмикається сам, закінчився — вимикається. Вручну можна перемикати як завжди": "Stream starts — accepting drops turns on by itself, ends — turns off. You can still switch it manually", "🔴 Сповістити модерів про старт стріму": "🔴 Notify mods when the stream starts", "Пуш-сповіщення всім модерам, щойно ти в ефірі": "A push to all mods as soon as you go live", "🎲 Модери можуть запускати прогнози": "🎲 Mods can run predictions", "Прогнози Twitch на бали каналу з панелі (потрібен дозвіл «Підключити Twitch»)": "Twitch channel-points predictions from the panel (needs “Connect Twitch”)", "🟢 Прийом вмикатиметься сам, коли ти в ефірі": "🟢 Accepting will turn on by itself when you're live", "Прийом за статусом стріму вимкнено": "Accepting by stream status is off", "Збережено": "Saved", "мітки, прогнози, скріни, повтор": "markers, predictions, screenshots, replay", "🔖 Мітки й 🎲 прогнози": "🔖 Markers & 🎲 predictions", "Прогноз Twitch на бали каналу": "Twitch channel-points prediction"});
   Object.assign(I18N.en, {"Основне": "General", "⚙️ Основне": "⚙️ General", "Модератори": "Moderators", "OBS і посилання": "OBS & links", "Маскот і голос": "Mascot & voice", "Кнопки й клавіші": "Buttons & hotkeys", "Журнал": "Log", "📎 Посилання": "📎 Links", "оверлей, док і панель модерів": "overlay, dock and mod panel", "Дропи": "Drops", "Керування стрімом": "Stream control", "✂️ Фрагмент": "✂️ Clip range", "Закінчити на (хв:сек)": "End at (min:sec)", "до кінця": "to the end", "Щоб показати тільки потрібний шматок: напр. з 1:42 до 2:10. Порожньо — до кінця відео.": "To show only the part you need: e.g. from 1:42 to 2:10. Empty — to the end of the video.", "Порожньо — грає до кінця.": "Empty — plays to the end.", "Не розумію час. Пиши як 2:10 або 130": "Can't read that time. Write it like 2:10 or 130", "Кінець має бути пізніше за початок": "The end must be after the start", "Покажеться тільки шматок": "Only this part will play", "Обрізати / замазати": "Crop / blur", "Обрізати або замазати частину перед відправкою": "Crop or blur part of it before sending", "✂️ Обрізати й замазати": "✂️ Crop & blur", "✂️ Обрізати": "✂️ Crop", "▦ Пікселі": "▦ Pixelate", "💧 Розмити": "💧 Blur", "⬛ Зафарбувати": "⬛ Black out", "⟲ Як було": "⟲ Reset", "✕ Закрити": "✕ Close", "✓ Готово": "✓ Done", "Завантажую картинку…": "Loading the image…", "Не вдалося відкрити картинку. Завантаж її файлом і спробуй ще раз.": "Couldn't open the image. Upload it as a file and try again.", "Обведи рамкою те, що треба лишити — решта обріжеться.": "Drag a box around what to keep — the rest is cropped.", "Обведи рамкою нік, обличчя чи особисте — замажеться квадратиками.": "Drag a box over a nick, face or anything private — it gets pixelated.", "Обведи рамкою, що розмити (спойлер, текст, особисте).": "Drag a box over what to blur (spoiler, text, private info).", "Обведи рамкою, що повністю зафарбувати чорним.": "Drag a box over what to black out completely.", "✂️ Готово — дивись передпоказ": "✂️ Done — check the preview", "Не вдалося завантажити картинку": "Couldn't load the image", "завантаж її файлом": "upload it as a file", "Запит": "Request", "Попросити модерів: знайти щось, глянути чат, перевірити звук…": "Ask the mods: find something, check chat, check the sound…", "Що треба модерам?": "What do you need from the mods?", "усі отримають сповіщення, хтось візьме на себе": "everyone gets notified, someone takes it on", "Напр.: знайдіть гайд на цього боса": "e.g. find a guide for this boss", "Надіслати": "Send", "🔎 Знайдіть гайд / підказку": "🔎 Find a guide / hint", "👀 Що пишуть у чаті?": "👀 What's chat saying?", "🔊 Перевірте звук": "🔊 Check the sound", "🎮 Порадьте білд / що робити": "🎮 Suggest a build / what to do", "⏰ Скільки я вже граю?": "⏰ How long have I been playing?", "🙋 Запит надіслано модерам": "🙋 Request sent to the mods", "Стрімер просить": "The streamer asks", "ще ніхто не взяв": "nobody has taken it yet", "Взяв": "Taken by", "ти": "you", "Готово": "Done", "відповів дропом": "answered with a drop", "✋ Беру": "✋ I'll take it", "Взяти запит на себе — інші модери побачать, що ним уже займаються": "Take the request — other mods will see someone's on it", "✅ Готово": "✅ Done", "↩ Відмовитись": "↩ Drop it", "Позначити виконаним": "Mark as done", "Скасувати запит": "Cancel the request", "✋ Запит твій. Коли надішлеш дроп — він закриється сам": "✋ It's yours. Once you send a drop it closes by itself", "🙋 Покликати модерів": "🙋 Call the mods", "Запит «зазирни в чат» усім модерам зі сповіщенням": "A “check the chat” request to all mods with a notification", "Оверлей не в сцені": "Overlay not in scene", "Оверлей не в OBS": "Overlay not in OBS", "Оверлей в OBS підключений — дропи з'являться на стрімі": "Overlay connected in OBS — drops will appear on stream", "📺 Оверлей в OBS зараз не відкритий — дроп на стрімі не з'явиться. Можна надіслати «🔒 Тільки для стрімера».": "📺 The overlay isn't open in OBS — the drop won't appear on stream. You can send it “🔒 Streamer only”.", "📺 Оверлей не відкритий в OBS — дропи не з'являться на стрімі. Додай Browser Source з посиланням з «Керування стрімом» або онови джерело в OBS.": "📺 The overlay isn't open in OBS — drops won't appear on stream. Add a Browser Source with the link from “Stream control” or refresh the source in OBS.", "📺 Оверлей є в OBS, але не в поточній сцені — дроп зараз не видно на стрімі.": "📺 The overlay is in OBS but not in the current scene — drops aren't visible on stream right now.", "📺 Оверлей є в OBS, але не в поточній сцені (або вимкнене 👁). Додай джерело в цю сцену, щоб бачити дропи.": "📺 The overlay is in OBS but not in the current scene (or its 👁 is off). Add the source to this scene to see drops.", "📺 Оверлей відкритий лише в браузері, не в OBS — на стрімі дроп не з'явиться.": "📺 The overlay is only open in a browser, not in OBS — the drop won't appear on stream.", "📺 Оверлей відкритий у звичайному браузері, а не в OBS. Додай посилання як Browser Source в OBS.": "📺 The overlay is open in a regular browser, not in OBS. Add the link as a Browser Source in OBS.", "⚠️ Оверлей є в OBS, але не в поточній сцені": "⚠️ The overlay is in OBS but not in the current scene", "⚠️ Оверлей відкритий у браузері, не в OBS": "⚠️ The overlay is open in a browser, not in OBS", "Сховати до наступної зміни": "Hide until it changes", "🙋 Модерів покликано": "🙋 Mods called"});
   let LANG = 'uk';
@@ -1226,6 +1265,7 @@
   const DROP_TXT = { image: 'картинку', gif: 'гіфку', video: 'відео', audio: 'аудіофайл' };
 
   let me = null, cfg = null, type = 'image', size = 'm', pos = 'auto', st = null, limits = null, cdUntil = 0;
+  let outbox = null, lastCanSnap = null;   // 🔁 дроп, що чекає мережі · 🎬 чи є OBS для кадру стріму
   const canSet = () => !!(me && (me.role === 'broadcaster' || me.super));   // стрімер або супер-модератор
   let cx = .5, cy = .5, scale = 1;
   let frame = 'full';   // full | noname | none — запам'ятовується окремо для кожної вкладки
@@ -1342,6 +1382,7 @@
       initQueueOwner();
       initExtras();
       initLog();
+      initDiag();
       $('nowOpt').hidden = false;
       initPrivateView();
       initLink();
@@ -1485,6 +1526,7 @@
       $('filterRu').checked = s.filterRu !== false;
       if (s.autoLive) { $('alAccept').checked = !!s.autoLive.accept; $('alNotify').checked = !!s.autoLive.notify; }
       $('predMods').checked = s.predictMods !== false;
+      $('barOn').checked = s.countdownBar !== false;
       $('nWhere').value = s.notify.where; $('nSound').value = s.notify.sound; $('nVol').value = s.notify.volume; $('nVolOut').textContent = s.notify.volume;
     }
     const live = !!s.current;
@@ -1540,6 +1582,7 @@
   // ═════ вкладки й форма ═════
   function setType(t) {
     type = t;
+    setTimeout(refreshFrame);
     if ($('frameSeg')) setFrame(loadFrame(t));
     if ($('posGrid')) setTimeout(() => setPos(pos));
     $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
@@ -1719,10 +1762,11 @@
       updateSend(false); return;
     }
     empty.hidden = true;
-    const key = JSON.stringify(item);
+    const barOn = !st || st.countdownBar !== false;
+    const key = JSON.stringify(item) + barOn;
     if (key !== pvKey) {
       pvKey = key;
-      pvHandle = MDRender.render(item, $('pvStage'), { preview: true, reuse: pvHandle });
+      pvHandle = MDRender.render(item, $('pvStage'), { preview: true, reuse: pvHandle, bar: barOn });
       fitPreview();
       watchCard();
     }
@@ -1735,8 +1779,8 @@
     const mod = me.role !== 'broadcaster';
     const paused = mod && limits && limits.pausedUntil > Date.now();
     const cd = mod && cdUntil > Date.now();
-    $('sendBtn').disabled = !canSend || (st && !st.enabled && mod) || paused || cd;
-    $('sendTxt').textContent = cd ? `⏱ ${tr('Зачекай')} ${Math.ceil((cdUntil - Date.now()) / 1000)} ${tr('с')}` : paused ? tr('⏸ Призупинено')
+    $('sendBtn').disabled = !canSend || (st && !st.enabled && mod) || paused || cd || !!outbox;
+    $('sendTxt').textContent = outbox ? tr('📶 Чекає мережі…') : cd ? `⏱ ${tr('Зачекай')} ${Math.ceil((cdUntil - Date.now()) / 1000)} ${tr('с')}` : paused ? tr('⏸ Призупинено')
       : type === 'draw' ? ($('dLive').checked ? tr('⚡ Малюй — одразу на стрімі') : `${tr('Показати малюнок')}${dDraft.length ? ` (${dDraft.length})` : ''}`)
       : $('privChk') && $('privChk').checked ? tr('🔒 Надіслати стрімеру') : tr('Показати на стрімі');
     if (type === 'draw') $('sendBtn').disabled = !canSend || (st && !st.enabled && mod) || paused;
@@ -2101,6 +2145,7 @@
     $('alAccept').onchange = e => setS({ autoLive: { accept: e.target.checked } }, e.target.checked ? tr('🟢 Прийом вмикатиметься сам, коли ти в ефірі') : tr('Прийом за статусом стріму вимкнено'));
     $('alNotify').onchange = e => setS({ autoLive: { notify: e.target.checked } }, tr('Збережено'));
     $('predMods').onchange = e => setS({ predictMods: e.target.checked }, tr('Збережено'));
+    $('barOn').onchange = e => setS({ countdownBar: e.target.checked }, tr('Збережено'));
     $('filterRu').onchange = e => api('/api/settings', { json: { filterRu: e.target.checked } }).then(() => toast(e.target.checked ? '🚫 Російський контент приховано' : 'Фільтр вимкнено')).catch(er => toast(er.message, true));
     const save = () => api('/api/settings', { json: { notify: { where: $('nWhere').value, sound: $('nSound').value, volume: +$('nVol').value } } }).catch(er => toast(er.message, true));
     $('nWhere').onchange = save; $('nSound').onchange = () => { save(); MDRender.chime($('nSound').value, +$('nVol').value); };
@@ -2215,6 +2260,7 @@
     $('manage').hidden = view !== 'manage';
     $('mTabs').hidden = view !== 'manage';
     if (view === 'manage') setGroup(group, false);
+    setTimeout(refreshFrame);
     document.body.classList.toggle('view-manage', view === 'manage');
     for (const b of $$('#viewTabs button')) b.classList.toggle('on', b.dataset.v === view);
     if (save) { try { localStorage.setItem('md_view', view); } catch {} }
@@ -2238,7 +2284,8 @@
     for (const c of cards) c.classList.toggle('g-off', c.dataset.group !== g);
     for (const b of $$('#mTabs button')) b.classList.toggle('on', b.dataset.g === g);
     const shown = cards.filter(c => c.dataset.group === g && !c.hidden);
-    $('manage').classList.toggle('one', shown.length < 2 || g === 'log');
+    $('manage').classList.toggle('one', shown.length < 2 || g === 'log' || g === 'diag');
+    if (g === 'diag' && view === 'manage' && me && me.role === 'broadcaster') runDiag();
     if (save) { try { localStorage.setItem('md_group', g); } catch {} }
   }
   for (const b of $$('#mTabs button')) b.onclick = () => setGroup(b.dataset.g);
@@ -2250,7 +2297,7 @@
   function initSuperMod() {
     initViews();
     MDSecret.enhance($('manage'));
-    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
+    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
     $('setupLink').hidden = true; $('setupTop').hidden = true;
     const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = '⭐ супер-модератор';
     const note = document.createElement('div'); note.className = 'hint'; note.style.margin = '0 0 10px';
@@ -2392,6 +2439,8 @@
     $('markBtn').disabled = !s.canMark;
     $('markBtn').title = s.canMark ? 'Поставити мітку в записі стріму (для нарізок)' : 'Мітки вимкнені: стрімер ще не підключив Twitch (Керування → Twitch і OBS)';
     $('snapBtn').disabled = !s.canSnap;
+    if (pvKey && pvKey.slice(-4) !== String(s.countdownBar !== false).slice(-4) && type !== 'draw') setTimeout(updatePreview);
+    if (!!s.canSnap !== lastCanSnap) { lastCanSnap = !!s.canSnap; setTimeout(refreshFrame); }
     $('rpBtn').disabled = !s.canSnap;
     $('rpBtn').title = tr(s.canSnap ? 'Показати повтор останніх секунд ефіру' : 'Повтор вимкнено: OBS не підключено (Керування → OBS і посилання)');
     renderLive(s); renderPred(s);
@@ -3395,6 +3444,153 @@
   const VIA = { panel: '', chat: 'чат', fav: '⭐', reshow: '↻', log: 'журнал', template: 'шаблон' };
   let logT = null, logSeq = 0, lastHistTop = null;
   const logSoon = () => { clearTimeout(logT); logT = setTimeout(loadLog, 700); };
+  // ═════ 🩺 діагностика ═════
+  let diagAt = 0, diagBusy = false, diagReport = '';
+  function initDiag() {
+    $('diagRun').onclick = () => runDiag(true);
+    $('diagCopy').onclick = () => diagReport && copy(diagReport);
+  }
+  async function runDiag(force) {
+    if (diagBusy || (!force && Date.now() - diagAt < 20000)) return;
+    diagBusy = true; $('diagRun').disabled = true; $('diagRun').textContent = tr('⏳ Перевіряю…');
+    try {
+      const d = await api('/api/diag');
+      diagAt = Date.now(); diagReport = d.report; $('diagCopy').disabled = false;
+      const ICON = { ok: '✅', warn: '⚠️', bad: '❌', info: 'ℹ️' };
+      const box = $('diagList'); box.innerHTML = '';
+      let g = '';
+      for (const c of d.checks) {
+        if (c.group !== g) { g = c.group; const h = document.createElement('div'); h.className = 'diag-g'; h.textContent = d.groups[g] || g; box.appendChild(h); }
+        const r = document.createElement('div'); r.className = 'diag-row ' + c.status;
+        r.innerHTML = '<span></span><b></b><span class="d"></span>';
+        r.children[0].textContent = ICON[c.status] || '•'; r.children[1].textContent = c.label; r.children[2].textContent = c.detail;
+        if (c.hint) { const h = document.createElement('span'); h.className = 'h'; h.textContent = c.hint; r.appendChild(h); }
+        box.appendChild(r);
+      }
+      const bad = d.checks.filter(c => c.status === 'bad').length, warn = d.checks.filter(c => c.status === 'warn').length;
+      $('diagWhen').textContent = (bad ? `❌ ${bad} · ` : '') + (warn ? `⚠️ ${warn} · ` : '') + new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    } catch (e) { $('diagList').innerHTML = ''; const x = document.createElement('div'); x.className = 'dim'; x.textContent = '❌ ' + e.message; $('diagList').appendChild(x); }
+    finally { diagBusy = false; $('diagRun').disabled = false; $('diagRun').textContent = tr('↻ Перевірити ще раз'); }
+  }
+
+  // ═════ 🎬 кадр зі стріму під передпоказом (з OBS, оновлюється кожні 10 с) ═════
+  let frameOn = true; try { frameOn = localStorage.getItem('md_pvframe') !== '0'; } catch {}
+  let frameUrl = '', frameBusy = false;
+  function frameWanted() { return frameOn && st && st.canSnap && type !== 'draw' && view !== 'manage' && !document.hidden; }
+  async function refreshFrame() {
+    const img = $('pvFrame'), btn = $('pvFrameBtn');
+    if (!img) return;
+    btn.hidden = !(st && st.canSnap); btn.classList.toggle('on', frameOn);
+    if (!frameWanted()) { img.hidden = true; $('pvFrameLbl').hidden = true; return; }
+    if (frameBusy) return; frameBusy = true;
+    try {
+      const r = await fetch('/api/frame', { cache: 'no-store' });
+      if (!r.ok) throw new Error('frame');
+      const u = URL.createObjectURL(await r.blob());
+      await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = u; });
+      if (frameUrl) URL.revokeObjectURL(frameUrl); frameUrl = u;
+      img.hidden = !frameWanted(); $('pvFrameLbl').hidden = img.hidden;
+    } catch { img.hidden = true; $('pvFrameLbl').hidden = true; }
+    finally { frameBusy = false; }
+  }
+  setInterval(refreshFrame, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshFrame(); });
+  $('pvFrameBtn').onclick = () => {
+    frameOn = !frameOn; try { localStorage.setItem('md_pvframe', frameOn ? '1' : '0'); } catch {}
+    toast(frameOn ? '🎬 Під передпоказом — кадр зі стріму' : 'Під передпоказом — звичайний фон');
+    refreshFrame();
+  };
+
+  // ═════ 🗜 стиснення фото перед відправкою (з телефона летить у рази швидше) ═════
+  async function shrinkImage(f) {
+    try {
+      if (!f || !/^image\/(jpeg|png|webp)$/.test(f.type) || !window.createImageBitmap) return f;
+      const MAX = 2560;
+      const bm = await createImageBitmap(f);
+      const k = Math.min(1, MAX / Math.max(bm.width, bm.height));
+      if (k === 1 && f.size < 1.5e6) { bm.close && bm.close(); return f; }
+      const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+      const x = c.getContext('2d'); x.drawImage(bm, 0, 0, c.width, c.height); bm.close && bm.close();
+      // прозорість зберігаємо (WebP); якщо браузер WebP не вміє — лишаємо оригінал
+      let alpha = false;
+      if (f.type !== 'image/jpeg') {
+        const t = document.createElement('canvas'), tk = Math.min(1, 200 / Math.max(c.width, c.height));
+        t.width = Math.max(1, Math.round(c.width * tk)); t.height = Math.max(1, Math.round(c.height * tk));
+        const tx = t.getContext('2d'); tx.drawImage(c, 0, 0, t.width, t.height);
+        const d = tx.getImageData(0, 0, t.width, t.height).data;
+        for (let i = 3; i < d.length; i += 4) if (d[i] < 250) { alpha = true; break; }
+      }
+      const want = alpha ? 'image/webp' : 'image/jpeg';
+      const b = await new Promise(r => c.toBlob(r, want, alpha ? 0.9 : 0.86));
+      if (!b || b.type !== want || b.size >= f.size) return f;
+      const name = String(f.name || 'photo').replace(/\.[^.]+$/, '') + (alpha ? '.webp' : '.jpg');
+      return new File([b], name, { type: want, lastModified: Date.now() });
+    } catch { return f; }
+  }
+
+  // ═════ 🔁 дроп не губиться при обриві: чекає мережі й відправляється сам (переживає навіть перезавантаження сторінки) ═════
+  const OUTBOX_DB = 'md-outbox';
+  function obDb() {
+    return new Promise((ok, no) => {
+      if (!window.indexedDB) return no(new Error('no idb'));
+      const r = indexedDB.open(OUTBOX_DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('o');
+      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+    });
+  }
+  async function obPut(v) { try { const db = await obDb(); await new Promise(r => { const t = db.transaction('o', 'readwrite'); v ? t.objectStore('o').put(v, 'p') : t.objectStore('o').delete('p'); t.oncomplete = t.onerror = r; }); db.close(); } catch {} }
+  async function obGet() { try { const db = await obDb(); const v = await new Promise(r => { const q = db.transaction('o').objectStore('o').get('p'); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); db.close(); return v; } catch { return null; } }
+  let obTimer = null, obTries = 0;
+  const rid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^\w-]/g, '').slice(0, 40);
+  function obShow() {
+    let b = $('obBar');
+    if (!outbox) { if (b) b.remove(); updateSend(); return; }
+    if (!b) {
+      b = document.createElement('div'); b.id = 'obBar'; b.className = 'obbar';
+      b.innerHTML = '<span class="t"></span><button class="btn sky" type="button">↻ Зараз</button><button class="btn ghost" type="button">✕</button>';
+      b.children[1].onclick = () => obFlush(true);
+      b.children[2].onclick = () => { if (confirm(tr('Скасувати дроп, що чекає відправки?'))) obDrop(); };
+      $('prog').after(b);
+    }
+    b.querySelector('.t').textContent = `📶 ${tr('Немає зв\'язку — дроп чекає і відправиться сам')}${outbox.label ? ': ' + outbox.label.slice(0, 60) : ''}`;
+    updateSend();
+  }
+  function obDrop() { outbox = null; clearTimeout(obTimer); obPut(null); obShow(); }
+  function obSchedule() { clearTimeout(obTimer); obTimer = setTimeout(() => obFlush(), Math.min(30000, 3000 * 2 ** Math.min(obTries, 4))); }
+  function obFlush(manual) {
+    if (!outbox || obFlush.busy) return;
+    if (!manual && navigator.onLine === false) return obSchedule();
+    obFlush.busy = true; clearTimeout(obTimer);
+    const fd = new FormData();
+    for (const [k, v] of outbox.entries) fd.append(k, v);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/show');
+    xhr.timeout = 120000;
+    const prog = $('prog'); prog.hidden = false; prog.value = 0;
+    xhr.upload.onprogress = e => { if (e.lengthComputable) prog.value = e.loaded / e.total * 100; };
+    const net = () => { obFlush.busy = false; prog.hidden = true; obTries++; obShow(); obSchedule(); };
+    xhr.onload = () => {
+      obFlush.busy = false; prog.hidden = true;
+      if (xhr.status === 0 || xhr.status === 502 || xhr.status === 503 || xhr.status === 504) return net();
+      let j = {}; try { j = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status === 401) return location.reload();
+      const ob = outbox; outbox = null; obTries = 0; obPut(null); obShow();
+      if (xhr.status !== 200) return toast((j.error || 'Помилка') + (ob.label ? ' · ' + ob.label.slice(0, 40) : ''), true);
+      toast('📶 ' + tr('Зв\'язок є — дроп надіслано') + (j.queued ? ` · ${tr('у черзі')} №${j.queued}` : ''));
+      if (ob.fresh) { tplSel = null; renderTemplates(); resetForm(ob.type); }
+    };
+    xhr.onerror = net; xhr.ontimeout = net; xhr.onabort = net;
+    xhr.send(fd);
+  }
+  addEventListener('online', () => obFlush());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && outbox) obFlush(); });
+  // дроп, що не встиг відправитись до перезавантаження сторінки (живе до 30 хв)
+  setTimeout(async () => {
+    const v = await obGet();
+    if (!v || !me || v.login !== me.login || Date.now() - v.at > 30 * 60 * 1000) { if (v) obPut(null); return; }
+    outbox = { ...v, fresh: false }; obShow(); obFlush();
+  }, 1500);
+
   function initLog() {
     $('logRefresh').onclick = loadLog;
     $('logClear').onclick = () => confirm('Очистити весь журнал і статистику? Це не можна скасувати.') && api('/api/log/clear', { method: 'POST' }).then(loadLog).catch(e => toast(e.message, true));
@@ -3460,10 +3656,12 @@
   }
 
   // ═════ надсилання ═════
-  function send() {
+  async function send() {
     if ($('sendBtn').disabled) return;
     if (type === 'draw') return sendDraft();
+    if (outbox) return toast('Спершу має піти дроп, що чекає мережі', true);
     const fd = new FormData();
+    fd.append('cid', rid());
     fd.append('type', type);
     fd.append('note', $('note').value);
     fd.append('duration', $('duration').value);
@@ -3484,7 +3682,11 @@
       return api(`/api/favorites/${favSel}/send`, { json: nowBody() }).then(r => toast(sentMsg(r))).catch(e => toast(e.message, true)).finally(() => updateSend());
     }
     if (type === 'image' || type === 'gif' || type === 'video' || type === 'audio') {
-      if (files[type]) fd.append('file', files[type], files[type].name || `paste.${(files[type].type.split('/')[1] || 'bin')}`);
+      if (files[type]) {
+        let f = files[type];
+        if (type === 'image' && f.size > 1.5e6) { $('sendBtn').disabled = true; $('sendTxt').textContent = tr('🗜 Стискаю фото…'); f = await shrinkImage(f); updateSend(); }
+        fd.append('file', f, f.name || `paste.${(f.type.split('/')[1] || 'bin')}`);
+      }
       else fd.append('url', urlOf(type));
       if (type === 'video' || type === 'audio') {
         fd.append('start', parseTime(opt(type + '.start')));
@@ -3502,20 +3704,32 @@
     const btn = $('sendBtn'), prog = $('prog');
     btn.disabled = true; $('sendTxt').textContent = tr('Надсилаю…');
     prog.hidden = !files[type]; prog.value = 0;
+    const sentType = type;
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/show');
+    xhr.timeout = 120000;
     xhr.upload.onprogress = e => { if (e.lengthComputable) prog.value = e.loaded / e.total * 100; };
     const done = () => { prog.hidden = true; updateSend(); };
+    // обрив зв'язку: дроп іде в «скриньку» і відправиться сам, коли мережа повернеться
+    const lost = () => {
+      done();
+      if (fd.get('rehearsal')) return toast('Немає зв\'язку з сервером', true);
+      const draft = draftItem();
+      outbox = { entries: [...fd.entries()], at: Date.now(), login: me.login, type: sentType, label: draft && draft !== 'loading' ? itemLabel(draft) : '', fresh: true };
+      obTries = 0; obPut({ ...outbox, fresh: false }); obShow(); obSchedule();
+      toast('📶 Немає зв\'язку — дроп відправиться сам, щойно мережа повернеться', true);
+    };
     xhr.onload = () => {
+      if (xhr.status === 0 || xhr.status === 502 || xhr.status === 503 || xhr.status === 504) return lost();
       done();
       let j = {}; try { j = JSON.parse(xhr.responseText); } catch {}
       if (xhr.status === 401) return location.reload();
       if (xhr.status !== 200) return toast(j.error || 'Помилка', true);
       toast(sentMsg(j));
       tplSel = null; renderTemplates();
-      resetForm(type);
+      resetForm(sentType);
     };
-    xhr.onerror = () => { done(); toast('Немає зв\'язку з сервером', true); };
+    xhr.onerror = lost; xhr.ontimeout = lost;
     xhr.send(fd);
   }
 })();

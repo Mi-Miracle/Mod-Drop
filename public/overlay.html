@@ -79,6 +79,8 @@
     // 📺 кажемо програмі, чи ми в OBS і чи джерело зараз на стрімі (щоб модери бачили, що дропи дійдуть)
     if (!REH) es.addEventListener('cid', e => { ovCid = JSON.parse(e.data).cid; reportOv(); });
     es.addEventListener('hide', hide);
+    // ⚡ наступне з черги вантажиться заздалегідь
+    es.addEventListener('preload', e => { try { MDRender.prefetch(JSON.parse(e.data).list); } catch {} });
     es.addEventListener('draw', e => { draw.add(JSON.parse(e.data), true); if (mascotCfg.enabled && mascotCfg.drops) mascot.react('point', 1500); });
     es.addEventListener('mascot', e => { mascotCfg = JSON.parse(e.data); mascot.set(mascotCfg); mascot.sleep(!!mascotCfg.sleep); });
     es.addEventListener('mascotsay', e => { const d = JSON.parse(e.data); mascot.say(d.text, { from: d.from, audio: d.audio }); });
