@@ -66,6 +66,8 @@ const DEFAULTS = () => ({
   obsHost: 'localhost', obsPort: 4455, obsPassword: '',   // OBS WebSocket (для «📸 Скрін моменту»)
   bcAuth: null,           // дозвіл стрімера на мітки в записі: { id, login, refresh }
   mascot: { enabled: false, corner: 'bl', size: 'm', drops: true, voice: true, modsToggle: true },   // 🌻 маскот на оверлеї
+  autoLive: { accept: false, notify: false },   // 🟢 прийом за статусом стріму + пуш модерам про старт
+  predictMods: true,      // 🎲 модери можуть запускати прогнози
   shiftNote: { text: '', by: '', name: '', at: 0 },   // 🔄 нотатка зміни для модерів
   ttsModChat: false,      // читати стрімеру голосом чат модерів (у вікні «Тільки для тебе»)
   templates: DEFAULT_TEMPLATES(),
@@ -78,7 +80,7 @@ const DEFAULT_TEMPLATES = () => [
   ['💸 Донат!', 'Тобі задонатили, глянь сповіщення'],
   ['⏰ Час перерви?', 'Ти вже довго без перерви 🙂'],
 ].map(([title, text], i) => ({ id: 'd' + i, title, text, by: '' }));
-const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear', 'request'];
+const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear', 'request', 'replay'];
 const CONTROL_ACTIONS = [...HOTKEY_ACTIONS, 'resume', 'pauseon', 'on', 'off'];
 
 // ───────────────────────── Runtime-стан ─────────────────────────
@@ -154,9 +156,11 @@ function sanitizeConfig(input, base) {
   { const m = c.mascot && typeof c.mascot === 'object' ? c.mascot : {};
     { const sn = c.shiftNote && typeof c.shiftNote === 'object' ? c.shiftNote : {};
       c.shiftNote = { text: String(sn.text || '').slice(0, 600), by: String(sn.by || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25), name: String(sn.name || '').slice(0, 40), at: Number(sn.at) || 0 }; }
+    { const a = c.autoLive && typeof c.autoLive === 'object' ? c.autoLive : {}; c.autoLive = { accept: a.accept === true, notify: a.notify === true }; }
+    c.predictMods = c.predictMods !== false;
     c.mascot = { enabled: m.enabled === true, corner: m.corner === 'br' ? 'br' : 'bl', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', drops: m.drops !== false, voice: m.voice !== false, modsToggle: m.modsToggle !== false }; }
   c.obsPassword = String(c.obsPassword || '').slice(0, 200);
-  c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300) } : null;
+  c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300), ...(Array.isArray(c.bcAuth.scopes) ? { scopes: c.bcAuth.scopes.map(String).slice(0, 20) } : {}) } : null;
   c.templates = (Array.isArray(c.templates) ? c.templates : DEFAULT_TEMPLATES()).filter(t => t && typeof t === 'object')
     .map(t => ({ id: String(t.id || rand(6)).replace(/[^\w-]/g, '').slice(0, 20), title: clamp(t.title, 40), text: String(t.text || '').trim().slice(0, 300), by: String(t.by || '').replace(/[^a-z0-9_]/g, '').slice(0, 25) }))
     .filter(t => t.id && (t.title || t.text)).slice(0, 40);
@@ -354,6 +358,11 @@ function publicState() {
     mascotOn: !!(cfg && cfg.mascot.enabled),
     mascotModsToggle: !!(cfg && cfg.mascot.modsToggle),
     canMark: !!(cfg && cfg.bcAuth), canSnap: obsOk,
+    canPredict: !!(cfg && cfg.bcAuth && (!cfg.bcAuth.scopes || cfg.bcAuth.scopes.includes('channel:manage:predictions'))),
+    predictNeedsReconnect: !!(cfg && cfg.bcAuth && cfg.bcAuth.scopes && !cfg.bcAuth.scopes.includes('channel:manage:predictions')),
+    predictMods: cfg ? cfg.predictMods : true, prediction: predState(),
+    live: { live: liveSt.live, since: liveSt.since, title: liveSt.title, game: liveSt.game, known: liveSt.checkedAt > 0 },
+    autoLive: cfg ? cfg.autoLive : null,
   };
 }
 function broadcastPanels() { const s = publicState(); for (const c of panelClients.keys()) sse(c, 'state', s); mascotSync(); }
@@ -449,6 +458,7 @@ function control(action, src) {
     case 'resume': setQueuePaused(false); break;
     case 'clear': state.queue = []; broadcastPanels(); break;
     case 'drawclear': clearDrawings(); break;                                   // стерти всі малюнки з екрана
+    case 'replay': doReplay({ ...chanBy(), id: cfg.bcAuth ? cfg.bcAuth.id : '' }, false).then(r => { if (r.started) console.log('⏪ Буфер повтору запущено'); }, e => console.log('⏪', e.message)); break;   // ⏪ повтор з клавіші / Stream Deck
     case 'request': createRequest('', { login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '' }); break;   // 🙋 покликати модерів
     case 'toggle': case 'on': case 'off':
       state.enabled = action === 'toggle' ? !state.enabled : action === 'on';
@@ -772,7 +782,7 @@ app.get('/auth/login', (req, res) => {
   u.searchParams.set('client_id', cfg.twitchClientId);
   u.searchParams.set('redirect_uri', redirectUri());
   u.searchParams.set('response_type', 'code');
-  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast' : ''));
+  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast channel:manage:predictions' : ''));
   if (req.session.oauthSync || req.session.oauthConnect) u.searchParams.set('force_verify', 'true');
   u.searchParams.set('state', st);
   res.redirect(u.toString());
@@ -792,7 +802,7 @@ app.get('/auth/callback', async (req, res) => {
       body: new URLSearchParams({ client_id: cfg.twitchClientId, client_secret: cfg.twitchClientSecret, code, grant_type: 'authorization_code', redirect_uri: redirectUri() }),
     });
     if (!tokRes.ok) throw new Error('token ' + tokRes.status + ' ' + await tokRes.text());
-    const { access_token, refresh_token } = await tokRes.json();
+    const { access_token, refresh_token, scope: grantedScopes } = await tokRes.json();
     const H = { 'Client-Id': cfg.twitchClientId, Authorization: `Bearer ${access_token}` };
 
     const meRes = await fetch('https://api.twitch.tv/helix/users', { headers: H });
@@ -803,7 +813,8 @@ app.get('/auth/callback', async (req, res) => {
     const connect = !!req.session.oauthConnect; req.session.oauthConnect = null;
     let connected = false;
     if (connect && me.login === cfg.channel && refresh_token) {
-      cfg.bcAuth = { id: me.id, login: me.login, refresh: refresh_token };
+      cfg.bcAuth = { id: me.id, login: me.login, refresh: refresh_token, scopes: Array.isArray(grantedScopes) ? grantedScopes : [] };
+      setTimeout(pollPrediction, 1500);
       bcToken = { token: access_token, exp: Date.now() + 3 * 60 * 60 * 1000 };
       persistSoon(); connected = true;
     }
@@ -1070,7 +1081,7 @@ const MIME_EXT = {
   'audio/mpeg': '.mp3', 'audio/mp3': '.mp3', 'audio/ogg': '.ogg', 'audio/wav': '.wav', 'audio/x-wav': '.wav', 'audio/wave': '.wav',
   'audio/mp4': '.m4a', 'audio/x-m4a': '.m4a', 'audio/aac': '.aac', 'audio/webm': '.weba', 'audio/flac': '.flac', 'audio/x-flac': '.flac',
 };
-const EXT_MIME = { '.weba': 'audio/webm', '.m4a': 'audio/mp4', '.flac': 'audio/flac', '.aac': 'audio/aac', '.mov': 'video/quicktime', '.avif': 'image/avif' };
+const EXT_MIME = { '.mkv': 'video/webm', '.weba': 'audio/webm', '.m4a': 'audio/mp4', '.flac': 'audio/flac', '.aac': 'audio/aac', '.mov': 'video/quicktime', '.avif': 'image/avif' };
 function makeUpload() {
   return multer({
     storage: multer.diskStorage({
@@ -1384,6 +1395,8 @@ app.post('/api/settings', requireUser, requireSettings, async (req, res) => {
   if (b.defaultCooldown != null) cfg.defaultCooldown = Math.min(3600, Math.max(0, Math.round(+b.defaultCooldown) || 0));
   if (typeof b.filterRu === 'boolean') { cfg.filterRu = b.filterRu; searchCache.clear(); }
   if (b.notify && typeof b.notify === 'object') cfg.notify = sanitizeConfig({ notify: { ...cfg.notify, ...b.notify } }, cfg).notify;
+  if (b.autoLive && typeof b.autoLive === 'object') cfg.autoLive = { accept: typeof b.autoLive.accept === 'boolean' ? b.autoLive.accept : cfg.autoLive.accept, notify: typeof b.autoLive.notify === 'boolean' ? b.autoLive.notify : cfg.autoLive.notify };
+  if (typeof b.predictMods === 'boolean') cfg.predictMods = b.predictMods;
   broadcastPanels();
   persistSoon(); notifyMods();
   for (const [r, c] of panelClients) if (c.role !== 'broadcaster') sse(r, 'me', myLimits(c));
@@ -1656,6 +1669,142 @@ app.post('/api/marker', requireUser, async (req, res) => {
 });
 app.post('/api/marker/disconnect', requireUser, requireBroadcaster, (req, res) => { cfg.bcAuth = null; bcToken = null; persistSoon(); broadcastPanels(); res.json({ ok: true }); });
 
+// ═════ 🟢 Статус стріму: опитуємо Twitch раз на хвилину (токен застосунку, дозволів стрімера не треба) ═════
+const liveSt = { live: false, since: 0, title: '', game: '', checkedAt: 0, offStreak: 0 };
+let appTok = null;
+async function appHeaders() {
+  if (!appTok || appTok.exp < Date.now() + 60000) {
+    const r = await fetch('https://id.twitch.tv/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: cfg.twitchClientId, client_secret: cfg.twitchClientSecret, grant_type: 'client_credentials' }), signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error('app token ' + r.status);
+    const j = await r.json(); appTok = { token: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+  }
+  return { 'Client-Id': cfg.twitchClientId, Authorization: `Bearer ${appTok.token}` };
+}
+const chanBy = () => ({ login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '', role: 'broadcaster' });
+function onLiveStart() {
+  console.log('🔴 Стрім почався');
+  if (cfg.autoLive.accept && !state.enabled) { control('on'); chatSystem(chanBy(), '🔴 Стрім почався — прийом дропів увімкнено автоматично', { kind: 'live' }); }
+  if (cfg.autoLive.notify) notify(subLogins().filter(l => l !== cfg.channel && hasAccessNow(l)), 'other', { title: '🔴 Стрім почався', body: liveSt.title || cfg.channel, tag: 'md-live', url: '/' });
+}
+function onLiveEnd() {
+  console.log('⚫ Стрім закінчився');
+  if (cfg.autoLive.accept && state.enabled) { control('off'); chatSystem(chanBy(), '⚫ Стрім закінчився — прийом дропів вимкнено', { kind: 'live' }); }
+}
+async function pollLive() {
+  if (!cfg || !cfg.twitchClientId || !cfg.twitchClientSecret || !cfg.channel) return;
+  try {
+    const r = await fetch('https://api.twitch.tv/helix/streams?user_login=' + encodeURIComponent(cfg.channel), { headers: await appHeaders(), signal: AbortSignal.timeout(10000) });
+    if (r.status === 401) { appTok = null; return; }
+    if (!r.ok) return;
+    const d = ((await r.json()).data || [])[0];
+    const before = JSON.stringify([liveSt.live, liveSt.title, liveSt.game, liveSt.checkedAt > 0]);
+    const was = liveSt.live;
+    if (d && d.type === 'live') {
+      liveSt.offStreak = 0;
+      Object.assign(liveSt, { live: true, since: Date.parse(d.started_at) || Date.now(), title: String(d.title || ''), game: String(d.game_name || '') });
+      if (!was && liveSt.checkedAt) onLiveStart();
+      else if (!was) { liveSt.live = true; if (cfg.autoLive.accept && !state.enabled) onLiveStart(); }   // програму запустили посеред стріму
+    } else if (was && ++liveSt.offStreak >= 2) {   // дві перевірки поспіль «офлайн» — не реагуємо на короткий обрив
+      liveSt.live = false; liveSt.since = 0; onLiveEnd();
+    }
+    liveSt.checkedAt = Date.now();
+    if (JSON.stringify([liveSt.live, liveSt.title, liveSt.game, true]) !== before) broadcastPanels();
+  } catch {}
+}
+setInterval(pollLive, 60 * 1000);
+setTimeout(pollLive, 8000);
+
+// ═════ 🎲 Прогнози Twitch (бали каналу) ═════
+let pred = null, predPollT = null;   // остання відома: { id, title, status, outcomes, window, createdAt, lockedAt, endedAt, winning }
+function predState() {
+  if (!pred) return null;
+  if (['RESOLVED', 'CANCELED'].includes(pred.status) && Date.now() - (pred.endedAt || 0) > 90000) return null;   // підсумок видно ще півтори хвилини
+  return pred;
+}
+function normPred(d) {
+  return {
+    id: d.id, title: d.title, status: d.status, window: d.prediction_window,
+    createdAt: Date.parse(d.created_at) || 0, lockedAt: Date.parse(d.locked_at) || 0, endedAt: Date.parse(d.ended_at) || 0,
+    winning: d.winning_outcome_id || '',
+    outcomes: (d.outcomes || []).map(o => ({ id: o.id, title: o.title, color: o.color, users: o.users || 0, points: o.channel_points || 0 })),
+  };
+}
+async function twitchErr(r, what) {
+  let m = ''; try { m = (await r.json()).message || ''; } catch {}
+  if (r.status === 401) { bcToken = null; return new UserError('Twitch відмовив. Стрімеру треба ще раз підключити Twitch (Керування → OBS і посилання)'); }
+  if (r.status === 403) return new UserError(/scope|permission/i.test(m) ? 'Немає дозволу на прогнози: стрімеру треба ще раз натиснути «Підключити Twitch»' : 'Прогнози доступні лише компаньйонам і партнерам Twitch');
+  return new UserError(`Twitch не прийняв ${what}${m ? ': ' + m : ''}`);
+}
+async function pollPrediction() {
+  clearTimeout(predPollT);
+  if (!cfg || !cfg.bcAuth) return;
+  try {
+    const H = await bcHeaders();
+    const r = await fetch(`https://api.twitch.tv/helix/predictions?broadcaster_id=${cfg.bcAuth.id}&first=1`, { headers: H, signal: AbortSignal.timeout(8000) });
+    if (r.ok) {
+      const d = ((await r.json()).data || [])[0];
+      const next = d ? normPred(d) : null;
+      if (JSON.stringify(next) !== JSON.stringify(pred)) { pred = next; broadcastPanels(); }
+    }
+  } catch {}
+  // поки прогноз іде — оновлюємо часто (бали, учасники), інакше нічого не робимо
+  if (pred && ['ACTIVE', 'LOCKED'].includes(pred.status)) predPollT = setTimeout(pollPrediction, 5000);
+  else if (pred) predPollT = setTimeout(broadcastPanels, 91000);
+}
+setTimeout(pollPrediction, 9000);
+const canPredict = u => u.role === 'broadcaster' || isSuper(u.login) || cfg.predictMods;
+let lastPredAt = 0;
+app.post('/api/prediction', requireUser, async (req, res) => {
+  try {
+    if (!canPredict(req.user)) throw new UserError('Стрімер вимкнув прогнози для модерів');
+    if (pred && ['ACTIVE', 'LOCKED'].includes(pred.status)) throw new UserError('Уже йде прогноз — спершу завершіть його');
+    if (Date.now() - lastPredAt < 3000) throw new UserError('Зачекай пару секунд');
+    lastPredAt = Date.now();
+    const b = req.body || {};
+    const title = String(b.title || '').replace(/\s+/g, ' ').trim();
+    const outs = (Array.isArray(b.outcomes) ? b.outcomes : []).map(x => String(x || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (!title) throw new UserError('Напиши питання');
+    if ([...title].length > 45) throw new UserError('Питання задовге: Twitch дозволяє до 45 символів');
+    if (outs.length < 2 || outs.length > 10) throw new UserError('Потрібно від 2 до 10 варіантів');
+    if (outs.some(o => [...o].length > 25)) throw new UserError('Варіант задовгий: до 25 символів');
+    const win = Math.min(1800, Math.max(30, Math.round(+b.window || 120)));
+    const H = await bcHeaders();
+    const r = await fetch('https://api.twitch.tv/helix/predictions', { method: 'POST', headers: H, body: JSON.stringify({ broadcaster_id: cfg.bcAuth.id, title, outcomes: outs.map(t => ({ title: t })), prediction_window: win }) });
+    if (!r.ok) throw await twitchErr(r, 'прогноз');
+    pred = normPred(((await r.json()).data || [])[0] || {});
+    const by = byOf(req.user);
+    chatSystem({ ...by, role: req.user.role }, `🎲 Прогноз: ${title} (${outs.join(' / ')})`, { kind: 'predict' });
+    broadcastPanels(); predPollT && clearTimeout(predPollT); predPollT = setTimeout(pollPrediction, 4000);
+    res.json({ ok: true });
+  } catch (e) { lastPredAt = 0; res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося запустити прогноз' }); }
+});
+app.post('/api/prediction/:act', requireUser, async (req, res) => {
+  try {
+    if (!canPredict(req.user)) throw new UserError('Стрімер вимкнув прогнози для модерів');
+    if (!pred || !['ACTIVE', 'LOCKED'].includes(pred.status)) throw new UserError('Зараз немає прогнозу');
+    const act = req.params.act, b = req.body || {};
+    const body = { broadcaster_id: cfg.bcAuth.id, id: pred.id };
+    let txt = '';
+    if (act === 'lock') { if (pred.status !== 'ACTIVE') throw new UserError('Ставки вже закрито'); body.status = 'LOCKED'; txt = '🔒 Ставки закрито'; }
+    else if (act === 'cancel') { body.status = 'CANCELED'; txt = '✕ Прогноз скасовано, бали повернуто'; }
+    else if (act === 'resolve') {
+      const o = pred.outcomes.find(x => x.id === String(b.outcome || ''));
+      if (!o) throw new UserError('Вибери варіант-переможець');
+      body.status = 'RESOLVED'; body.winning_outcome_id = o.id; txt = `✅ Переміг варіант «${o.title}»`;
+    } else throw new UserError('Невідома дія');
+    const H = await bcHeaders();
+    const r = await fetch('https://api.twitch.tv/helix/predictions', { method: 'PATCH', headers: H, body: JSON.stringify(body) });
+    if (!r.ok) throw await twitchErr(r, 'зміну прогнозу');
+    pred = normPred(((await r.json()).data || [])[0] || {});
+    if (!pred.endedAt && ['RESOLVED', 'CANCELED'].includes(pred.status)) pred.endedAt = Date.now();
+    const by = byOf(req.user);
+    chatSystem({ ...by, role: req.user.role }, `🎲 ${txt} · ${pred.title}`, { kind: 'predict' });
+    broadcastPanels(); predPollT && clearTimeout(predPollT); predPollT = setTimeout(pollPrediction, 3000);
+    res.json({ ok: true });
+  } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося змінити прогноз' }); }
+});
+
 // ═════ 🎥 OBS: скрін моменту ═════
 let obsOk = false;   // OBS відповідав на останню перевірку
 const obsOpts = () => ({ host: cfg.obsHost, port: cfg.obsPort, password: cfg.obsPassword });
@@ -1685,6 +1834,54 @@ app.post('/api/obs', requireUser, requireBroadcaster, async (req, res) => {
   try { const t = await obs.test(obsOpts()); obsOk = true; broadcastPanels(); res.json({ ok: true, ...t }); }
   catch (e) { obsOk = false; broadcastPanels(); res.status(400).json({ error: e.message }); }
 });
+// ═════ ⏪ Миттєвий повтор: OBS Replay Buffer → дроп-відео ═════
+const REPLAY_EXT = ['.mp4', '.mov', '.mkv', '.webm', '.m4v'];
+let lastReplay = 0;
+async function waitStable(p, ms = 12000) {
+  let last = -1, same = 0;
+  for (let t = 0; t < ms; t += 300) {
+    let size = -1; try { size = fs.statSync(p).size; } catch {}
+    if (size > 0 && size === last) { if (++same >= 2) return size; } else same = 0;
+    last = size; await new Promise(r => setTimeout(r, 300));
+  }
+  throw new UserError('OBS ще записує повтор — спробуй за пару секунд');
+}
+async function doReplay(user, priv) {
+  if (Date.now() - lastReplay < 6000) throw new UserError('Повтор щойно зробили, зачекай кілька секунд');
+  lastReplay = Date.now();
+  try {
+    if (!priv) canSend(user);
+    const r = await obs.saveReplay(obsOpts());
+    if (r.started) { lastReplay = 0; return { started: true }; }
+    const ext = path.extname(r.path).toLowerCase();
+    if (!REPLAY_EXT.includes(ext)) throw new UserError(`OBS зберігає повтор як ${ext || 'невідомий формат'} — постав у OBS формат запису MP4 (Налаштування → Вивід → Запис)`);
+    if (!fs.existsSync(r.path)) throw new UserError('Файл повтору недоступний: OBS має бути на цьому ж ПК, що й Mod Drop');
+    const size = await waitStable(r.path);
+    if (size > (cfg.maxUploadMb || 200) * 1048576) throw new UserError('Повтор завеликий — зменш тривалість буфера повтору в OBS');
+    const name = crypto.randomBytes(12).toString('hex') + (ext === '.m4v' ? '.mp4' : ext);
+    await fs.promises.copyFile(r.path, path.join(UPLOAD_DIR, name));
+    const by = byOf(user);
+    const item = {
+      id: crypto.randomBytes(6).toString('hex'), type: 'video', by, note: '⏪ Повтор', duration: 0,
+      size: 'l', pos: 'auto', fx: 'auto', frame: 'full', scale: 1, createdAt: Date.now(),
+      src: '/media/' + name, local: name, start: 0, volume: 100, muted: false,
+      ...(priv ? { private: true } : {}),
+    };
+    const queued = submit(item, user, 'replay', false);
+    chatSystem({ ...by, role: user.role }, priv ? '⏪ Повтор — тільки для стрімера' : '⏪ Повтор моменту на стрімі', { kind: 'replay' });
+    return { queued };
+  } catch (e) {
+    lastReplay = 0;
+    let m = e instanceof UserError ? e.message : (e.message || 'Не вдалося зробити повтор');
+    if (/replay buffer|not (enabled|configured)|ReplayBuffer/i.test(m)) m = 'У OBS вимкнений буфер повтору: Налаштування → Вивід → «Увімкнути буфер повтору», потім спробуй ще раз';
+    throw new UserError(m);
+  }
+}
+app.post('/api/replay', requireUser, async (req, res) => {
+  try { res.json({ ok: true, ...(await doReplay(req.user, (req.body || {}).private === true)) }); }
+  catch (e) { res.status(e.message.startsWith('Повтор щойно') ? 429 : 400).json({ error: e.message }); }
+});
+
 // тихо перевіряємо OBS (після запуску й раз на 2 хв), щоб кнопка «📸» була активна, коли OBS запущено
 function probeObs() { if (cfg) obs.test(obsOpts()).then(() => { if (!obsOk) { obsOk = true; broadcastPanels(); } }, () => { if (obsOk) { obsOk = false; broadcastPanels(); } }); }
 setInterval(probeObs, 2 * 60 * 1000);
