@@ -320,18 +320,55 @@
    ❄️ Сезонні теми (за датою, Київ)
    ═════════════════════════════════════════════════════════════ */
 .md-season { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 4; border-radius: inherit; }
-.md-season i { position: absolute; top: -24px; left: var(--l); width: var(--z); height: var(--z); border-radius: 50%; opacity: .85;
+/* частинки падають згори донизу картки (у відсотках — тож густо і на низькій, і на високій картці) і водночас гойдаються */
+.md-season i { position: absolute; top: -40px; left: var(--l); width: var(--z); height: var(--z); border-radius: 50%; opacity: .85;
   background: radial-gradient(circle, #fff 0 35%, rgba(255,255,255,.4) 55%, transparent 70%);
-  animation: mdSnow var(--d) linear var(--dl) infinite; }
-@keyframes mdSnow { from { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(14px, 560px, 0); } to { transform: translate3d(-8px, 1120px, 0); } }
-.season-bday .md-season i { border-radius: 2px; width: calc(var(--z) * .7); height: calc(var(--z) * 1.3); background: var(--c); opacity: .95; animation-name: mdConfetti; }
-@keyframes mdConfetti { from { transform: translate3d(0, 0, 0) rotate(0); } to { transform: translate3d(-20px, 1120px, 0) rotate(720deg); } }
+  animation: mdFallY var(--d) linear var(--dl) infinite, mdDrift var(--d) ease-in-out var(--dl) infinite; will-change: transform, top; }
+@keyframes mdFallY { from { top: -40px; } to { top: calc(100% + 10px); } }
+@keyframes mdRiseY { from { top: calc(100% + 10px); } to { top: -40px; } }
+@keyframes mdDrift { 0% { transform: translateX(0) rotate(0); } 25% { transform: translateX(var(--sw)) rotate(calc(var(--rt) * .25)); } 50% { transform: translateX(calc(var(--sw) * -1)) rotate(calc(var(--rt) * .5)); }
+  75% { transform: translateX(var(--sw)) rotate(calc(var(--rt) * .75)); } 100% { transform: translateX(0) rotate(var(--rt)); } }
+/* 🎉 конфеті: день народження, День Незалежності */
+.k-conf i { border-radius: 2px; width: calc(var(--z) * .7); height: calc(var(--z) * 1.3); background: var(--c); opacity: .95; }
+/* 🌸 весна: пелюстки вишні */
+.k-petal i { width: var(--z); height: calc(var(--z) * .62); border-radius: 100% 0 100% 0; background: linear-gradient(135deg, var(--c), #fff 120%); opacity: .92; box-shadow: inset 0 0 0 1px rgba(255,120,160,.25); }
+/* 🍂 осінь / Хелловін: листочки */
+.k-leaf i { width: var(--z); height: var(--z); border-radius: 0 80% 0 80%; background: linear-gradient(135deg, var(--c) 0 48%, rgba(0,0,0,.25) 49% 52%, var(--c) 53%); opacity: .92; }
+/* 🎃 кажани пролітають */
+.md-season b.bat { position: absolute; left: -40px; top: var(--y); font-size: var(--z); line-height: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); animation: mdBat var(--d) linear var(--dl) infinite; }
+@keyframes mdBat { 0% { transform: translate3d(0,0,0) scaleY(1); } 10% { transform: translate3d(10vw,-12px,0) scaleY(.6); } 20% { transform: translate3d(20vw,4px,0) scaleY(1); }
+  30% { transform: translate3d(30vw,-10px,0) scaleY(.6); } 40% { transform: translate3d(40vw,2px,0) scaleY(1); } 50%, 100% { transform: translate3d(60vw,-30px,0) scaleY(.6); } }
+/* ☀️ літо: золоті іскорки здіймаються й мерехтять */
+.md-season.up i { animation-name: mdRiseY, mdDrift; }
+.k-spark i { background: radial-gradient(circle, #fff6c2 0 25%, #ffd23f 45%, rgba(255,190,40,0) 70%); animation: mdRiseY var(--d) linear var(--dl) infinite, mdDrift var(--d) ease-in-out var(--dl) infinite, mdTwinkle 1.3s ease-in-out var(--dl) infinite; }
+@keyframes mdTwinkle { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+/* 💘 День закоханих: сердечка спливають */
+.k-heart i { border-radius: 0; background: var(--c); opacity: .85; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 29'%3E%3Cpath d='M16 29C6 21 0 15 0 8.5 0 3.5 4 0 8.5 0 12 0 14.5 2 16 4.5 17.5 2 20 0 23.5 0 28 0 32 3.5 32 8.5 32 15 26 21 16 29z'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 29'%3E%3Cpath d='M16 29C6 21 0 15 0 8.5 0 3.5 4 0 8.5 0 12 0 14.5 2 16 4.5 17.5 2 20 0 23.5 0 28 0 32 3.5 32 8.5 32 15 26 21 16 29z'/%3E%3C/svg%3E") center/contain no-repeat; }
+.k-heart i { --rt: 0deg; }
+/* 🥚 Великдень: писанки з поясками */
+.k-egg i { width: calc(var(--z) * .78); height: var(--z); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; opacity: .95;
+  background: repeating-linear-gradient(180deg, var(--c) 0 22%, #fff7e0 22% 30%, var(--c) 30% 42%, #2a1708 42% 46%); box-shadow: inset -2px -3px 0 rgba(0,0,0,.18); }
+/* 🪡 День вишиванки: хрестики червоні й чорні */
+.k-cross i { border-radius: 0; background: linear-gradient(45deg, transparent 40%, var(--c) 40% 60%, transparent 60%), linear-gradient(-45deg, transparent 40%, var(--c) 40% 60%, transparent 60%); opacity: .9; }
+/* 🎄 Різдво: гірлянда вогників уздовж верху картки */
+.md-garland { position: absolute; left: -2%; right: -2%; top: -6px; height: 34px; display: flex; justify-content: space-between; padding: 0 3%;
+  background: radial-gradient(ellipse 52% 100% at 50% -40%, transparent 92%, #2d5a27 93% 97%, transparent 98%) 0 0 / calc(100% / 7) 26px repeat-x; }
+.md-garland i { position: static; width: 13px; height: 18px; margin-top: 9px; border-radius: 50% 50% 46% 46%; background: var(--c); opacity: 1; box-shadow: 0 0 10px var(--c), 0 0 3px #fff inset;
+  animation: mdBulb 1.5s ease-in-out var(--dl) infinite; }
+.md-garland i:nth-child(even) { margin-top: 15px; }
+@keyframes mdBulb { 0%, 100% { opacity: 1; filter: brightness(1.2); } 50% { opacity: .35; filter: brightness(.7); } }
 .md-head .ss { flex: none; font-size: 1.05em; }
 /* День Незалежності: стрічка синьо-жовта */
 .md-card.season-ind .md-head { background: linear-gradient(180deg, #0057b7 0 50%, #ffd500 50% 100%) !important; color: #fff !important; text-shadow: 0 1px 2px rgba(0,0,0,.55); }
 .md-card.season-ind .md-head .tag { color: #002a5c; text-shadow: none; }
 /* Різдво: золоте сяйво */
 .md-card.season-xmas { box-shadow: 0 26px 70px rgba(0,0,0,.6), 0 0 46px rgba(255,214,102,.35); }
+/* Хелловін: помаранчево-фіолетове сяйво; Валентин: рожеве; літо: тепле; День вишиванки: орнаментна смужка під шапкою */
+.md-card.season-halloween { box-shadow: 0 26px 70px rgba(0,0,0,.6), 0 0 40px rgba(255,123,28,.35), 0 0 80px rgba(106,44,145,.3); }
+.md-card.season-valentine { box-shadow: 0 26px 70px rgba(0,0,0,.6), 0 0 44px rgba(255,61,110,.35); }
+.md-card.season-summer { box-shadow: 0 26px 70px rgba(0,0,0,.6), 0 0 44px rgba(255,200,60,.28); }
+.md-card.season-vysh .md-head { border-bottom: 5px solid transparent; border-image: repeating-linear-gradient(90deg, #c8172b 0 6px, #1b1b1b 6px 12px) 5; }
 
 /* 🌙 вечірній режим: картки м'якші й тепліші */
 .md-night .md-card { filter: saturate(.86) brightness(.93) sepia(.07); }

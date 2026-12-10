@@ -118,6 +118,7 @@ const DEFAULTS = () => ({
   cardFont: 'ruslan',     // 🔤 classic | philosopher | ruslan | marck | custom
   customFont: null,       // { ext, v, name } — свій файл шрифту в data/
   seasonal: true,         // ❄️ сезонні теми за датою
+  seasonPick: '',         // '' — сам за датою, або назва сезону (вибрав стрімер)
   channelBirthday: '',    // 🎂 'MM-DD'
   ranks: true,            // 🧵 шеврони модерів
   modDrops: null,         // лічильник дропів модерів для шевронів
@@ -152,11 +153,11 @@ const chat = new TwitchChat(msg => onChatMessage(msg), ev => onChatEvent(ev));
 const evs = new EventSub();
 const ALERT_SCOPES = ['moderator:read:followers', 'channel:read:subscriptions', 'bits:read'];
 // для чату модерів через токен стрімера: AutoMod (події), запити на розбан, хто в чаті, голосування Twitch
-const BC_MOD_SCOPES = ['moderator:manage:automod', 'moderator:manage:unban_requests', 'moderator:read:chatters', 'channel:manage:polls'];
+const BC_MOD_SCOPES = ['moderator:manage:automod', 'moderator:manage:unban_requests', 'moderator:read:chatters', 'channel:manage:polls', 'channel:manage:redemptions'];
 const evsAuth = () => cfg && cfg.bcAuth && cfg.bcAuth.id ? { id: cfg.bcAuth.id, scopes: cfg.bcAuth.scopes || [], headers: async () => { const h = await bcHeaders(); return { 'Client-Id': h['Client-Id'], Authorization: h.Authorization }; } } : null;
 function syncEventSub() {
   const automod = !!(cfg && cfg.bcAuth && (cfg.bcAuth.scopes || []).includes('moderator:manage:automod'));
-  if (cfg && cfg.bcAuth && (automod || Object.values(cfg.alerts || {}).some(v => v === true))) { if (evs.status === 'off' || !evs.want) evs.start(evsAuth); }
+  if (cfg && cfg.bcAuth && (automod || (cfg.inbox && cfg.inbox.enabled) || Object.values(cfg.alerts || {}).some(v => v === true))) { if (evs.status === 'off' || !evs.want) evs.start(evsAuth); }
   else evs.stop();
 }
 evs.on('status', () => { if (cfg) broadcastPanels(); });
@@ -171,6 +172,7 @@ evs.on('event', (type, e) => {
     : null;
   if (a) fireAlert(a);
   if (type === 'automod.message.hold' || type === 'automod.message.update') onAutomod(type, e);
+  if (type === 'channel.channel_points_custom_reward_redemption.add') onRedemption(e);
 });
 const ALERT_LINE = { follow: a => `💛 Новий фоловер: ${a.name}`, sub: a => `💙 Підписка: ${a.name}${a.months > 1 ? ` (${a.months} міс.)` : ''}`, gift: a => `🎁 ${a.anonymous ? 'Анонім' : a.name} дарує ${a.amount} підп.`, bits: a => `✨ ${a.anonymous ? 'Анонім' : a.name}: ${a.amount} бітсів`, raid: a => `🌻 Рейд від ${a.name}: ${a.amount} глядачів` };
 function fireAlert(a, test) {
@@ -269,13 +271,24 @@ function sanitizeConfig(input, base) {
     c.customFont = c.customFont && FONT_EXT.includes(c.customFont.ext) ? { ext: c.customFont.ext, v: String(c.customFont.v || '1').slice(0, 20), name: String(c.customFont.name || '').slice(0, 80) } : null;
     if (c.cardFont === 'custom' && !c.customFont) c.cardFont = 'ruslan';
     c.seasonal = c.seasonal !== false;
+    c.seasonPick = SEASONS.includes(c.seasonPick) ? c.seasonPick : '';
     c.channelBirthday = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(c.channelBirthday || '') ? c.channelBirthday : '';
     c.ranks = c.ranks !== false;
+    { const I = c.inbox && typeof c.inbox === 'object' ? c.inbox : {};
+      c.inbox = { enabled: I.enabled === true, title: String(I.title || '📥 Запропонувати мем модерам').slice(0, 45), cost: Math.min(1e6, Math.max(1, Math.round(Number(I.cost) || 500))),
+        prompt: String(I.prompt ?? 'Встав посилання на картинку, відео чи мем — модери покажуть найкраще на стрімі').slice(0, 200), cooldown: Math.min(86400, Math.max(0, Math.round(Number(I.cooldown) || 0))),
+        rewardId: String(I.rewardId || '').replace(/[^\w-]/g, '').slice(0, 80) }; }
+    { const T = c.tg && typeof c.tg === 'object' ? c.tg : {};
+      c.tg = { enabled: T.enabled === true, token: String(T.token || '').trim().slice(0, 80), chat: tgChat(T.chat), onLive: T.onLive !== false, onEnd: T.onEnd !== false, photo: T.photo !== false,
+        pin: T.pin === true, silent: T.silent === true, delay: Math.min(15, Math.max(0, Math.round(Number(T.delay ?? 2)) || 0)), button: String(T.button ?? '📺 Дивитись стрім').slice(0, 40),
+        liveText: String(T.liveText || TG_DEF_LIVE).slice(0, 900), endText: String(T.endText || TG_DEF_END).slice(0, 900),
+        last: T.last && typeof T.last === 'object' ? { since: Number(T.last.since) || 0, chat: T.last.chat, id: Number(T.last.id) || 0, kind: T.last.kind === 'photo' ? 'photo' : 'text', ended: !!T.last.ended, failed: !!T.last.failed } : null }; }
+    c.inboxItems = Array.isArray(c.inboxItems) ? c.inboxItems.filter(x => x && x.id && x.status).slice(0, 80) : [];
     c.modDrops = c.modDrops && typeof c.modDrops === 'object' ? Object.fromEntries(Object.entries(c.modDrops).filter(([k, v]) => /^\w{1,40}$/.test(k) && Number.isFinite(v)).slice(0, 500)) : null;
     c.lookV = 1;
     c.mascot = { enabled: m.enabled === true, corner: m.corner === 'br' ? 'br' : 'bl', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', drops: m.drops !== false, voice: m.voice !== false, modsToggle: m.modsToggle !== false }; }
   c.obsPassword = String(c.obsPassword || '').slice(0, 200);
-  c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300), ...(Array.isArray(c.bcAuth.scopes) ? { scopes: c.bcAuth.scopes.map(String).slice(0, 20) } : {}) } : null;
+  c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300), ...(Array.isArray(c.bcAuth.scopes) ? { scopes: c.bcAuth.scopes.map(String).slice(0, 40) } : {}) } : null;
   c.modNotes = Object.fromEntries(Object.entries(c.modNotes && typeof c.modNotes === 'object' ? c.modNotes : {}).slice(-800)
     .map(([l, n]) => [String(l).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25), n])
     .filter(([l, n]) => l && n && typeof n === 'object' && String(n.text || '').trim())
@@ -422,6 +435,7 @@ function applyExtras(prev) {
   syncEventSub();
   pollWeather();
   if (!prev) setTimeout(probeObs, 3000);
+  if (!prev) setTimeout(() => { inboxSync().then(broadcastPanels).catch(() => {}); inboxFetchPending(); }, 12000);
 }
 
 async function restartTunnel() {
@@ -485,6 +499,8 @@ function publicState() {
     defaultCooldown: cfg ? cfg.defaultCooldown : 0,
     panic: state.panic, shiftNote: cfg ? cfg.shiftNote : null,
     requests: activeRequests(),
+    inbox: inboxPublic(),
+    tg: tgPublic(),
     mascotOn: !!(cfg && cfg.mascot.enabled),
     mascotModsToggle: !!(cfg && cfg.mascot.modsToggle),
     canMark: !!(cfg && cfg.bcAuth), canSnap: obsOk,
@@ -498,7 +514,7 @@ function publicState() {
     scene: cfg ? { field: cfg.field, flowers: cfg.session.flowers.length, goal: cfg.goal, weather: { ...cfg.weather, kind: wx.kind, temp: wx.temp, isDay: wx.isDay, error: wx.error }, night: cfg.night, buddiesOn: cfg.buddiesOn, credits: creditsOn,
       session: { start: cfg.session.start, follows: cfg.session.follows.length, subs: cfg.session.subs.length, raids: cfg.session.raids.length, drops: cfg.session.drops } } : null,
     alerts: cfg ? { ...cfg.alerts, status: evs.status, error: evs.error, active: evs.active, needReconnect: !!(cfg.bcAuth && !ALERT_SCOPES.every(x => (cfg.bcAuth.scopes || []).includes(x))), connected: !!cfg.bcAuth } : null,
-    look: cfg ? { style: cfg.cardStyle, font: cfg.cardFont, fontV: cfg.customFont ? cfg.customFont.v : '', fontName: cfg.customFont ? cfg.customFont.name : '', season: seasonNow(), seasonal: cfg.seasonal, birthday: cfg.channelBirthday, ranks: cfg.ranks } : null,
+    look: cfg ? { style: cfg.cardStyle, font: cfg.cardFont, fontV: cfg.customFont ? cfg.customFont.v : '', fontName: cfg.customFont ? cfg.customFont.name : '', season: seasonNow(), seasonAuto: seasonByDate(), seasonPick: cfg.seasonPick, seasonal: cfg.seasonal, birthday: cfg.channelBirthday, ranks: cfg.ranks } : null,
     avoidZones: cfg ? cfg.avoidZones : [],
     canClip: !!(cfg && cfg.bcAuth && cfg.bcAuth.scopes && cfg.bcAuth.scopes.includes('clips:edit')),
     clipNeedsReconnect: !!(cfg && cfg.bcAuth && !(cfg.bcAuth.scopes && cfg.bcAuth.scopes.includes('clips:edit'))),
@@ -563,17 +579,37 @@ setInterval(pollWeather, 15 * 60 * 1000);
 const CARD_FONTS = ['classic', 'philosopher', 'ruslan', 'marck', 'custom'];
 const FONT_EXT = ['.woff2', '.woff', '.ttf', '.otf'];
 const FONT_MIME = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' };
-// ❄️ сезон за київським календарем
+// ❄️ сезон за київським календарем (або той, що стрімер вибрав сам)
+const SEASONS = ['winter', 'xmas', 'valentine', 'spring', 'easter', 'vysh', 'summer', 'ind', 'autumn', 'halloween', 'bday'];
+// 🥚 Великдень за юліанською пасхалією → григоріанська дата
+function easterDate(y) {
+  const a = y % 4, b = y % 7, c = y % 19, d = (19 * c + 15) % 30, e = (2 * a + 4 * b - d + 34) % 7;
+  const m = Math.floor((d + e + 114) / 31), day = ((d + e + 114) % 31) + 1;
+  return new Date(Date.UTC(y, m - 1, day + 13));
+}
+function seasonByDate(now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(now).map(x => [x.type, x.value]));
+  const md = `${p.month}-${p.day}`, y = +p.year, m = +p.month, d = +p.day;
+  if (cfg && cfg.channelBirthday && md === cfg.channelBirthday) return 'bday';
+  const today = Date.UTC(y, m - 1, d), ea = easterDate(y).getTime(), DAY = 864e5;
+  if (today >= ea - 3 * DAY && today <= ea + DAY) return 'easter';
+  if (m === 8 && d >= 23 && d <= 25) return 'ind';
+  if (m === 5 && p.weekday === 'Thu' && d >= 15 && d <= 21) return 'vysh';   // День вишиванки — третій четвер травня
+  if (m === 10 && d >= 30) return 'halloween';
+  if (m === 2 && (d === 13 || d === 14)) return 'valentine';
+  if ((m === 12 && d >= 20) || (m === 1 && d <= 7)) return 'xmas';
+  if (m === 12 || m <= 2) return 'winter';
+  if (m <= 5) return 'spring';
+  if (m <= 8) return 'summer';
+  return 'autumn';
+}
 function seasonNow() {
   if (!cfg || !cfg.seasonal) return '';
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(x => [x.type, x.value]));
-  const md = `${p.month}-${p.day}`, m = +p.month, d = +p.day;
-  if (cfg.channelBirthday && md === cfg.channelBirthday) return 'bday';
-  if (m === 8 && d >= 23 && d <= 25) return 'ind';
-  if ((m === 12 && d >= 20) || (m === 1 && d <= 7)) return 'xmas';
-  if (m === 12 || m === 1 || m === 2) return 'winter';
-  return '';
+  return cfg.seasonPick || seasonByDate();
 }
+// опівночі сезон може змінитись — панелі, оверлей і маскот мають дізнатись самі
+let lastSeason = '';
+setInterval(() => { if (!cfg) return; const s = seasonNow(); if (s !== lastSeason) { lastSeason = s; broadcastPanels(); } }, 5 * 60 * 1000);
 // 🧵 шеврони модерів за кількістю дропів
 const RANKS = [
   { at: 0, i: '🌱', n: 'Насінинка', c: '#7a8b4f' },
@@ -618,7 +654,7 @@ function preloadSync(res) {
   lastPreload = k; broadcastOverlay('preload', { list });
 }
 // 🌻 стан маскота для оверлею: налаштування + чи «спить» (прийом вимкнено або черга на паузі)
-const mascotState = () => (cfg ? { ...cfg.mascot, enabled: cfg.mascot.enabled && !state.panic, sleep: !state.enabled || state.queuePaused, night: cfg.night, buddies: cfg.buddiesOn, weather: { enabled: cfg.weather.enabled, kind: wx.kind, isDay: wx.isDay } } : { enabled: false });
+const mascotState = () => (cfg ? { ...cfg.mascot, enabled: cfg.mascot.enabled && !state.panic, sleep: !state.enabled || state.queuePaused, night: cfg.night, buddies: cfg.buddiesOn, season: seasonNow(), weather: { enabled: cfg.weather.enabled, kind: wx.kind, isDay: wx.isDay } } : { enabled: false });
 let lastMascot = '';
 function mascotSync(force) {
   const m = mascotState(), k = JSON.stringify(m);
@@ -755,6 +791,189 @@ function finishRequest(r, via, by) {
 // модер, що взяв запит, надсилає дроп — вважаємо, що це і є відповідь
 function autoFinishRequests(user) {
   for (const r of state.requests) if (r.status === 'claimed' && r.claimedBy && r.claimedBy.login === user.login) finishRequest(r, 'drop');
+}
+
+// ═════ 📥 Скринька глядачів: нагорода за бали каналу → пропозиції модерам ═════
+const INBOX_SCOPE = 'channel:manage:redemptions';
+let inboxErr = '';
+const inboxPending = () => (cfg.inboxItems || []).filter(x => x.status === 'new');
+function inboxPublic() {
+  if (!cfg) return null;
+  const I = cfg.inbox;
+  return { enabled: I.enabled, title: I.title, cost: I.cost, prompt: I.prompt, cooldown: I.cooldown, hasReward: !!I.rewardId, error: inboxErr,
+    connected: !!cfg.bcAuth, needReconnect: !!(cfg.bcAuth && !bcHas(INBOX_SCOPE)), items: inboxPending().slice(0, 30) };
+}
+const rewardsUrl = q => `https://api.twitch.tv/helix/channel_points/custom_rewards${q}`;
+function rewardError(status, text) {
+  if (status === 403) return 'Бали каналу є лише в компаньйонів і партнерів Twitch';
+  if (/DUPLICATE/i.test(text)) return 'На каналі вже є нагорода з такою назвою — зміни назву';
+  if (status === 401) return 'Twitch відхилив дозвіл — підключи Twitch ще раз';
+  const m = (() => { try { return JSON.parse(text).message; } catch { return ''; } })();
+  return 'Twitch не прийняв нагороду' + (m ? ': ' + m : ' (' + status + ')');
+}
+// створює / оновлює / вимикає нагороду на Twitch так, щоб вона збігалась із налаштуваннями
+async function inboxSync() {
+  if (!cfg || !cfg.bcAuth) { inboxErr = cfg && cfg.inbox.enabled ? 'Спершу підключи Twitch (OBS і посилання)' : ''; return; }
+  if (!bcHas(INBOX_SCOPE)) { inboxErr = cfg.inbox.enabled ? 'Натисни ще раз «Підключити Twitch», щоб дозволити нагороди за бали' : ''; return; }
+  const I = cfg.inbox, bid = cfg.bcAuth.id;
+  if (!I.enabled && !I.rewardId) { inboxErr = ''; return; }
+  const body = { title: I.title, cost: I.cost, prompt: I.prompt, is_enabled: I.enabled, is_user_input_required: true, background_color: '#FFC531',
+    is_global_cooldown_enabled: I.cooldown > 0, global_cooldown_seconds: Math.max(1, I.cooldown), should_redemptions_skip_request_queue: false };
+  const H = await bcHeaders();
+  let r = null;
+  if (I.rewardId) {
+    r = await fetch(rewardsUrl(`?broadcaster_id=${bid}&id=${I.rewardId}`), { method: 'PATCH', headers: H, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
+    if (r.status === 404) { I.rewardId = ''; r = null; }   // нагороду видалили вручну — створимо нову
+  }
+  if (!I.rewardId) {
+    if (!I.enabled) { inboxErr = ''; return; }
+    r = await fetch(rewardsUrl(`?broadcaster_id=${bid}`), { method: 'POST', headers: H, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
+  }
+  if (!r.ok) { inboxErr = rewardError(r.status, await r.text()); return; }
+  const d = ((await r.json()).data || [])[0];
+  if (d && d.id) I.rewardId = d.id;
+  inboxErr = ''; persistSoon();
+}
+// заявки, що прийшли, поки програма була вимкнена
+async function inboxFetchPending() {
+  if (!cfg || !cfg.inbox.enabled || !cfg.inbox.rewardId || !bcHas(INBOX_SCOPE)) return;
+  try {
+    const r = await fetch(rewardsUrl(`/redemptions?broadcaster_id=${cfg.bcAuth.id}&reward_id=${cfg.inbox.rewardId}&status=UNFULFILLED&first=50`), { headers: await bcHeaders(), signal: AbortSignal.timeout(10000) });
+    if (!r.ok) return;
+    for (const e of ((await r.json()).data || []).reverse()) addInboxItem({ id: e.id, user_login: e.user_login, user_name: e.user_name, user_input: e.user_input, redeemed_at: e.redeemed_at }, true);
+    broadcastPanels();
+  } catch {}
+}
+function addInboxItem(e, quiet) {
+  const list = cfg.inboxItems || (cfg.inboxItems = []);
+  if (list.some(x => x.id === e.id)) return null;
+  const it = { id: String(e.id).slice(0, 80), login: String(e.user_login || '').slice(0, 40), name: String(e.user_name || e.user_login || 'глядач').slice(0, 40),
+    text: String(e.user_input || '').replace(/\s+/g, ' ').trim().slice(0, 500), at: Date.parse(e.redeemed_at) || Date.now(), status: 'new' };
+  list.unshift(it); cfg.inboxItems = list.slice(0, 80);
+  persistSoon();
+  if (!quiet) {
+    console.log('📥 Пропозиція від', it.name + ':', it.text);
+    for (const [res] of panelClients) sse(res, 'inbox', { id: it.id, name: it.name, text: it.text });
+    notify(subLogins().filter(l => l !== cfg.channel && hasAccessNow(l)), 'other', { title: '📥 Глядач пропонує', body: `${it.name}: ${it.text}`, tag: 'md-inbox', url: '/' });
+    if (cfg.alerts.modchat) chatSystem({ ...chanBy() }, `📥 ${it.name} пропонує: ${it.text}`, { kind: 'alert' });
+    broadcastPanels();
+  }
+  return it;
+}
+function onRedemption(e) {
+  if (!cfg || !cfg.inbox.enabled || !cfg.inbox.rewardId || !e.reward || e.reward.id !== cfg.inbox.rewardId) return;
+  addInboxItem(e);
+}
+async function setRedemption(it, status) {
+  if (!cfg.inbox.rewardId || !bcHas(INBOX_SCOPE)) return;
+  const r = await fetch(rewardsUrl(`/redemptions?id=${encodeURIComponent(it.id)}&broadcaster_id=${cfg.bcAuth.id}&reward_id=${cfg.inbox.rewardId}`),
+    { method: 'PATCH', headers: await bcHeaders(), body: JSON.stringify({ status }), signal: AbortSignal.timeout(10000) });
+  if (!r.ok && r.status !== 404) throw new UserError(status === 'CANCELED' ? 'Twitch не повернув бали — спробуй ще раз' : 'Twitch не прийняв позначку — спробуй ще раз');
+}
+
+// ═════ 📣 Анонси стріму в Telegram ═════
+// бот публікує пост у твій канал чи групу, коли ти виходиш в ефір, а після стріму сам переписує його на «стрім завершився»
+// @назва каналу, посилання t.me/… або числовий id (-100…)
+function tgChat(v) { let x = String(v || '').trim().replace(/^https?:\/\/(www\.)?t(elegram)?\.me\//i, '').replace(/[/?#].*$/, ''); if (!x) return ''; if (/^-?\d{5,20}$/.test(x)) return x; x = x.replace(/^@/, ''); return /^\w{4,40}$/.test(x) ? '@' + x : ''; }
+const TG_DEF_LIVE = '🔴 {channel} вже в ефірі!\n\n{title}\n🎮 {game}\n\nЗаходь 👉 {link}';
+const TG_DEF_END = '⚫ Стрім завершився — дякую всім, хто був!\n\n{title}\n🎮 {game} · ⏱ {duration}';
+let tgInfo = { bot: '', chatTitle: '', error: '', checking: false }, tgBusy = false;
+const tgEsc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+async function tgApi(method, body, token = cfg.tg.token) {
+  if (!token) throw new UserError('Не вказано токен бота');
+  let r;
+  try { r = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(15000) }); }
+  catch { throw new UserError('Немає зв\'язку з Telegram'); }
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) {
+    const d = String(j.description || r.status);
+    throw new UserError(/Unauthorized/i.test(d) ? 'Telegram не прийняв токен бота — перевір його в @BotFather'
+      : /chat not found/i.test(d) ? 'Бот не бачить цей канал. Перевір @назву і додай бота в канал адміністратором'
+      : /not enough rights|need administrator|CHAT_ADMIN_REQUIRED|have no rights/i.test(d) ? 'Боту бракує прав: зроби його адміністратором каналу з правом публікувати'
+      : /bot was kicked|bot is not a member/i.test(d) ? 'Бота прибрали з каналу — додай його знову адміністратором'
+      : 'Telegram: ' + d);
+  }
+  return j.result;
+}
+const tgLink = () => 'https://twitch.tv/' + cfg.channel;
+function tgFill(tpl, extra = {}) {
+  const dur = extra.duration != null ? extra.duration : (liveSt.since ? Math.max(0, Math.round((Date.now() - liveSt.since) / 1000)) : 0);
+  const v = { channel: (cfg.bcAuth && cfg.bcAuth.login) || cfg.channel, title: liveSt.title || '', game: liveSt.game || '', link: tgLink(),
+    time: liveSt.since ? new Date(liveSt.since).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' }) : '',
+    duration: dur ? hms(dur) : '', ...extra.vars };
+  return String(tpl || '').replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m))
+    .split('\n').filter((l, i, a) => !(/^\s*🎮\s*(·.*)?$/.test(l))).join('\n')   // порожня гра — рядок «🎮» прибираємо
+    .replace(/\n{3,}/g, '\n\n').trim();
+}
+function tgMarkup(text, url) { return text && url ? { inline_keyboard: [[{ text: String(text).slice(0, 40), url }]] } : undefined; }
+// перший рядок — жирний, решта як є
+const tgHtml = t => { const [a, ...b] = String(t).split('\n'); return '<b>' + tgEsc(a) + '</b>' + (b.length ? '\n' + tgEsc(b.join('\n')) : ''); };
+async function tgPost(text, { photo = false, button = true } = {}) {
+  const T = cfg.tg, base = { chat_id: T.chat, parse_mode: 'HTML', disable_notification: !!T.silent, reply_markup: button ? tgMarkup(T.button, tgLink()) : undefined };
+  if (photo) {
+    const img = `https://static-cdn.jtvnw.net/previews-ttv/live_user_${cfg.channel}-1280x720.jpg?t=${Date.now()}`;
+    try { const m = await tgApi('sendPhoto', { ...base, photo: img, caption: tgHtml(text).slice(0, 1024) }); return { id: m.message_id, kind: 'photo' }; }
+    catch (e) { if (/токен|прав|не бачить|прибрали/.test(e.message)) throw e; }   // превʼю ще нема — шлемо текстом
+  }
+  const m = await tgApi('sendMessage', { ...base, text: tgHtml(text).slice(0, 4096), link_preview_options: { is_disabled: !!photo } });
+  return { id: m.message_id, kind: 'text' };
+}
+// раз на хвилину (з pollLive): чи пора оголосити стрім
+async function tgTick() {
+  const T = cfg && cfg.tg;
+  if (!T || !T.enabled || !T.token || !T.chat || tgBusy) return;
+  if (liveSt.live && T.onLive && liveSt.since && (!T.last || T.last.since !== liveSt.since)) {
+    if (Date.now() - liveSt.since < T.delay * 60000) return;
+    if (Date.now() - liveSt.since > 2 * 3600000) return;   // програму запустили, коли стрім іде вже понад 2 год — не оголошуємо запізно
+    tgBusy = true;
+    try {
+      const p = await tgPost(tgFill(T.liveText), { photo: T.photo });
+      T.last = { since: liveSt.since, chat: T.chat, id: p.id, kind: p.kind, ended: false };
+      if (T.pin) await tgApi('pinChatMessage', { chat_id: T.chat, message_id: p.id, disable_notification: true }).catch(e => console.warn('TG pin', e.message));
+      tgInfo.error = ''; console.log('📣 Анонс у Telegram опубліковано');
+      chatSystem({ ...chanBy() }, '📣 Анонс стріму пішов у Telegram', { kind: 'alert' });
+    } catch (e) { tgInfo.error = e.message; T.last = { since: liveSt.since, failed: true }; console.warn('📣 Telegram:', e.message); }
+    finally { tgBusy = false; persistSoon(); broadcastPanels(); }
+  }
+}
+async function tgOnEnd(since, title, game) {
+  const T = cfg && cfg.tg;
+  if (!T || !T.enabled || !T.onEnd || !T.last || T.last.failed || T.last.ended || !T.last.id) return;
+  const dur = since ? Math.round((Date.now() - since) / 1000) : 0;
+  const text = tgFill(T.endText, { duration: dur, vars: { title, game } });
+  const vids = 'https://twitch.tv/' + cfg.channel + '/videos';
+  try {
+    const mk = tgMarkup(T.button ? '🎞 Записи каналу' : '', vids);
+    if (T.last.kind === 'photo') await tgApi('editMessageCaption', { chat_id: T.last.chat, message_id: T.last.id, caption: tgHtml(text).slice(0, 1024), parse_mode: 'HTML', reply_markup: mk });
+    else await tgApi('editMessageText', { chat_id: T.last.chat, message_id: T.last.id, text: tgHtml(text).slice(0, 4096), parse_mode: 'HTML', reply_markup: mk, link_preview_options: { is_disabled: true } });
+    if (T.pin) await tgApi('unpinChatMessage', { chat_id: T.last.chat, message_id: T.last.id }).catch(() => {});
+    T.last.ended = true; console.log('📣 Анонс у Telegram оновлено: стрім завершився');
+  } catch (e) { tgInfo.error = e.message; console.warn('📣 Telegram (кінець):', e.message); }
+  persistSoon(); broadcastPanels();
+}
+async function tgCheck() {
+  const T = cfg.tg; tgInfo.bot = ''; tgInfo.chatTitle = '';
+  if (!T.token) { tgInfo.error = ''; return; }
+  tgInfo.checking = true;
+  try {
+    const me = await tgApi('getMe'); tgInfo.bot = me.username || '';
+    if (T.chat) {
+      const ch = await tgApi('getChat', { chat_id: T.chat }); tgInfo.chatTitle = ch.title || ch.username || String(T.chat);
+      const m = await tgApi('getChatMember', { chat_id: T.chat, user_id: me.id });
+      if (!['administrator', 'creator'].includes(m.status)) throw new UserError('Бот є в каналі, але не адміністратор — дай йому право публікувати');
+      if (ch.type === 'channel' && m.can_post_messages === false) throw new UserError('Боту бракує права «Публікувати повідомлення» в каналі');
+    }
+    tgInfo.error = '';
+  } catch (e) { tgInfo.error = e.message; }
+  finally { tgInfo.checking = false; }
+}
+function tgPublic() {
+  if (!cfg) return null;
+  const T = cfg.tg;
+  return { enabled: T.enabled, hasToken: !!T.token, chat: T.chat, onLive: T.onLive, onEnd: T.onEnd, photo: T.photo, pin: T.pin, silent: T.silent, delay: T.delay,
+    button: T.button, liveText: T.liveText, endText: T.endText, defLive: TG_DEF_LIVE, defEnd: TG_DEF_END,
+    bot: tgInfo.bot, chatTitle: tgInfo.chatTitle, error: tgInfo.error, checking: tgInfo.checking,
+    last: T.last && !T.last.failed ? { since: T.last.since, ended: !!T.last.ended } : null, live: liveSt.live };
 }
 
 // ───────────────────────── App ─────────────────────────
@@ -1074,6 +1293,7 @@ app.get('/auth/callback', async (req, res) => {
       bcToken = { token: access_token, exp: Date.now() + 3 * 60 * 60 * 1000 };
       persistSoon(); connected = true;
       setTimeout(() => { evs.stop(); syncEventSub(); }, 500);   // нові дозволи — перепідписуємось на події
+      setTimeout(() => inboxSync().then(() => { broadcastPanels(); inboxFetchPending(); }).catch(() => {}), 1500);
     }
     let twitchMod = false;
     if (me.login !== cfg.channel) twitchMod = await isModOf(H, me.id, cfg.channel);
@@ -2174,6 +2394,7 @@ app.post('/api/settings', requireUser, requireSettings, async (req, res) => {
   if (['vysh', 'classic'].includes(b.cardStyle)) cfg.cardStyle = b.cardStyle;
   if (CARD_FONTS.includes(b.cardFont) && (b.cardFont !== 'custom' || cfg.customFont)) cfg.cardFont = b.cardFont;
   if (typeof b.seasonal === 'boolean') cfg.seasonal = b.seasonal;
+  if (typeof b.seasonPick === 'string') cfg.seasonPick = SEASONS.includes(b.seasonPick) ? b.seasonPick : '';
   if (typeof b.channelBirthday === 'string') cfg.channelBirthday = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(b.channelBirthday) ? b.channelBirthday : '';
   if (typeof b.ranks === 'boolean') cfg.ranks = b.ranks;
   broadcastPanels();
@@ -2354,6 +2575,66 @@ app.post('/api/mascot/toggle', requireUser, (req, res) => {
 });
 // ═════ 🙋 Запити від стрімера ═════
 let lastReqAt = 0;
+// 📥 скринька глядачів: налаштування (стрімер) і рішення по пропозиціях (будь-хто з доступом)
+app.post('/api/inbox/settings', requireUser, async (req, res) => {
+  if (req.user.role !== 'broadcaster') return res.status(403).json({ error: 'Тільки для стрімера' });
+  const b = req.body || {}, I = cfg.inbox;
+  if (typeof b.enabled === 'boolean') I.enabled = b.enabled;
+  if (typeof b.title === 'string' && b.title.trim()) I.title = b.title.trim().slice(0, 45);
+  if (b.cost != null) I.cost = Math.min(1e6, Math.max(1, Math.round(Number(b.cost) || 1)));
+  if (typeof b.prompt === 'string') I.prompt = b.prompt.trim().slice(0, 200);
+  if (b.cooldown != null) I.cooldown = Math.min(86400, Math.max(0, Math.round(Number(b.cooldown) || 0)));
+  try { await inboxSync(); } catch (e) { inboxErr = e.message || 'Не вдалося зв\'язатися з Twitch'; }
+  syncEventSub(); persistSoon(); broadcastPanels();
+  if (I.enabled && !inboxErr) setTimeout(inboxFetchPending, 1500);
+  res.json({ ok: !inboxErr, error: inboxErr, inbox: inboxPublic() });
+});
+app.post('/api/inbox/:id', requireUser, async (req, res) => {
+  const u = req.user;
+  if (u.role !== 'broadcaster' && !hasAccessNow(u.login)) return res.status(403).json({ error: 'Немає доступу' });
+  const it = (cfg.inboxItems || []).find(x => x.id === req.params.id);
+  if (!it || it.status !== 'new') return res.status(404).json({ error: 'Цю пропозицію вже розібрали' });
+  const act = String((req.body || {}).act || '');
+  if (!['use', 'done', 'reject'].includes(act)) return res.status(400).json({ error: 'Невідома дія' });
+  try { await setRedemption(it, act === 'reject' ? 'CANCELED' : 'FULFILLED'); } catch (e) { return res.status(e instanceof UserError ? 400 : 502).json({ error: e.message }); }
+  it.status = act === 'reject' ? 'rejected' : 'used'; it.by = u.login; it.doneAt = Date.now();
+  if (act !== 'use') chatSystem({ ...byOf(u), role: u.role }, act === 'reject' ? `✕ ${byOf(u).name} відхиляє пропозицію від ${it.name} — бали повернуто` : `✓ ${byOf(u).name} позначає пропозицію від ${it.name} як переглянуту`, { kind: 'alert' });
+  persistSoon(); broadcastPanels();
+  res.json({ ok: true, item: it });
+});
+// 📣 Telegram: налаштування, перевірка, ручний пост
+app.post('/api/tg/settings', requireUser, requireBroadcaster, async (req, res) => {
+  const b = req.body || {}, T = cfg.tg;
+  let recheck = false;
+  if (typeof b.token === 'string') { const t = b.token.trim(); if (t && !/^\d{5,15}:[\w-]{30,60}$/.test(t)) return res.status(400).json({ error: 'Це не схоже на токен бота. Він виглядає так: 123456789:AAH…' }); if (t !== T.token) { T.token = t; recheck = true; } }
+  if (typeof b.chat === 'string') { const c = tgChat(b.chat); if (c !== T.chat) { T.chat = c; recheck = true; T.last = null; } }
+  for (const k of ['enabled', 'onLive', 'onEnd', 'photo', 'pin', 'silent']) if (typeof b[k] === 'boolean') T[k] = b[k];
+  if (b.delay != null) T.delay = Math.min(15, Math.max(0, Math.round(Number(b.delay) || 0)));
+  if (typeof b.button === 'string') T.button = b.button.trim().slice(0, 40);
+  if (typeof b.liveText === 'string') T.liveText = b.liveText.slice(0, 900) || TG_DEF_LIVE;
+  if (typeof b.endText === 'string') T.endText = b.endText.slice(0, 900) || TG_DEF_END;
+  if (recheck || b.check) await tgCheck();
+  persistSoon(); broadcastPanels();
+  res.json({ ok: true, tg: tgPublic() });
+});
+app.post('/api/tg/post', requireUser, requireBroadcaster, async (req, res) => {
+  const T = cfg.tg, kind = String((req.body || {}).kind || '');
+  if (!T.token || !T.chat) return res.status(400).json({ error: 'Спершу вкажи токен бота й канал' });
+  try {
+    if (kind === 'test') { await tgApi('sendMessage', { chat_id: T.chat, text: '✅ Mod Drop підключено — сюди приходитимуть анонси стрімів 🌻', disable_notification: true }); tgInfo.error = ''; }
+    else if (kind === 'live') {
+      const p = await tgPost(tgFill(T.liveText), { photo: T.photo && liveSt.live });
+      if (liveSt.live) T.last = { since: liveSt.since, chat: T.chat, id: p.id, kind: p.kind, ended: false };
+      tgInfo.error = '';
+    } else if (kind === 'custom') {
+      const text = String((req.body || {}).text || '').trim().slice(0, 3500);
+      if (!text) return res.status(400).json({ error: 'Напиши текст анонсу' });
+      await tgPost(tgFill(text), { photo: false }); tgInfo.error = '';
+    } else return res.status(400).json({ error: 'Невідомий пост' });
+  } catch (e) { tgInfo.error = e.message; persistSoon(); broadcastPanels(); return res.status(400).json({ error: e.message }); }
+  persistSoon(); broadcastPanels();
+  res.json({ ok: true });
+});
 app.post('/api/request', requireUser, (req, res) => {
   if (req.user.role !== 'broadcaster') return res.status(403).json({ error: 'Запит може надіслати тільки стрімер' });
   if (Date.now() - lastReqAt < 3000) return res.status(429).json({ error: 'Зачекай пару секунд' });
@@ -2401,7 +2682,8 @@ app.get('/api/imgfetch', requireUser, async (req, res) => {
 });
 
 // 🎭 трюк маскота на замовлення (стрімер і супер-модератор)
-const MASCOT_ACTS = ['walk', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee', 'sopilka', 'water', 'sneeze', 'juggle', 'drink', 'eat', 'burp', 'puke', 'spit', 'hiccup', 'selfie', 'whistle', 'stretch', 'look', 'girl', 'headphones', 'bubbles', 'ladybug', 'kite', 'hello'];
+const MASCOT_ACTS = ['walk', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee', 'sopilka', 'water', 'sneeze', 'juggle', 'drink', 'eat', 'burp', 'puke', 'spit', 'hiccup', 'selfie', 'whistle', 'stretch', 'look', 'girl', 'headphones', 'bubbles', 'ladybug', 'kite', 'hello',
+  'snowball', 'snowflake', 'koliada', 'gift', 'birdie', 'rainbow', 'icecream', 'fan', 'leafcatch', 'umbrella', 'boo', 'valentine', 'pysanka', 'flag', 'vyshyvanka', 'cake'];
 app.post('/api/mascot/act', requireUser, (req, res) => {
   if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
   const k = String((req.body || {}).act || '');
@@ -2510,6 +2792,7 @@ function onLiveStart() {
 }
 function onLiveEnd() {
   console.log('⚫ Стрім закінчився');
+  tgOnEnd(liveSt.endedSince || 0, liveSt.title, liveSt.game).catch(() => {});
   if (cfg.autoLive.accept && state.enabled) { control('off'); chatSystem(chanBy(), '⚫ Стрім закінчився — прийом дропів вимкнено', { kind: 'live' }); }
 }
 async function pollLive() {
@@ -2527,10 +2810,11 @@ async function pollLive() {
       if (!was && liveSt.checkedAt) onLiveStart();
       else if (!was) { liveSt.live = true; if (cfg.autoLive.accept && !state.enabled) onLiveStart(); }   // програму запустили посеред стріму
     } else if (was && ++liveSt.offStreak >= 2) {   // дві перевірки поспіль «офлайн» — не реагуємо на короткий обрив
-      liveSt.live = false; liveSt.since = 0; onLiveEnd();
+      liveSt.endedSince = liveSt.since; liveSt.live = false; liveSt.since = 0; onLiveEnd();
     }
     liveSt.checkedAt = Date.now();
     if (JSON.stringify([liveSt.live, liveSt.title, liveSt.game, true]) !== before) broadcastPanels();
+    tgTick().catch(() => {});
   } catch {}
 }
 setInterval(pollLive, 60 * 1000);

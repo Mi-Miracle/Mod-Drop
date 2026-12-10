@@ -215,15 +215,43 @@
       setTimeout(() => b.remove(), 1500);
     }
   }
-  // ❄️ сезонний шар: сніг (зима, Різдво) або конфеті (день народження каналу)
+  // ❄️ сезонний шар: що літає по картці в кожну пору року / свято
+  //   k — вид частинок, n — скільки, up — летять угору, c — кольори
+  const SEASON_FX = {
+    winter: { k: 'snow', n: 22 },
+    xmas: { k: 'snow', n: 20, garland: true },
+    bday: { k: 'conf', n: 26, c: ['#ffc531', '#3d8bff', '#ff5a8a', '#38d39f', '#fff'] },
+    ind: { k: 'conf', n: 16, c: ['#0057b7', '#ffd500'] },
+    spring: { k: 'petal', n: 16, c: ['#ffd1e0', '#fff0f5', '#ffb7cf', '#fde2ff'] },
+    summer: { k: 'spark', n: 18, up: true },
+    autumn: { k: 'leaf', n: 14, c: ['#e8742a', '#c8462b', '#f2b31b', '#a8541c'] },
+    halloween: { k: 'leaf', n: 9, c: ['#ff7b1c', '#6a2c91', '#3b2a1a'], bats: 4 },
+    valentine: { k: 'heart', n: 14, up: true, c: ['#ff3d6e', '#ff7aa2', '#ffb3c8'] },
+    easter: { k: 'egg', n: 12, c: ['#e1262f', '#ffd23f', '#3d8bff', '#38b36a', '#8e44ad'] },
+    vysh: { k: 'cross', n: 18, c: ['#c8172b', '#1b1b1b'] },
+  };
   function seasonLayer(season) {
-    const L = el('div', 'md-season'), conf = season === 'bday', COL = ['#ffc531', '#3d8bff', '#ff5a8a', '#38d39f', '#fff'];
-    for (let i = 0; i < (conf ? 26 : 22); i++) {
+    const fx = SEASON_FX[season]; if (!fx) return null;
+    const L = el('div', 'md-season k-' + fx.k + (fx.up ? ' up' : ''));
+    const R = (a, b) => a + Math.random() * (b - a);
+    for (let i = 0; i < fx.n; i++) {
       const f = el('i');
-      f.style.setProperty('--l', (Math.random() * 100) + '%'); f.style.setProperty('--z', (conf ? 10 : 5) + Math.random() * (conf ? 8 : 9) + 'px');
-      f.style.setProperty('--d', (conf ? 4 : 7) + Math.random() * 6 + 's'); f.style.setProperty('--dl', -(Math.random() * 10) + 's');
-      if (conf) f.style.setProperty('--c', COL[i % COL.length]);
+      const big = { conf: [10, 18], petal: [12, 20], leaf: [18, 30], heart: [16, 28], egg: [14, 22], cross: [9, 15], spark: [5, 11], snow: [5, 14] }[fx.k];
+      f.style.setProperty('--l', R(0, 100) + '%'); f.style.setProperty('--z', R(big[0], big[1]) + 'px');
+      f.style.setProperty('--d', (fx.k === 'snow' ? R(7, 13) : fx.k === 'conf' ? R(4, 10) : fx.k === 'spark' ? R(5, 9) : R(7, 14)) + 's');
+      f.style.setProperty('--dl', -R(0, 12) + 's'); f.style.setProperty('--sw', R(-40, 40) + 'px'); f.style.setProperty('--rt', R(-1, 1) * 540 + 'deg');
+      if (fx.c) f.style.setProperty('--c', fx.c[i % fx.c.length]);
       L.appendChild(f);
+    }
+    for (let i = 0; i < (fx.bats || 0); i++) {
+      const b = el('b', 'bat', '🦇');
+      b.style.setProperty('--y', R(8, 60) + '%'); b.style.setProperty('--d', R(6, 11) + 's'); b.style.setProperty('--dl', -R(0, 10) + 's'); b.style.setProperty('--z', R(18, 30) + 'px');
+      L.appendChild(b);
+    }
+    if (fx.garland) {
+      const g = el('div', 'md-garland'), C = ['#ff4d4d', '#ffd23f', '#3dd6ff', '#5cff7a', '#ff7ae0'];
+      for (let i = 0; i < 14; i++) { const x = el('i'); x.style.setProperty('--c', C[i % C.length]); x.style.setProperty('--dl', (i % 3) * .5 + 's'); g.appendChild(x); }
+      L.appendChild(g);
     }
     return L;
   }
@@ -289,7 +317,7 @@
       const head = el('div', 'md-head');
       if (item.by && item.by.avatar) { const a = el('img'); a.src = item.by.avatar; a.onerror = () => a.remove(); head.appendChild(a); }
       if (card.classList.contains('st-vysh')) head.appendChild(el('span', 'sf'));
-      const SS = { xmas: '⭐', bday: '🎂', ind: '💙💛' }[look.season];
+      const SS = { winter: '❄️', xmas: '⭐', bday: '🎂', ind: '💙💛', spring: '🌸', summer: '☀️', autumn: '🍂', halloween: '🎃', valentine: '💘', easter: '🥚', vysh: '🪡' }[look.season];
       if (SS) head.appendChild(el('span', 'ss', SS));
       head.appendChild(el('span', null, 'від'));
       head.appendChild(el('span', 'who', (item.by && (item.by.name || item.by.login)) || 'модер'));
@@ -484,7 +512,7 @@
     }
 
     if (card.classList.contains('st-vysh')) card.appendChild(el('div', 'md-sew'));
-    if (['winter', 'xmas', 'bday'].includes(look.season) && frame0 !== 'none') card.appendChild(seasonLayer(look.season));
+    if (look.season && frame0 !== 'none') { const sl = seasonLayer(look.season); if (sl) card.appendChild(sl); }
     const qu = !item.noQr && opts.qr !== false ? qrLink(item) : '';
     if (qu) {
       const q = el('div', 'md-qr'), im = el('img'); im.alt = ''; im.src = '/qr.svg?u=' + encodeURIComponent(qu);
@@ -621,5 +649,5 @@
     return c.state === 'running';
   }
 
-  window.MDRender = { render, prefetch, TAGS, chime, setSink, unlockAudio: ctx, SOUND_NAMES: Object.keys(SOUNDS) };
+  window.MDRender = { render, seasonLayer, prefetch, TAGS, chime, setSink, unlockAudio: ctx, SOUND_NAMES: Object.keys(SOUNDS) };
 })();

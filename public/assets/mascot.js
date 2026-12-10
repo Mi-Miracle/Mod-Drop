@@ -57,6 +57,54 @@
   .mdm-bug .wing { transform-box: fill-box; transform-origin: 100% 50%; animation: mdm-flap .14s ease-in-out infinite alternate; }
   .mdm-bug .wing.r { transform-origin: 0 50%; }
   .mdm-heart { position: absolute; left: 50%; top: 8%; font-size: 34px; animation: mdm-heart 1.6s ease-out forwards; }
+  /* 🍂 сезонне вбрання */
+  .mdm-acc { opacity: 0; transition: opacity .6s; }
+  .mdm.ss-winter .acc-knit, .mdm.ss-winter .acc-scarf, .mdm.ss-xmas .acc-santa, .mdm.ss-xmas .acc-scarf, .mdm.ss-autumn .acc-scarf, .mdm.ss-autumn .acc-leafpin,
+  .mdm.ss-spring .acc-vinok, .mdm.ss-spring .rib-multi, .mdm.ss-vysh .acc-vinok, .mdm.ss-vysh .rib-multi, .mdm.ss-easter .acc-vinok, .mdm.ss-easter .rib-multi, .mdm.ss-easter .acc-egg,
+  .mdm.ss-ind .acc-vinok, .mdm.ss-ind .rib-ind, .mdm.ss-summer .acc-shades, .mdm.ss-halloween .acc-witch, .mdm.ss-bday .acc-party, .mdm.ss-valentine .acc-bow { opacity: 1; }
+  .mdm.ss-valentine .mdm-head ellipse[fill="#ff7a7a"] { opacity: .95 !important; }
+  .mdm.ss-summer.sleep .acc-shades, .mdm.night .acc-shades { opacity: 0; }
+  .mdm.night .acc-knit, .mdm.night .acc-santa, .mdm.night .acc-witch, .mdm.night .acc-party { opacity: 0; }
+  .mdm-rib { transform-box: fill-box; }
+  .mdm .acc-rib path { animation: mdm-rib 2.6s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 0 0; }
+  .mdm .acc-rib path:nth-child(even) { animation-delay: -1.1s; }
+  @keyframes mdm-rib { from { transform: rotate(-5deg); } to { transform: rotate(6deg); } }
+  /* сезонні витівки */
+  .mdm-ball { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #dfe9f5 60%, #b8c9de); box-shadow: 0 2px 4px rgba(0,0,0,.25); animation: mdm-spitx 1.1s linear forwards; }
+  .mdm-poof { position: absolute; width: 70px; height: 50px; margin: -25px 0 0 -35px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.95), rgba(255,255,255,0) 70%); animation: mdm-gas .9s ease-out forwards; }
+  .mdm-flake { position: absolute; left: 50%; top: -40%; font-size: 30px; color: #fff; text-shadow: 0 0 6px #9cd0ff; animation: mdm-flake 2.4s ease-in forwards; }
+  @keyframes mdm-flake { 0% { transform: translate(-40px, 0) rotate(0); } 50% { transform: translate(20px, 70px) rotate(180deg); } 100% { transform: translate(0, 150px) rotate(360deg) scale(.4); opacity: 0; } }
+  .mdm-star { animation: mdm-food 4.4s ease-in-out both; }
+  .mdm-star .st { animation: mdm-spin 2.2s linear infinite; transform-box: fill-box; transform-origin: 50% 50%; }
+  .mdm-gift { animation: mdm-food 3.8s ease-in-out both; }
+  .mdm-gift .lid { transform-box: fill-box; transform-origin: 0 100%; animation: mdm-lid 3.8s ease-in-out both; }
+  @keyframes mdm-lid { 0%, 35% { transform: none; } 50%, 100% { transform: translate(-6px, -18px) rotate(-35deg); } }
+  .mdm-spk { position: absolute; font-size: 26px; animation: mdm-heart 1.4s ease-out forwards; }
+  .mdm-bird { position: absolute; width: 46px; animation: mdm-bird 5s ease-in-out forwards; }
+  @keyframes mdm-bird { 0% { transform: translate(260px, -180px) rotate(-10deg); } 30% { transform: translate(0, 0); } 70% { transform: translate(0, 0); } 72% { transform: translate(0, -4px); } 74%, 76% { transform: translate(0, 0); } 100% { transform: translate(-280px, -200px) rotate(10deg); } }
+  .mdm-bird .bw { transform-box: fill-box; transform-origin: 30% 80%; animation: mdm-flap .12s ease-in-out infinite alternate; }
+  .mdm-rainbow { position: absolute; left: -40%; top: -30%; width: 180%; animation: mdm-rainbow 5s ease-in-out both; }
+  @keyframes mdm-rainbow { 0% { opacity: 0; clip-path: inset(0 100% 0 0); } 30% { opacity: .9; clip-path: inset(0 0 0 0); } 80% { opacity: .9; } 100% { opacity: 0; } }
+  .mdm-sweat { position: absolute; width: 10px; height: 14px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: #9fd6ff; animation: mdm-wdrop 1s ease-in forwards; }
+  .mdm-fan { animation: mdm-food 3.6s ease-in-out both; } .mdm-fan svg { transform-origin: 50% 100%; animation: mdm-fanw .25s ease-in-out infinite alternate; }
+  @keyframes mdm-fanw { from { transform: rotate(-18deg); } to { transform: rotate(18deg); } }
+  .mdm-leaf { position: absolute; left: 50%; top: -50%; width: 40px; height: 40px; border-radius: 0 80% 0 80%; background: linear-gradient(135deg, #e8742a 0 48%, #a8541c 49% 52%, #e8742a 53%); animation: mdm-leaf 3.6s ease-in-out forwards; }
+  @keyframes mdm-leaf { 0% { transform: translate(-60px, 0) rotate(0); } 40% { transform: translate(-20px, 105px) rotate(160deg); } 60% { transform: translate(-20px, 105px) rotate(180deg); } 100% { transform: translate(180px, -60px) rotate(560deg); opacity: 0; } }
+  .mdm-umb { animation: mdm-food 4.6s ease-in-out both; }
+  .mdm-pumpkin { position: absolute; left: 110%; bottom: 0; width: 46%; animation: mdm-pump 4s cubic-bezier(.3,1.5,.5,1) both; transform-origin: 50% 100%; }
+  .mdm.br .mdm-pumpkin { left: auto; right: 110%; }
+  @keyframes mdm-pump { 0% { transform: scale(0); } 15%, 85% { transform: scale(1); } 100% { transform: scale(0); } }
+  .mdm.scared .mdm-body { animation: mdm-jump .6s cubic-bezier(.3,1.6,.5,1); } .mdm.scared .mdm-eye { transform: scale(1.4); }
+  .mdm-card2 { animation: mdm-food 4s ease-in-out both; }
+  .mdm-flag { animation: mdm-food 5s ease-in-out both; }
+  .mdm-flag .cloth { transform-box: fill-box; transform-origin: 0 50%; animation: mdm-wavec .5s ease-in-out infinite alternate; }
+  @keyframes mdm-wavec { from { transform: skewY(-5deg) scaleX(.96); } to { transform: skewY(5deg) scaleX(1); } }
+  .mdm-cake { animation: mdm-food 5s ease-in-out both; }
+  .mdm-cake .fl { transform-box: fill-box; transform-origin: 50% 100%; animation: mdm-flame .2s ease-in-out infinite alternate; }
+  .mdm-cake.out .fl { opacity: 0; transition: opacity .2s; }
+  @keyframes mdm-flame { from { transform: scale(.85, 1); } to { transform: scale(1.1, 1.15); } }
+  .mdm.blow .mdm-mouth { opacity: 0; } .mdm.blow .mdm-mouthO { opacity: 1; transform: scale(.5); transform-box: fill-box; transform-origin: 50% 50%; }
+  .mdm-conf { position: absolute; width: 8px; height: 13px; border-radius: 2px; animation: mdm-crumb 1.4s ease-out forwards; }
   /* 🌙 вечірній режим: ковпак і ліхтарик */
   .mdm-cap, .mdm-lamp { opacity: 0; transition: opacity .8s; }
   .mdm.night .mdm-cap, .mdm.night .mdm-lamp { opacity: 1; }
@@ -203,11 +251,20 @@
       const a = i * 20;
       petals += `<ellipse cx="100" cy="44" rx="13" ry="30" fill="${i % 2 ? '#ffb81c' : '#ffd23f'}" stroke="#e59a00" stroke-width="2" transform="rotate(${a} 100 92)"/>`;
     }
+    // 🌸 віночок: квіточки дугою над головою
+    let vinok = '';
+    const VC = ['#e1262f', '#ffd23f', '#3d8bff', '#fff6f0', '#ff7aa2', '#e1262f', '#8e44ad', '#ffd23f', '#3d8bff'];
+    for (let i = 0; i < 9; i++) {
+      const a = (-160 + i * 17.5) * Math.PI / 180, cx = 100 + 64 * Math.cos(a), cy = 92 + 64 * Math.sin(a);
+      vinok += `<ellipse cx="${(100 + 60 * Math.cos(a)).toFixed(1)}" cy="${(92 + 60 * Math.sin(a)).toFixed(1)}" rx="9" ry="4" fill="#2e9e4f" transform="rotate(${(a * 57.3 + 90).toFixed(0)} ${(100 + 60 * Math.cos(a)).toFixed(1)} ${(92 + 60 * Math.sin(a)).toFixed(1)})"/>`;
+      for (let j = 0; j < 5; j++) { const b = j * 72 * Math.PI / 180; vinok += `<circle cx="${(cx + 6 * Math.cos(b)).toFixed(1)}" cy="${(cy + 6 * Math.sin(b)).toFixed(1)}" r="5.2" fill="${VC[i]}" stroke="rgba(0,0,0,.25)" stroke-width="1"/>`; }
+      vinok += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.6" fill="${VC[i] === '#ffd23f' ? '#8a4b1c' : '#ffd23f'}"/>`;
+    }
     let seeds = '';
     for (let i = 0; i < 26; i++) { const r = 30 * Math.sqrt(i / 26), t = i * 2.4; seeds += `<circle cx="${(100 + r * Math.cos(t)).toFixed(1)}" cy="${(92 + r * Math.sin(t)).toFixed(1)}" r="2.2" fill="#5a3110" opacity=".55"/>`; }
     return `<svg viewBox="0 0 200 270" xmlns="http://www.w3.org/2000/svg"><g class="mdm-flip" style="transform-origin:100px 135px"><g class="mdm-body">
       <path d="M100 128 C 96 170, 104 210, 99 262" stroke="#3f9c3a" stroke-width="12" fill="none" stroke-linecap="round"/>
-      <g class="mdm-armL"><path d="M96 206 C 70 200, 46 210, 26 192 C 50 178, 78 182, 97 198 Z" fill="#4cb944" stroke="#2f7d2b" stroke-width="2.5" stroke-linejoin="round"/><path d="M95 201 C 75 194, 55 194, 36 192" stroke="#2f7d2b" stroke-width="1.6" fill="none"/></g>
+      <g class="mdm-armL"><path d="M96 206 C 70 200, 46 210, 26 192 C 50 178, 78 182, 97 198 Z" fill="#4cb944" stroke="#2f7d2b" stroke-width="2.5" stroke-linejoin="round"/><path d="M95 201 C 75 194, 55 194, 36 192" stroke="#2f7d2b" stroke-width="1.6" fill="none"/><g class="mdm-acc acc-egg"><ellipse cx="30" cy="182" rx="11" ry="14" fill="#e1262f" stroke="#7d0d18" stroke-width="2"/><path d="M20 178 h20 M20 186 h20" stroke="#ffd23f" stroke-width="3"/><path d="M22 182 l4 -3 4 3 4 -3 4 3" stroke="#fff" stroke-width="1.6" fill="none"/></g></g>
       <g class="mdm-armR"><path d="M103 196 C 128 188, 152 196, 174 178 C 150 166, 122 170, 102 188 Z" fill="#4cb944" stroke="#2f7d2b" stroke-width="2.5" stroke-linejoin="round"/><path d="M104 191 C 124 184, 145 182, 164 179" stroke="#2f7d2b" stroke-width="1.6" fill="none"/></g>
       <ellipse cx="86" cy="262" rx="20" ry="8" fill="#2f7d2b"/><ellipse cx="114" cy="262" rx="20" ry="8" fill="#2f7d2b"/>
       <g class="mdm-head">
@@ -224,7 +281,33 @@
         <g class="mdm-cap"><path d="M58 70 C 62 36, 96 22, 128 34 C 150 42, 160 30, 166 14 C 168 40, 150 58, 142 66 C 120 58, 84 58, 58 70 Z" fill="#2f5fb3" stroke="#1d3f7a" stroke-width="2.5"/>
           <path d="M56 72 C 84 58, 120 58, 146 68" stroke="#fff6d6" stroke-width="9" stroke-linecap="round" fill="none"/>
           <circle cx="90" cy="46" r="2.6" fill="#ffe27a"/><circle cx="114" cy="40" r="2.2" fill="#ffe27a"/><circle cx="134" cy="52" r="2" fill="#ffe27a"/><circle cx="166" cy="12" r="9" fill="#fff6d6"/></g>
+        <g class="mdm-acc acc-santa"><path d="M60 46 C 64 6, 112 -8, 140 8 C 156 16, 162 30, 168 44 C 156 34, 146 30, 140 34 C 132 40, 120 40, 60 46 Z" fill="#d32030" stroke="#8e1019" stroke-width="2.5"/>
+          <circle cx="168" cy="46" r="11" fill="#fffaf0" stroke="#d9d2c0" stroke-width="2"/><rect x="54" y="38" width="94" height="17" rx="8.5" fill="#fffaf0" stroke="#d9d2c0" stroke-width="2"/>
+          <circle cx="70" cy="46" r="2" fill="#e8e0cc"/><circle cx="86" cy="44" r="2" fill="#e8e0cc"/><circle cx="104" cy="45" r="2" fill="#e8e0cc"/><circle cx="122" cy="44" r="2" fill="#e8e0cc"/><circle cx="138" cy="47" r="2" fill="#e8e0cc"/></g>
+        <g class="mdm-acc acc-knit"><path d="M62 46 C 60 10, 140 10, 138 46 Z" fill="#2f6fd0" stroke="#1b4a99" stroke-width="2.5"/>
+          <path d="M66 32 l8 -6 8 6 8 -6 8 6 8 -6 8 6 8 -6 8 6 8 -6" stroke="#fff6d6" stroke-width="4" fill="none" stroke-linejoin="round"/><circle cx="84" cy="20" r="2.6" fill="#ffd23f"/><circle cx="116" cy="20" r="2.6" fill="#ffd23f"/>
+          <rect x="56" y="40" width="88" height="17" rx="7" fill="#fff6d6" stroke="#c9bf9f" stroke-width="2"/><path d="M66 42 v12 M76 42 v12 M86 42 v12 M96 42 v12 M106 42 v12 M116 42 v12 M126 42 v12 M136 42 v12" stroke="#d9cfae" stroke-width="2"/>
+          <circle cx="100" cy="8" r="12" fill="#fff6d6" stroke="#c9bf9f" stroke-width="2"/><path d="M93 4 l14 8 M93 12 l14 -8 M100 -3 v22" stroke="#e3d9b8" stroke-width="2"/></g>
+        <g class="mdm-acc acc-witch"><ellipse cx="100" cy="44" rx="58" ry="11" fill="#2b1640" stroke="#160a24" stroke-width="2.5"/>
+          <path d="M70 42 C 80 20, 92 0, 108 -26 C 112 -34, 124 -36, 128 -28 C 118 -26, 116 -14, 118 0 C 122 18, 128 30, 132 42 Z" fill="#3b1d5c" stroke="#160a24" stroke-width="2.5"/>
+          <path d="M72 38 C 92 30, 112 30, 131 38 L 129 30 C 112 23, 92 23, 75 31 Z" fill="#ff7b1c"/><rect x="96" y="27" width="12" height="10" rx="2" fill="none" stroke="#ffd23f" stroke-width="2.5"/></g>
+        <g class="mdm-acc acc-party"><path d="M76 48 L104 -30 L126 48 Z" fill="#3d8bff" stroke="#1d4f9a" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M84 26 L118 26 M91 8 L112 8 M97 -10 L108 -10" stroke="#ffd23f" stroke-width="7" stroke-linecap="round"/><path d="M80 40 L123 40" stroke="#ff5a8a" stroke-width="6" stroke-linecap="round"/>
+          <circle cx="104" cy="-32" r="10" fill="#ff5a8a" stroke="#b0123f" stroke-width="2"/></g>
+        <g class="mdm-acc acc-vinok">${vinok}</g>
+        <g class="mdm-acc acc-rib rib-ind"><path d="M150 56 C 170 80, 156 110, 174 140" stroke="#0057b7" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M160 54 C 180 80, 168 112, 186 138" stroke="#ffd500" stroke-width="8" fill="none" stroke-linecap="round"/></g>
+        <g class="mdm-acc acc-rib rib-multi"><path d="M148 56 C 168 80, 152 112, 168 146" stroke="#c8172b" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M156 54 C 176 82, 164 112, 180 142" stroke="#ffd23f" stroke-width="6" fill="none" stroke-linecap="round"/>
+          <path d="M164 52 C 184 80, 174 108, 190 134" stroke="#2e9e4f" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M171 50 C 190 76, 182 102, 196 124" stroke="#3d8bff" stroke-width="6" fill="none" stroke-linecap="round"/></g>
+        <g class="mdm-acc acc-shades"><path d="M72 80 h28 v8 a10 10 0 0 1 -10 10 h-8 a10 10 0 0 1 -10 -10 Z M100 80 h28 v8 a10 10 0 0 1 -10 10 h-8 a10 10 0 0 1 -10 -10 Z" fill="#1b1b24" stroke="#000" stroke-width="2"/>
+          <path d="M96 82 h8" stroke="#000" stroke-width="3"/><path d="M76 84 l8 -2 M104 84 l8 -2" stroke="#7fd0ff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/><path d="M72 82 L58 76 M128 82 L142 76" stroke="#1b1b24" stroke-width="3" stroke-linecap="round"/></g>
+        <g class="mdm-acc acc-leafpin"><path d="M58 52 C 50 34, 60 20, 78 18 C 80 34, 74 48, 58 52 Z" fill="#e8742a" stroke="#a8541c" stroke-width="2"/><path d="M60 50 C 64 40, 70 30, 76 21" stroke="#a8541c" stroke-width="1.8" fill="none"/>
+          <path d="M70 50 C 70 38, 80 30, 92 32 C 90 44, 82 50, 70 50 Z" fill="#c8462b" stroke="#7d2a16" stroke-width="2"/></g>
+        <g class="mdm-acc acc-bow" transform="translate(-60 -16) scale(1.45)"><path d="M138 38 C 124 24, 128 12, 140 22 C 152 12, 156 24, 142 38 Z" fill="#ff3d6e" stroke="#b0123f" stroke-width="2"/><path d="M140 38 C 128 30, 122 44, 132 48 Z M142 38 C 154 30, 160 44, 150 48 Z" fill="#ff7aa2" stroke="#b0123f" stroke-width="1.5"/></g>
       </g>
+      <g class="mdm-acc acc-scarf" transform="translate(0 40)"><path d="M80 126 C 92 134, 110 134, 122 126 L 124 140 C 110 148, 92 148, 78 140 Z" fill="#c8172b" stroke="#7d0d18" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M86 131 v13 M96 134 v13 M106 134 v13 M116 131 v13" stroke="#fff6d6" stroke-width="4"/>
+        <path d="M110 140 C 116 156, 112 168, 120 182 L 132 176 C 124 164, 128 152, 122 138 Z" fill="#c8172b" stroke="#7d0d18" stroke-width="2.5" stroke-linejoin="round"/><path d="M118 172 l14 -6" stroke="#fff6d6" stroke-width="4"/>
+        <path d="M120 182 l-2 7 M124 180 l0 8 M128 178 l2 7" stroke="#7d0d18" stroke-width="2" stroke-linecap="round"/></g>
       <g class="mdm-lamp"><path d="M170 176 L172 196" stroke="#5a3a10" stroke-width="2"/><circle class="mdm-glow" cx="172" cy="212" r="26" fill="#ffd66b" opacity=".35"/>
         <rect x="162" y="196" width="20" height="26" rx="5" fill="#ffe9a8" stroke="#7a4f10" stroke-width="3"/><path d="M160 196 h24 M160 222 h24" stroke="#7a4f10" stroke-width="4" stroke-linecap="round"/><circle cx="172" cy="209" r="5" fill="#ffb21c"/></g>
       <g class="mdm-zzz" font-family="Manrope, sans-serif" font-weight="800" fill="#cfe7ff"><text x="140" y="50" font-size="22">z</text><text x="152" y="34" font-size="28">z</text><text x="166" y="16" font-size="34">Z</text></g>
@@ -422,6 +505,119 @@
       hello: () => { react('wave', 2200); tmp(['happy'], 2200); say1(['Привіт, чат!', 'Як ви там?', 'Я тут 🌻', 'Пийте водичку!'][Math.floor(Math.random() * 4)], 64, 14); return 2600; },
       // 🤹 жонглює насінинками
       juggle: () => { el.classList.add('cheer'); const d = prop('<div class="mdm-jug"><i></i></div><div class="mdm-jug" style="animation-delay:-.37s"><i style="animation-delay:-.18s"></i></div><div class="mdm-jug" style="animation-delay:-.74s"><i style="animation-delay:-.36s"></i></div>', '', 4000, 'left:0;top:0;width:100%;height:100%'); setTimeout(() => el.classList.remove('cheer'), 3900); return 4200; },
+      // ═════ 🍂 сезонні витівки ═════
+      // ❄️ ліпить сніжку й кидає
+      snowball: () => {
+        el.classList.add('cheer'); say1('хе-хе…', 64, 16);
+        setTimeout(() => {
+          el.classList.remove('cheer'); el.classList.add('point');
+          const dir = opts.corner === 'br' ? -1 : 1, b = prop('', 'mdm-ball', 1200, 'left:60%;top:30%');
+          b.style.setProperty('--dx', dir * (320 + Math.random() * 200) + 'px'); b.style.setProperty('--dy', '200px');
+          setTimeout(() => { const p = prop('', 'mdm-poof', 900, `left:${60 + dir * 230}%;top:84%`); say1('БАХ! ❄️', 60 + dir * 200, 70, 'big'); }, 1050);
+        }, 1400);
+        setTimeout(() => { el.classList.remove('point'); tmp(['happy'], 1200); }, 2900); return 3600;
+      },
+      // ❄️ ловить сніжинку язиком
+      snowflake: () => {
+        prop('❄', 'mdm-flake', 2500); el.classList.add('look-u');
+        setTimeout(() => { el.classList.remove('look-u'); el.classList.add('talk'); }, 1500);
+        setTimeout(() => { el.classList.remove('talk'); tmp(['happy', 'spin'], 1400); say1('ммм, холодненько!', 60, 16); }, 2300); return 3900;
+      },
+      // ⭐ колядує з різдвяною зіркою
+      koliada: () => {
+        prop('<svg viewBox="0 0 60 120" style="width:100%;overflow:visible"><path d="M30 46 L30 120" stroke="#7a4f1c" stroke-width="5" stroke-linecap="round"/><g class="st"><path d="M30 2 L37 20 L56 20 L41 31 L47 50 L30 39 L13 50 L19 31 L4 20 L23 20 Z" fill="#ffd23f" stroke="#c98a00" stroke-width="2.5" stroke-linejoin="round"/><circle cx="30" cy="27" r="7" fill="#e1262f"/></g></svg>', 'mdm-star', 4500, 'left:62%;top:-36%;width:30%');
+        el.classList.add('happy', 'vibe'); say1('Колядую! ✨', 58, 2, 'big');
+        for (let i = 0; i < 6; i++) setTimeout(() => { const n = prop(['♪', '♫', '✨'][i % 3], 'mdm-note', 1900, `left:${30 + Math.random() * 30}%;top:${24 + Math.random() * 8}%`); n.className = 'mdm-note'; }, 500 + i * 550);
+        setTimeout(() => el.classList.remove('happy', 'vibe'), 4300); return 4700;
+      },
+      // 🎁 знаходить подарунок
+      gift: () => {
+        prop('<svg viewBox="0 0 60 56" style="width:100%;overflow:visible"><rect x="6" y="22" width="48" height="32" rx="3" fill="#e1262f" stroke="#7d0d18" stroke-width="2.5"/><rect x="26" y="22" width="8" height="32" fill="#ffd23f"/><g class="lid"><rect x="2" y="12" width="56" height="12" rx="3" fill="#ff4d5a" stroke="#7d0d18" stroke-width="2.5"/><rect x="26" y="12" width="8" height="12" fill="#ffd23f"/><path d="M30 12 C 18 -2, 10 8, 30 12 C 50 8, 42 -2, 30 12" fill="#ffd23f" stroke="#c98a00" stroke-width="2"/></g></svg>', 'mdm-gift', 3900, 'left:64%;top:62%;width:34%');
+        el.classList.add('look-r');
+        setTimeout(() => { el.classList.remove('look-r'); el.classList.add('love'); for (let i = 0; i < 6; i++) setTimeout(() => { const k = prop('✨', 'mdm-spk', 1500, `left:${74 + Math.random() * 20}%;top:${50 + Math.random() * 10}%`); k.className = 'mdm-spk'; }, i * 150); say1('Подаруночок!', 52, 10, 'big'); }, 1700);
+        setTimeout(() => { el.classList.remove('love'); react('cheer', 1400); }, 3300); return 4300;
+      },
+      // 🐦 пташка сідає на голову й цвірінькає
+      birdie: () => {
+        prop('<svg viewBox="0 0 50 40" style="width:100%;overflow:visible"><ellipse cx="24" cy="24" rx="16" ry="12" fill="#5a8fd6" stroke="#2b5c9e" stroke-width="2"/><circle cx="36" cy="16" r="9" fill="#5a8fd6" stroke="#2b5c9e" stroke-width="2"/><circle cx="39" cy="14" r="2" fill="#111"/><path d="M44 16 L52 18 L44 20 Z" fill="#ffb21c"/><path class="bw" d="M18 20 C 8 4, 28 6, 26 20 Z" fill="#8bb7f0" stroke="#2b5c9e" stroke-width="1.5"/><ellipse cx="22" cy="28" rx="9" ry="5" fill="#ffd8a8"/><path d="M8 24 L0 20 L2 28 Z" fill="#2b5c9e"/></svg>', 'mdm-bird', 5100, 'left:38%;top:-8%');
+        el.classList.add('look-u');
+        setTimeout(() => { el.classList.remove('look-u'); tmp(['happy'], 1600); say1('цвірінь!', 70, -2); for (let i = 0; i < 3; i++) setTimeout(() => { const n = prop('♪', 'mdm-note', 1900, `left:${60 + i * 6}%;top:0%`); n.className = 'mdm-note'; }, i * 300); }, 1700);
+        setTimeout(() => say1('хі-хі', 30, 18), 3300); return 5300;
+      },
+      // 🌈 веселка після дощику
+      rainbow: () => {
+        prop('<svg viewBox="0 0 200 100" style="width:100%;overflow:visible">' + ['#e1262f', '#ff8a1c', '#ffd23f', '#38b36a', '#3d8bff', '#5b3cc4'].map((c, i) => `<path d="M${10 + i * 7} 100 A ${90 - i * 7} ${90 - i * 7} 0 0 1 ${190 - i * 7} 100" stroke="${c}" stroke-width="7" fill="none"/>`).join('') + '</svg>', 'mdm-rainbow', 5100);
+        setTimeout(() => { el.classList.add('bask', 'happy'); say1('Яка краса!', 60, 12); }, 1200);
+        setTimeout(() => el.classList.remove('bask', 'happy'), 4600); return 5200;
+      },
+      // 🍦 їсть морозиво
+      icecream: () => {
+        const f = prop('<svg viewBox="0 0 40 70" style="width:100%;overflow:visible"><path d="M6 30 L20 68 L34 30 Z" fill="#e0a85a" stroke="#9a6a2a" stroke-width="2.5" stroke-linejoin="round"/><path d="M10 38 L28 50 M30 38 L14 54" stroke="#9a6a2a" stroke-width="1.5"/><circle cx="20" cy="22" r="15" fill="#ffc2d6" stroke="#d97a9a" stroke-width="2.5"/><circle cx="20" cy="8" r="5" fill="#e1262f"/></svg>', 'mdm-food', 3500, 'left:30%;top:34%;width:20%');
+        setTimeout(() => el.classList.add('chew'), 800);
+        setTimeout(() => { el.classList.remove('chew'); tmp(['happy'], 1300); say1('Літо! 🍦', 62, 16); }, 2900); return 4000;
+      },
+      // 🪭 обмахується віялом — спекотно
+      fan: () => {
+        prop('<svg viewBox="0 0 60 60" style="width:100%;overflow:visible"><path d="M30 58 L4 16 A 34 34 0 0 1 56 16 Z" fill="#ffd23f" stroke="#c98a00" stroke-width="2.5"/><path d="M30 58 L17 10 M30 58 L30 6 M30 58 L43 10" stroke="#c8172b" stroke-width="2"/></svg>', 'mdm-fan', 3700, 'left:66%;top:20%;width:30%');
+        el.classList.add('puff'); say1('спекотно…', 60, 10);
+        for (let i = 0; i < 3; i++) setTimeout(() => prop('', 'mdm-sweat', 1100, `left:${32 + i * 4}%;top:${28 + i * 2}%`), 400 + i * 900);
+        setTimeout(() => el.classList.remove('puff'), 3500); return 3900;
+      },
+      // 🍂 листочок падає на обличчя — він його здуває
+      leafcatch: () => {
+        prop('', 'mdm-leaf', 3700); el.classList.add('look-u');
+        setTimeout(() => { el.classList.remove('look-u'); el.classList.add('puff'); }, 1500);
+        setTimeout(() => { el.classList.remove('puff'); el.classList.add('whistle'); say1('пфф!', 66, 16, 'big'); }, 2100);
+        setTimeout(() => { el.classList.remove('whistle'); tmp(['happy'], 1200); }, 2700); return 3900;
+      },
+      // ☂️ парасолька від осіннього дощику
+      umbrella: () => {
+        prop('<svg viewBox="0 0 100 100" style="width:100%;overflow:visible"><path d="M4 44 C 10 6, 90 6, 96 44 C 88 36, 78 36, 72 44 C 64 36, 56 36, 50 44 C 44 36, 36 36, 28 44 C 22 36, 12 36, 4 44 Z" fill="#c8172b" stroke="#7d0d18" stroke-width="2.5"/><path d="M50 44 L50 92 C 50 100, 40 100, 40 92" stroke="#3a2410" stroke-width="4" fill="none" stroke-linecap="round"/></svg>', 'mdm-umb', 4700, 'left:10%;top:-46%;width:80%');
+        for (let i = 0; i < 16; i++) setTimeout(() => prop('', 'mdm-wdrop', 800, `left:${Math.random() < .5 ? 4 + Math.random() * 10 : 84 + Math.random() * 10}%;top:${-10 + Math.random() * 10}%`), 600 + i * 200);
+        el.classList.add('happy'); setTimeout(() => el.classList.remove('happy'), 4500); return 4900;
+      },
+      // 🎃 гарбуз-ліхтар вискакує — соняшник лякається, потім сміється
+      boo: () => {
+        const g = document.createElement('div'); g.className = 'mdm-pumpkin';
+        g.innerHTML = '<svg viewBox="0 0 80 70" style="width:100%;overflow:visible"><path d="M40 14 C 40 6, 44 2, 50 2" stroke="#3a7a2a" stroke-width="5" fill="none" stroke-linecap="round"/><ellipse cx="22" cy="42" rx="18" ry="26" fill="#ff8a1c" stroke="#b2560a" stroke-width="2.5"/><ellipse cx="58" cy="42" rx="18" ry="26" fill="#ff8a1c" stroke="#b2560a" stroke-width="2.5"/><ellipse cx="40" cy="42" rx="20" ry="28" fill="#ff9a2e" stroke="#b2560a" stroke-width="2.5"/><path d="M24 34 l8 -8 8 8 Z M48 34 l8 -8 8 8 Z" fill="#3a1a02"/><path d="M22 48 Q40 62 58 48 l-6 4 -4 -4 -4 4 -4 -4 -4 4 -4 -4 -4 4 Z" fill="#3a1a02"/><path d="M28 34 l4 -4 4 4 Z M52 34 l4 -4 4 4 Z" fill="#ffd23f" opacity=".8"/></svg>';
+        walk.appendChild(g); setTimeout(() => g.remove(), 4100);
+        setTimeout(() => { const t = document.createElement('div'); t.className = 'mdm-say big'; t.textContent = 'БУ! 🎃'; t.style.cssText = 'left:10%;top:-30%'; g.appendChild(t); setTimeout(() => t.remove(), 1500); }, 300);
+        setTimeout(() => { el.classList.add('scared', 'jaw'); say1('А-А-А!', 56, 8, 'big'); }, 700);
+        setTimeout(() => { el.classList.remove('scared', 'jaw'); tmp(['happy', 'spin'], 1600); say1('ха-ха, впіймав!', 60, 18); }, 2300); return 4300;
+      },
+      // 💘 листівка-валентинка для чату
+      valentine: () => {
+        prop('<svg viewBox="0 0 60 46" style="width:100%;overflow:visible"><rect x="2" y="2" width="56" height="42" rx="5" fill="#fff4f7" stroke="#d97a9a" stroke-width="2.5"/><path d="M30 38 C 14 26, 12 14, 22 12 C 26 11, 29 14, 30 17 C 31 14, 34 11, 38 12 C 48 14, 46 26, 30 38 Z" fill="#ff3d6e" stroke="#b0123f" stroke-width="2"/></svg>', 'mdm-card2', 4100, 'left:62%;top:30%;width:34%');
+        el.classList.add('love', 'blush'); heart('💗'); setTimeout(() => heart('💘'), 900);
+        setTimeout(() => say1('Люблю вас, чат!', 46, 6, 'big'), 900);
+        setTimeout(() => el.classList.remove('love', 'blush'), 3900); return 4300;
+      },
+      // 🥚 навбитки: крашанкою об крашанку
+      pysanka: () => {
+        el.classList.add('cheer');
+        for (let i = 0; i < 3; i++) setTimeout(() => say1('стук!', 10 + i * 4, 46 - i * 6), 600 + i * 500);
+        setTimeout(() => { el.classList.remove('cheer'); tmp(['happy', 'spin'], 1600); say1('Моя ціла — перемога! 🥚', 40, 8, 'big'); }, 2300); return 4000;
+      },
+      // 💙💛 махає прапором
+      flag: () => {
+        prop('<svg viewBox="0 0 80 100" style="width:100%;overflow:visible"><path d="M6 4 L6 100" stroke="#7a4f1c" stroke-width="5" stroke-linecap="round"/><g class="cloth"><rect x="6" y="4" width="70" height="24" fill="#0057b7"/><rect x="6" y="28" width="70" height="24" fill="#ffd500"/></g></svg>', 'mdm-flag', 5100, 'left:66%;top:-30%;width:42%');
+        el.classList.add('happy', 'dance'); setTimeout(() => say1('Слава Україні! 💙💛', 30, 4, 'big'), 700);
+        setTimeout(() => el.classList.remove('happy', 'dance'), 4800); return 5300;
+      },
+      // 🪡 хизується вишиванкою
+      vyshyvanka: () => {
+        tmp(['spin', 'happy', 'glow'], 2600);
+        for (let i = 0; i < 8; i++) setTimeout(() => { const k = prop('✕', 'mdm-spk', 1500, `left:${20 + Math.random() * 60}%;top:${30 + Math.random() * 30}%;color:${i % 2 ? '#c8172b' : '#1b1b1b'};font-weight:900`); k.className = 'mdm-spk'; }, i * 180);
+        setTimeout(() => say1('З Днем вишиванки! 🪡', 40, 6, 'big'), 600); return 3200;
+      },
+      // 🎂 торт і свічки на день народження каналу
+      cake: () => {
+        const c = prop('<svg viewBox="0 0 80 70" style="width:100%;overflow:visible"><rect x="6" y="34" width="68" height="32" rx="5" fill="#fff0d6" stroke="#b78a4a" stroke-width="2.5"/><path d="M6 42 q8 8 17 0 q8 8 17 0 q8 8 17 0 q8 8 17 0" stroke="#ff7aa2" stroke-width="6" fill="none"/>' + [20, 40, 60].map(x => `<rect x="${x - 3}" y="16" width="6" height="18" fill="#3d8bff"/><path class="fl" d="M${x} 4 C ${x + 6} 12, ${x + 4} 16, ${x} 16 C ${x - 4} 16, ${x - 6} 12, ${x} 4 Z" fill="#ffb21c"/>`).join('') + '</svg>', 'mdm-cake', 5100, 'left:62%;top:44%;width:40%');
+        el.classList.add('happy'); say1('З днем народження, канале!', 30, 4, 'big');
+        setTimeout(() => { el.classList.remove('happy'); el.classList.add('blow'); }, 2000);
+        setTimeout(() => { el.classList.remove('blow'); c.classList.add('out'); react('cheer', 1600); const C = ['#ffc531', '#3d8bff', '#ff5a8a', '#38d39f']; for (let i = 0; i < 14; i++) { const k = prop('', 'mdm-conf', 1500, `left:${50 + Math.random() * 40}%;top:${30 + Math.random() * 10}%;background:${C[i % 4]}`); k.className = 'mdm-conf'; k.style.setProperty('--x', (Math.random() * 120 - 60) + 'px'); } }, 2700);
+        return 5200;
+      },
     };
     // 🌿 природний розклад: здебільшого дрібниці, рідше — цікаве, зовсім рідко — сміховинки, і ніколи двічі поспіль
     //   [дія, вага, мінімальна пауза до повтору (с)]
@@ -429,6 +625,12 @@
     const MID = [['dance', 2, 240], ['spin', 2, 120], ['sopilka', 2, 300], ['whistle', 2, 240], ['butterfly', 2.5, 240], ['bee', 1.5, 300], ['juggle', 1.5, 300], ['drink', 2, 300],
       ['eat', 1.5, 400], ['selfie', 1, 420], ['headphones', 2, 300], ['bubbles', 2, 300], ['ladybug', 2, 300], ['kite', 1.5, 400], ['peek', 1, 300], ['water', 1, 400]];
     const RARE = [['burp', 2, 600], ['sneeze', 2, 400], ['hiccup', 2, 600], ['spit', 1.5, 600], ['puke', .6, 1500], ['girl', 1.2, 900]];
+    // 🍂 сезонні витівки: [дія, вага, пауза до повтору (с)]
+    const SEASONAL = { winter: [['snowball', 2, 300], ['snowflake', 2, 300]], xmas: [['koliada', 2, 300], ['gift', 2, 360], ['snowball', 1, 400], ['snowflake', 1, 400]],
+      spring: [['birdie', 2, 300], ['rainbow', 1.5, 400]], summer: [['icecream', 2, 300], ['fan', 2, 300]], autumn: [['leafcatch', 2, 300], ['umbrella', 1.5, 400]],
+      halloween: [['boo', 2, 240], ['leafcatch', 1, 400]], valentine: [['valentine', 2, 240]], easter: [['pysanka', 2, 300], ['birdie', 1, 400]],
+      ind: [['flag', 2, 240]], vysh: [['vyshyvanka', 2, 240], ['birdie', 1, 400]], bday: [['cake', 2, 300]] };
+    let lastSeasonal = Date.now();
     const lastAct = {}, started = Date.now();
     let lastKey = '', lastMid = Date.now(), lastRare = Date.now();
     function pick(list) {
@@ -439,6 +641,8 @@
     function choose() {
       const now = Date.now(), quiet = opts.quiet;   // коли на екрані дроп — тільки дрібниці, щоб не відволікати
       if (!quiet && now - started > 120000 && now - lastRare > 180000 && Math.random() < .22) { const k = pick(RARE); if (k) { lastRare = now; return k; } }
+      const sl = SEASONAL[opts.season];
+      if (!quiet && sl && now - lastSeasonal > 90000 && Math.random() < .4) { const k = pick(sl); if (k) { lastSeasonal = now; lastMid = now; return k; } }
       if (!quiet && now - lastMid > 45000 && Math.random() < .45) { const k = pick(MID); if (k) { lastMid = now; return k; } }
       return pick(SMALL.filter(x => !quiet || x[0] !== 'walk'));
     }
@@ -457,6 +661,7 @@
       opts = { ...opts, ...o };
       el.classList.remove('bl', 'br'); el.classList.add(opts.corner === 'br' ? 'br' : 'bl');
       el.style.width = (SIZES[opts.size] || SIZES.m) + 'px';
+      el.className = el.className.replace(/\bss-\w+/g, '').trim(); if (opts.season) el.classList.add('ss-' + opts.season);
       el.classList.toggle('off', !opts.enabled);
       nightTick(); drawWeather();
     }
@@ -563,7 +768,7 @@
     }
     set(opts);
     const act = k => { if (ACTS[k] && opts.enabled && !sleeping) busy = Date.now() + ACTS[k](); };
-    return { el, set, say, react, sleep, walkTo, act, buddy, isNight, destroy: () => { alive = false; clearInterval(nightT); clearTimeout(idleT); clearTimeout(bubbleT); clearTimeout(reactT); el.remove(); } };
+    return { el, set, say, react, sleep, walkTo, act, buddy, isNight, SEASONAL, destroy: () => { alive = false; clearInterval(nightT); clearTimeout(idleT); clearTimeout(bubbleT); clearTimeout(reactT); el.remove(); } };
   }
 
   window.MDMascot = { create };

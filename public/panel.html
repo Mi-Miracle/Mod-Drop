@@ -630,6 +630,22 @@
   @media (max-width: 640px) { .al-grid { grid-template-columns: 1fr; } }
   .lk-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 6px; }
   .lk-row b { min-width: 90px; }
+  .topbar > .pn-season { border-radius: inherit; z-index: 0; opacity: .75; }
+  .topbar > .pn-season > i { top: -40px; animation-name: mdPnFall !important; animation-timing-function: linear !important; animation-duration: calc(var(--d) * .7) !important; }
+  .topbar > .pn-season.up > i { top: auto; bottom: -40px; animation-name: mdPnRise !important; }
+  .topbar > .pn-season.k-snow i { opacity: .7; }
+  body:not(.th-linen) .topbar > .pn-season.k-snow i, .topbar > .pn-season.k-spark i { opacity: 1; }
+  @keyframes mdPnFall { 0% { transform: translate3d(0, 0, 0) rotate(0); opacity: 0; } 15% { opacity: .9; } 85% { opacity: .9; } 100% { transform: translate3d(var(--sw), 110px, 0) rotate(var(--rt)); opacity: 0; } }
+  @keyframes mdPnRise { 0% { transform: translate3d(0, 0, 0); opacity: 0; } 20% { opacity: 1; } 80% { opacity: .8; } 100% { transform: translate3d(var(--sw), -110px, 0); opacity: 0; } }
+  body.th-linen .topbar > .pn-season.k-snow i { background: radial-gradient(circle, #8db8e0 0 35%, rgba(141,184,224,.45) 55%, transparent 70%); }
+  .topbar > .pn-season .md-garland { transform: scale(.7); transform-origin: 50% 0; }
+  .topbar > :not(.pn-season) { position: relative; z-index: 1; }
+  @media (prefers-reduced-motion: reduce) { .pn-season { display: none; } }
+  .lk-seasons { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+  .lk-seasons button { font: inherit; font-size: 13px; font-weight: 700; padding: 6px 11px; border-radius: 99px; border: 1px solid var(--line, rgba(0,0,0,.15)); background: transparent; color: inherit; cursor: pointer; }
+  .lk-seasons button.on { background: var(--accent, #c8172b); border-color: transparent; color: #fff; }
+  .lk-seasons button.today::after { content: ' •'; color: var(--sun, #e0a100); }
+  .lk-seasons.off { opacity: .45; pointer-events: none; }
   .lk-h { margin: 2px 0 6px; }
   .lk-fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
   .lk-fonts button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--glass2); color: var(--text); cursor: pointer; text-align: left; }
@@ -737,6 +753,20 @@
   .req-row .t span { font-size: 12px; color: var(--mute); }
   .req-row .acts { display: flex; gap: 6px; flex-wrap: wrap; }
   .req-row .acts .btn { padding: 7px 11px; font-size: 12.5px; }
+  .ib-box { border-color: rgba(255,197,49,.55); }
+  .ib-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 4px 4px; font-size: 14px; }
+  .ib-h .n { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 99px; display: inline-grid; place-items: center; background: var(--sun); color: #231700; font: 800 12px "Manrope", sans-serif; }
+  .ib-h .dim { font-size: 12px; margin-left: auto; }
+  .ib-row .ic { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 10px; background: var(--glass2); overflow: hidden; }
+  .ib-thumb { width: 100%; height: 100%; object-fit: cover; }
+  .ib-row .t b a { color: var(--sky, #60a5fa); text-decoration: none; word-break: break-all; } .ib-row .t b a:hover { text-decoration: underline; }
+  .tg-how { margin: 0 0 10px; font-size: 13px; } .tg-how summary { cursor: pointer; font-weight: 800; color: var(--sky, #60a5fa); } .tg-how ol { margin: 8px 0 0 18px; padding: 0; line-height: 1.55; }
+  .tg-pv { margin-top: 12px; padding: 14px; border-radius: 14px; background: #0e1621 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='1.5' fill='%23ffffff10'/%3E%3C/svg%3E"); }
+  .tg-bub { max-width: 380px; border-radius: 14px 14px 14px 4px; background: #182533; color: #f5f5f5; overflow: hidden; font: 14px/1.4 system-ui, sans-serif; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .tg-ph { height: 150px; display: grid; place-items: center; background: linear-gradient(135deg, #6441a5, #2a1b4d); color: #fff9; font-weight: 700; }
+  .tg-tx { padding: 9px 12px; white-space: pre-wrap; word-break: break-word; }
+  .tg-kb { margin: 0 6px 6px; padding: 8px; border-radius: 8px; background: #2b5278; text-align: center; font-weight: 700; font-size: 13px; }
+  .ib-err { margin-top: 10px; padding: 9px 12px; border-radius: 12px; background: rgba(239,68,68,.12); color: var(--red, #ef4444); font-weight: 700; font-size: 13px; }
   .req-row.open .ic { animation: reqPulse 1.4s ease-in-out infinite; }
   .req-row.done { opacity: .65; }
   @keyframes reqPulse { 50% { transform: scale(1.18); } }
@@ -970,6 +1000,7 @@
       <form class="copyline" id="reqForm" autocomplete="off"><input class="input" id="reqText" maxlength="200" placeholder="Напр.: знайдіть гайд на цього боса"><button class="btn primary" type="submit">Надіслати</button><button class="btn ghost" type="button" id="reqClose">✕</button></form>
     </div>
     <div class="glass reqs" id="reqList" hidden></div>
+    <div class="glass reqs ib-box" id="inboxList" hidden></div>
     <div class="glass rpmenu" id="rpMenu" hidden>
       <span>⏪ <b>Повтор останніх секунд ефіру</b></span>
       <button class="btn primary" type="button" data-rp="stream">На стрім</button>
@@ -1276,6 +1307,7 @@
       <button type="button" data-g="links">🔗 <span>OBS і посилання</span></button>
       <button type="button" data-g="voice">🌻 <span>Маскот і голос</span></button>
       <button type="button" data-g="scene">🌾 <span>Сцена</span></button>
+      <button type="button" data-g="fans">📣 <span>Глядачі й анонси</span></button>
       <button type="button" data-g="zones">🎨 <span>Вигляд</span></button>
       <button type="button" data-g="keys">⌨️ <span>Кнопки й клавіші</span></button>
       <button type="button" data-g="log">📊 <span>Журнал</span></button>
@@ -1515,6 +1547,7 @@
         <div class="actions" style="margin-top:10px"><button class="btn" type="button" id="mHello">👋 Привітатися на стрімі</button></div>
         <div class="lk-row"><b>🎭 Трюк зараз</b></div>
         <div class="m-acts" id="mActs"></div>
+        <div class="m-acts" id="mActsS" hidden></div>
       </div>
 
       <div class="glass card" id="ttsBox" data-group="voice">
@@ -1563,7 +1596,9 @@
         </div>
         <div class="btns" style="margin-top:8px"><label class="btn ghost" style="cursor:pointer">📁 Завантажити свій шрифт<input type="file" id="lkFontFile" accept=".woff2,.woff,.ttf,.otf" hidden></label><button class="btn ghost" type="button" id="lkFontDel" hidden>✕ Прибрати свій</button></div>
         <div class="hint lk-h">Свій файл: .woff2, .ttf чи .otf, наприклад безкоштовний KyivType. Живе лише на твоєму ПК і показується на стрімі.</div>
-        <div class="row-switch"><div class="t"><b>❄️ Сезонні теми</b><span id="lkSeasonNow">Самі за датою: зима — сніг, Різдво — зірка й сніг, 23–25 серпня — синьо-жовта стрічка, день народження каналу — конфеті</span></div><label class="switch"><input type="checkbox" id="lkSeasonal"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>❄️ Сезонні теми</b><span id="lkSeasonNow">Самі за датою: картки, маскот і панель вбираються під пору року та свята</span></div><label class="switch"><input type="checkbox" id="lkSeasonal"><span></span></label></div>
+        <div class="lk-seasons" id="lkSeasons"></div>
+        <div class="hint lk-h">«Авто» міняє тему сама за київським календарем. Натисни будь-який сезон, щоб увімкнути його вручну, наприклад для тематичного стріму, а потім поверни «Авто».</div>
         <div class="lk-row"><b>🎂 День народження каналу</b><input class="input" type="date" id="lkBday" style="max-width:190px"><button class="btn ghost" type="button" id="lkBdayX" title="Прибрати">✕</button></div>
         <div class="row-switch"><div class="t"><b>🧵 Шеврони модерів</b><span>Вишита нашивка біля імені, що росте з кількістю дропів: 🌱 → 🌿 → 🌼 → 🌻 → ✨ → 👑</span></div><label class="switch"><input type="checkbox" id="lkRanks"><span></span></label></div>
         <div class="lk-ranks" id="lkRankList"></div>
@@ -1574,6 +1609,57 @@
         <div class="hint" style="margin:0 0 12px">Обведи мишкою чи пальцем вебку, HUD гри, міні-мапу — плашки дропів їх оминатимуть самі: стануть у найближче вільне місце. Модери бачать ці зони в передпоказі. До 8 зон, ✕ — прибрати.</div>
         <div class="zn-ed" id="znEd"><img id="znBg" alt=""><div id="znBoxes"></div></div>
         <div class="btns" style="margin-top:12px"><button class="btn ghost" type="button" id="znFrame">🎬 Оновити кадр зі стріму</button><button class="btn ghost" type="button" id="znClear">🗑 Прибрати всі</button><span class="dim" id="znSt"></span></div>
+      </div>
+
+      <div class="glass card" id="inboxBox" data-group="fans">
+        <div class="card-title">📥 Скринька глядачів <span class="sub">бали каналу → модерам</span></div>
+        <div class="hint" style="margin:0 0 12px">Глядач купує за бали нагороду й вставляє посилання на мем, картинку чи відео. Пропозиція з'являється в панелі всіх модерів, і вони одним кліком роблять із неї дроп. На екран глядачі самі нічого не виводять. Якщо модер відхиляє пропозицію, бали повертаються. Бали каналу є лише в компаньйонів і партнерів Twitch.</div>
+        <div class="row-switch"><div class="t"><b>Увімкнути скриньку</b><span id="ibSt">…</span></div><label class="switch"><input type="checkbox" id="ibOn"><span></span></label></div>
+        <div class="grid2">
+          <div><label class="lbl">Назва нагороди</label><input class="input" id="ibTitle" maxlength="45"></div>
+          <div><label class="lbl">Ціна, балів</label><input class="input" id="ibCost" type="number" min="1" step="50" inputmode="numeric"></div>
+        </div>
+        <label class="lbl">Підказка глядачу</label><input class="input" id="ibPrompt" maxlength="200">
+        <div class="grid2" style="margin-top:10px">
+          <div><label class="lbl">Пауза між пропозиціями</label><select class="input" id="ibCd"></select></div>
+          <div style="align-self:end"><button class="btn primary" type="button" id="ibSave">💾 Зберегти</button></div>
+        </div>
+        <div class="ib-err" id="ibErr" hidden></div>
+      </div>
+
+      <div class="glass card" id="tgBox" data-group="fans">
+        <div class="card-title">📣 Анонси в Telegram <span class="sub" id="tgSub"></span></div>
+        <div class="hint" style="margin:0 0 12px">Коли ти виходиш в ефір, бот сам публікує пост у твій канал чи групу: назва стріму, гра, превʼю й кнопка «Дивитись». Після стріму він переписує цей пост на «стрім завершився» з тривалістю.</div>
+        <details class="tg-how"><summary>Як підключити за 2 хвилини</summary>
+          <ol><li>У Telegram відкрий <b>@BotFather</b> → <code>/newbot</code> → придумай назву. Він дасть <b>токен</b>, скопіюй його сюди.</li>
+          <li>Додай цього бота в свій канал (або групу) <b>адміністратором</b> з правом публікувати повідомлення.</li>
+          <li>Впиши нижче <b>@назву каналу</b> (для закритого каналу — його числовий id, що починається з -100) і натисни «Перевірити».</li></ol></details>
+        <div class="row-switch"><div class="t"><b>Публікувати анонси</b><span id="tgSt">…</span></div><label class="switch"><input type="checkbox" id="tgOn"><span></span></label></div>
+        <div class="grid2">
+          <div><label class="lbl">Токен бота</label><input class="input" id="tgToken" data-secret="nocopy" autocomplete="off" spellcheck="false" placeholder="123456789:AAH…"></div>
+          <div><label class="lbl">Канал чи група</label><input class="input" id="tgChat" autocomplete="off" spellcheck="false" placeholder="@mychannel"></div>
+        </div>
+        <div class="btns" style="margin-top:10px"><button class="btn primary" type="button" id="tgSave">🔌 Зберегти й перевірити</button><button class="btn ghost" type="button" id="tgTest">✉️ Тестове повідомлення</button></div>
+        <div class="ib-err" id="tgErr" hidden></div>
+        <div class="section-h" style="margin-top:14px">Коли і як</div>
+        <div class="row-switch"><div class="t"><b>🔴 Пост, коли почався стрім</b><span>Програма перевіряє ефір щохвилини</span></div><label class="switch"><input type="checkbox" id="tgLive"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>⏳ Затримка</b><span>Щоб Twitch встиг зробити превʼю, а ти — поміняти назву стріму</span></div><select class="input" id="tgDelay" style="width:auto"></select></div>
+        <div class="row-switch"><div class="t"><b>🖼 З превʼю стріму</b><span>Кадр з ефіру над текстом. Якщо превʼю ще нема — піде просто текст</span></div><label class="switch"><input type="checkbox" id="tgPhoto"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>⚫ Переписати після стріму</b><span>Пост стане «стрім завершився», а кнопка поведе на записи</span></div><label class="switch"><input type="checkbox" id="tgEnd"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>📌 Закріпити, поки йде стрім</b><span>Бот закріпить анонс і відкріпить після стріму (потрібне право закріплювати)</span></div><label class="switch"><input type="checkbox" id="tgPin"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🔕 Без звуку</b><span>Підписники отримають пост тихо</span></div><label class="switch"><input type="checkbox" id="tgSilent"><span></span></label></div>
+        <div class="section-h" style="margin-top:14px">Текст</div>
+        <div class="hint" style="margin:0 0 8px">Підставляється само: <code>{title}</code> назва стріму, <code>{game}</code> гра, <code>{link}</code> посилання, <code>{channel}</code> канал, <code>{time}</code> час старту, <code>{duration}</code> тривалість. Перший рядок буде жирним.</div>
+        <label class="lbl">Коли почався стрім</label><textarea class="input" id="tgLiveText" rows="5" maxlength="900"></textarea>
+        <label class="lbl" style="margin-top:8px">Після стріму</label><textarea class="input" id="tgEndText" rows="3" maxlength="900"></textarea>
+        <div class="grid2" style="margin-top:8px"><div><label class="lbl">Кнопка під постом</label><input class="input" id="tgBtn" maxlength="40" placeholder="порожньо — без кнопки"></div>
+          <div style="align-self:end"><div class="btns"><button class="btn primary" type="button" id="tgSaveText">💾 Зберегти текст</button><button class="btn ghost" type="button" id="tgReset" title="Повернути стандартний текст">↺</button></div></div></div>
+        <div class="tg-pv" id="tgPv"></div>
+        <div class="section-h" style="margin-top:14px">Надіслати зараз</div>
+        <div class="btns"><button class="btn" type="button" id="tgNow">📣 Анонс стріму зараз</button></div>
+        <label class="lbl" style="margin-top:10px">Свій пост, наприклад заздалегідь</label>
+        <textarea class="input" id="tgCustom" rows="3" maxlength="3500" placeholder="Сьогодні о 20:00 проходимо фінального боса! Приходьте 🌻"></textarea>
+        <div class="btns" style="margin-top:8px"><button class="btn" type="button" id="tgCustomSend">✈️ Опублікувати</button></div>
       </div>
 
       <div class="glass card diagbox" id="diagBox" data-group="diag">
@@ -1649,6 +1735,7 @@
   const svg = n => (window.MDStitch && MDStitch.icon(n)) || svgLine(n);
   // ═════ 🌐 Мова / Language ═════
   const I18N = { en: {"панель модерів": "moderators' panel", "стрімер": "streamer", "модератор": "moderator", "Повернутися до налаштувань": "Back to settings", "Налаштування": "Settings", "Чат модерів": "Mod chat", "Твій колір на плашці «від кого»": "Your colour on the “from” label", "Повернути колір з Twitch": "Reset to the Twitch colour", "Вийти": "Exit", "Сервіс ще не запущено": "Service not running yet", "Стрімер має відкрити програму на своєму комп'ютері і розблокувати її. Спробуй трохи пізніше.": "The streamer needs to open the app on their computer and unlock it. Try again a little later.", "Оновити": "Refresh", "Мітка": "Marker", "Скрін": "Snapshot", "Маскот": "Mascot", "Сказати": "Say", "Рація": "Walkie", "Репетиція": "Rehearsal", "Паніка": "Panic", "Поставити мітку в записі стріму (для нарізок)": "Mark the stream recording (for clips)", "Скрін того, що зараз на стрімі → у чат модерів": "Snapshot of what's live now → to the mod chat", "Показати / сховати маскота-соняшника на стрімі": "Show / hide the sunflower mascot on stream", "Маскот-соняшник скаже твій текст на стрімі": "The sunflower mascot says your text on stream", "Затисни й говори: стрімер чує тебе наживо, глядачі — ні": "Hold and talk: the streamer hears you live, viewers don't", "Режим репетиції: усе, що надсилаєш, іде в тренувальне вікно, а не на стрім": "Rehearsal mode: everything you send goes to a practice window, not to the stream", "НЕГАЙНО прибрати все з екрана: дроп, малюнки, маскота. Для надзвичайних випадків": "Instantly clear everything from the screen: drop, drawings, mascot. For emergencies", "Хто зараз у панелі": "Who's in the panel now", "⏸ Стрімер тимчасово вимкнув показ. Надіслати поки не вийде.": "⏸ The streamer has paused display. You can't send for now.", "🚨 Паніка: екран очищено, нове притримано": "🚨 Panic: screen cleared, new items held", "✅ Відновити показ": "✅ Resume display", "🎭 Режим репетиції — усе, що ти надсилаєш, іде у тренувальне вікно, на стрім нічого не потрапляє": "🎭 Rehearsal mode — everything you send goes to a practice window; nothing reaches the stream", "🔎 Шукати всюди: картинки, GIF, YouTube, кліпи каналу…": "🔎 Search everywhere: images, GIFs, YouTube, channel clips…", "Знайти": "Search", "Картинка": "Image", "Відео": "Video", "Аудіо": "Audio", "Текст": "Text", "Стаття": "Article", "Малювати": "Draw", "Улюблене": "Favourites", "або посилання": "or a link", "або свій файл / посилання": "or your own file / link", "Можна вставити скрін з буфера: просто натисни": "You can paste a screenshot from the clipboard: just press", "будь-де на сторінці.": "anywhere on the page.", "YouTube, Twitch, Vimeo, TikTok, Streamable або .mp4": "YouTube, Twitch, Vimeo, TikTok, Streamable or .mp4", "Відтворення": "Playback", "Почати з (хв:сек)": "Start at (min:sec)", "Без звуку": "Muted", "Відео піде беззвучно": "The video plays without sound", "YouTube (тільки звук) або .mp3 / .ogg / .wav": "YouTube (audio only) or .mp3 / .ogg / .wav", "🎙 Записати голосове": "🎙 Record a voice clip", "🎵 Назва треку": "🎵 Track title", "визначиться автоматично": "detected automatically", "Виконавець": "Artist", "необов'язково": "optional", "Назва і виконавець підтягуються з тегів MP3 або з YouTube. Можна змінити вручну.": "Title and artist are pulled from MP3 tags or YouTube. You can edit them by hand.", "⚡ Шаблони": "⚡ Templates", "· клік — вставити, подвійний клік — одразу на стрім": "· click to insert, double-click to send to the stream", "Заголовок": "Title", "Напр.: Підказка до боса": "e.g. Boss hint", "Що треба пояснити стрімеру…": "What to explain to the streamer…", "🗣 Озвучити голосом": "🗣 Read aloud", "Голос": "Voice", "▶ Прослухати": "▶ Preview", "Прослухати, як звучатиме": "Preview how it will sound", "💾 Зберегти як шаблон": "💾 Save as a template", "Шаблони спільні для всіх модерів": "Templates are shared by all mods", "Посилання на статтю / сторінку": "Link to an article / page", "Як показати": "How to show", "📄 Сторінка з картинками": "📄 Page with images", "🗂 Картка (заголовок + опис)": "🗂 Card (title + description)", "«Сторінка» — справжній вигляд сайту, який плавно гортається вниз під час показу.": "“Page” is the real look of the site, scrolling smoothly down while shown.", "Свій заголовок (інакше візьметься зі сторінки)": "Custom title (otherwise taken from the page)", "Свій опис (необов'язково)": "Custom description (optional)", "Малюй просто в передпоказі": "Draw right in the preview", "праворуч": "on the right", "нижче": "below", ": під ним видно стрім (із затримкою в кілька секунд). Стрілки, кола й підписи з'являються поверх гри.": ": the stream shows underneath it (a few seconds delayed). Arrows, circles and labels appear over the game.", "Інструмент": "Tool", "✏️ Олівець": "✏️ Pen", "🖍 Маркер": "🖍 Highlighter", "➜ Стрілка": "➜ Arrow", "◯ Коло": "◯ Circle", "▭ Рамка": "▭ Box", "🔤 Текст": "🔤 Text", "Колір": "Colour", "Товщина": "Thickness", "Тонка": "Thin", "Середня": "Medium", "Товста": "Thick", "Скільки тримати на екрані": "How long to keep it on screen", "5 секунд": "5 seconds", "10 секунд": "10 seconds", "20 секунд": "20 seconds", "15 секунд": "15 seconds", "30 секунд": "30 seconds", "1 хвилина": "1 minute", "2 хвилини": "2 minutes", "5 хвилин": "5 minutes", "Поки не зітруть": "Until erased", "⚡ Наживо": "⚡ Live", "Кожна лінія одразу йде на стрім. Вимкни, щоб спершу намалювати все, а тоді показати разом": "Each line goes to the stream at once. Turn it off to draw everything first, then show it together", "📺 Стрім під малюнком": "📺 Stream under the drawing", "Плеєр Twitch у передпоказі, щоб влучати куди треба": "A Twitch player in the preview so you aim where you need to", "↶ Скасувати": "↶ Undo", "🧽 Стерти мої": "🧽 Erase mine", "🧹 Стерти все": "🧹 Erase all", "⛶ На весь екран": "⛶ Fullscreen", "✕ Прибрати скрін з фону": "✕ Remove the background snapshot", "Натисни ⭐ біля будь-чого в «Нещодавніх», щоб зберегти сюди. Тут вибери, що показати, і тисни «Показати на стрімі».": "Tap ⭐ next to anything in “Recent” to save it here. Then pick what to show and press “Show on stream”.", "🔎 Фільтр за назвою…": "🔎 Filter by name…", "Оформлення": "Appearance", "💬 Пояснення для стрімера": "💬 Note for the streamer", "Напр.: ось як пройти цю загадку": "e.g. here's how to solve this puzzle", "Де показати": "Where to show", "Лівий верхній кут": "Top-left", "Згори": "Top", "Правий верхній кут": "Top-right", "Ліворуч": "Left", "По центру": "Centre", "Праворуч": "Right", "Лівий нижній кут": "Bottom-left", "Знизу": "Bottom", "Правий нижній кут": "Bottom-right", "Авто": "Auto", "Розмір на екрані": "On-screen size", "🖼 Рамка": "🖼 Frame", "Відправника завжди видно в історії": "The sender is always visible in history", "Повна": "Full", "Рамка і «від кого»": "Frame and “from”", "Без імені": "No name", "Рамка без шапки «від кого»": "Frame without the “from” header", "Без рамки": "No frame", "Тільки сам контент: без рамки, фону й підпису": "Content only: no frame, background or caption", "✨ Ефект появи": "✨ Reveal effect", "Авто (під позицію)": "Auto (by position)", "Ковзання з краю": "Slide from the edge", "Поп з відскоком": "Pop with a bounce", "3D-фліп": "3D flip", "Кіно-зум": "Cinematic zoom", "Розгортання": "Unfold", "Глітч": "Glitch", "Без ефекту": "No effect", "Скільки показувати": "How long to show", "Поки не приберуть": "Until removed", "👁 Передпоказ": "👁 Preview", "так це виглядатиме на стрімі": "this is how it'll look on stream", "Програти ефект ще раз": "Play the effect again", "Додай щось ліворуч, і тут з'явиться передпоказ": "Add something on the left and the preview will appear here", "✋ Перетягни плашку": "✋ Drag the card", "мишкою": "with the mouse", "пальцем": "with your finger", "куди треба · тягни жовтий кутик ↘, щоб змінити розмір": "wherever you need · drag the yellow corner ↘ to resize", "Очистити": "Clear", "Очистити форму": "Clear the form", "Показати на стрімі": "Show on stream", "Не піде на стрім: стрімер побачить і почує це тільки у своєму вікні «Тільки для тебе»": "Won't go to the stream: the streamer sees and hears this only in their “Just for you” window", "🔒 Тільки для стрімера (не на стрім)": "🔒 Streamer only (not on stream)", "Покаже одразу, замінивши те, що зараз на екрані, і не чекатиме черги": "Shows at once, replacing what's on screen, without waiting in the queue", "⚡ Одразу, повз чергу": "⚡ Now, skip the queue", "Ctrl + Enter — швидко надіслати": "Ctrl + Enter — send quickly", "На екрані нічого": "Nothing on screen", "Тут буде видно, що зараз показується": "Shows what's currently on screen", "✕ Прибрати": "✕ Remove", "🎭 Репетиція": "🎭 Rehearsal", "тренуйся — на стрім не йде": "practice — not sent to the stream", "Усе, що надсилаєш і малюєш зараз, показується тут, а не на стрімі. Зручно вчити нових модерів.": "Everything you send and draw now shows here, not on the stream. Handy for training new mods.", "🔄 Нотатка зміни": "🔄 Shift note", "✏️ Змінити": "✏️ Edit", "Лиши нотатку наступній зміні: що пильнувати, плани на стрім…": "Leave a note for the next shift: what to watch for, plans for the stream…", "Зберегти": "Save", "Скасувати": "Cancel", "🔒 Тільки для тебе": "🔒 Just for you", "на стрімі цього немає": "this is not on the stream", "📋 Черга": "📋 Queue", "⏸ Пауза": "⏸ Pause", "Прибрати все з черги": "Clear the whole queue", "⏸ Черга на паузі: нове чекає, поки стрімер не продовжить": "⏸ Queue paused: new items wait until the streamer resumes", "Порожньо. Якщо на екрані вже щось є, нове стане сюди й покажеться слідом.": "Empty. If something's already on screen, new items land here and show next.", "🤫 Чат модерів": "🤫 Mod chat", "глядачі не бачать": "viewers can't see it", "Напиши модерам…": "Message the mods…", "Enter — надіслати, Shift+Enter — новий рядок": "Enter — send, Shift+Enter — new line", "📱 Застосунок і сповіщення": "📱 App & notifications", "📲 Встановити": "📲 Install", "💬 Чат модерів": "💬 Mod chat", "Нові повідомлення від модерів": "New messages from mods", "🔔 Усе інше": "🔔 Everything else", "Дропи, черга, пауза, вимкнення прийому": "Drops, queue, pause, intake off", "🔔 Надіслати тестове": "🔔 Send a test", "🕘 Нещодавні": "🕘 Recent", "↻ — показати ще раз": "↻ — show again", "📋 Скопійовано": "📋 Copied", "Не вдалося скопіювати": "Couldn't copy", "🔄 Нотатку збережено": "🔄 Shift note saved", "Нотатку очищено": "Shift note cleared", "Права змінено, оновлюю панель…": "Permissions changed, reloading the panel…", "Відпусти, щоб додати 🌻": "Drop to add 🌻", "На екрані нічого · черга на паузі": "Nothing on screen · queue paused", "Зачекай": "Wait", "с": "s", "⏸ Призупинено": "⏸ Paused", "⚡ Малюй — одразу на стрімі": "⚡ Draw — straight to the stream", "Показати малюнок": "Show the drawing", "🔒 Надіслати стрімеру": "🔒 Send to the streamer", "Надсилаю…": "Sending…", "🎛 Налаштування дропу": "🎛 Drop settings", "Приймати від модерів": "Accept from mods", "Вимкни, якщо зараз не до того": "Turn off when it's not a good time", "Кулдаун за замовчуванням": "Default cooldown", "Пауза між надсиланнями для кожного модера": "Pause between sends for each mod", "💬 Команди в чаті Twitch": "💬 Twitch chat commands", "Модери пишуть": "Mods type", "або": "or", "текст, а": "text, and", "прибирає з екрана ·": "removes it from the screen ·", "!drop посилання": "!drop link", "!drop текст": "!drop text", "🚫 Без російського контенту в пошуку": "🚫 No Russian content in search", "Ховає результати російською та з російських сайтів": "Hides results in Russian and from Russian sites", "🔔 Звук сповіщення": "🔔 Notification sound", "Де грати": "Where to play", "В оверлеї OBS (чують і глядачі)": "In the OBS overlay (viewers hear it too)", "Тільки в цій панелі (чую лише я)": "Only in this panel (only I hear it)", "І там, і там": "Both", "Вимкнено": "Off", "Звук": "Sound", "Дзвіночок": "Chime", "Пінг": "Ping", "Поп": "Pop", "Арфа": "Harp", "Дзвін": "Bell", "Увага!": "Alert!", "Прослухати": "Preview", "Гучність": "Volume", "Звучить щоразу, коли модер щось показує. Так ти точно помітиш.": "Plays every time a mod shows something, so you won't miss it.", "Посилання для OBS → Browser Source (1920×1080)": "Link for OBS → Browser Source (1920×1080)", "Копіювати": "Copy", "🔒 Вікно «Тільки для тебе» → OBS: Docks → Custom Browser Docks": "🔒 “Just for you” window → OBS: Docks → Custom Browser Docks", "Сюди приходить те, що модери надіслали з галочкою «🔒 Тільки для стрімера». На стрім не йде. Те саме вікно є і в цій панелі.": "This receives what mods send with “🔒 Streamer only” ticked. It doesn't go to the stream. The same window is in this panel.", "Посилання для модерів": "Link for mods", "⚙️ Налаштування": "⚙️ Settings", "Очистити історію": "Clear history", "👥 Модератори": "👥 Moderators", "Додати за логіном Twitch, напр. friend_123": "Add by Twitch login, e.g. friend_123", "+ Дати доступ": "+ Grant access", "Увійти через Twitch і підтягнути список модерів каналу": "Sign in via Twitch and pull the channel's mod list", "🔄 Підтягнути з Twitch": "🔄 Pull from Twitch", "або будь-яка кнопка, що вміє відкрити посилання": "or any button that can open a link", "У Stream Deck: дія": "In Stream Deck: action", ", встав посилання й увімкни": ", paste the link and enable", ", щоб не відкривався браузер. Посилання працюють лише на цьому ПК.": ", so no browser opens. Links work only on this PC.", "🔑 Новий ключ": "🔑 New key", "(старі посилання перестануть працювати)": "(old links will stop working)", "🌻 Маскот": "🌻 Mascot", "соняшник у кутку стріму": "a sunflower in the corner of the stream", "Показувати маскота": "Show the mascot", "Живе в кутку, радіє дропам, засинає, коли прийом вимкнено або черга на паузі": "Lives in the corner, cheers at drops, falls asleep when intake is off or the queue is paused", "Куток": "Corner", "↙ Ліворуч": "↙ Left", "↘ Праворуч": "↘ Right", "Розмір": "Size", "Радіє новим дропам": "Cheers at new drops", "Підстрибує й махає, коли щось з'являється; показує на малюнки модерів": "Jumps and waves when something appears; points at mods' drawings", "Модери можуть показувати й ховати": "Mods can show and hide it", "Кнопка «🌻 Маскот» у рядку під шапкою в усіх модерів. Куток, розмір і голос — тільки ти": "A “🌻 Mascot” button appears under the header for all mods. Corner, size and voice stay yours only", "Говорить голосом": "Speaks aloud", "Модери кнопкою «🌻 Сказати» — маскот промовляє голосом з «Озвучки»": "Mods use the “🌻 Say” button — the mascot speaks with the text-to-speech voice", "👋 Привітатися на стрімі": "👋 Say hi on stream", "🗣 Озвучка": "🗣 Text-to-speech", "українські голоси, безкоштовно": "Ukrainian voices, free", "Голос за замовчуванням": "Default voice", "Швидкість": "Speed", "Повільно": "Slow", "Звичайно": "Normal", "Швидко": "Fast", "💬 Озвучувати": "💬 Read aloud", "з чату": "from chat", "Текстові команди модерів з чату Twitch читатимуться вголос на стрімі": "Mods' text commands from Twitch chat will be read aloud on stream", "🤫 Читати мені чат модерів": "🤫 Read me the mod chat", "Нові повідомлення модерів звучать тільки у вікні «Тільки для тебе» (не на стрімі)": "New mod messages sound only in the “Just for you” window (not on stream)", "🔗 Twitch і OBS": "🔗 Twitch & OBS", "для міток і скрінів": "for markers and snapshots", "🔖 Мітки в записі стріму": "🔖 Markers in the stream recording", "🔗 Підключити Twitch": "🔗 Connect Twitch", "Відключити": "Disconnect", "📸 OBS WebSocket (скрін моменту)": "📸 OBS WebSocket (moment snapshot)", "В OBS:": "In OBS:", "Інструменти → Налаштування сервера WebSocket": "Tools → WebSocket Server Settings", "→ увімкни сервер, натисни «Показати дані підключення» і скопіюй пароль сюди.": "→ enable the server, click “Show Connect Info” and copy the password here.", "Пароль WebSocket": "WebSocket password", "Зберегти й перевірити": "Save and test", "⌨️ Гарячі клавіші": "⌨️ Hotkeys", "працюють навіть у грі": "work even in-game", "Натисни на поле й затисни комбінацію: Ctrl, Alt, Shift або Win + клавіша. ✕ вимикає. Клавіші ловить сама програма на цьому ПК, тож панель можна закрити.": "Click a field and press a combo: Ctrl, Alt, Shift or Win + key. ✕ turns it off. The app itself catches keys on this PC, so you can close the panel.", "📊 Журнал і статистика": "📊 Log & stats", "Очистити журнал": "Clear the log", "Хто скільки надіслав": "Who sent how much", "🔎 Пошук у журналі…": "🔎 Search the log…", "Усі типи": "All types", "Картинки": "Images", "Статті": "Articles", "Усі модери": "All mods", "🌻 створено": "🌻 created by", "Передпоказ": "Preview", "без кулдауну": "no cooldown", "хв": "min", "щойно": "just now", "хв тому": "min ago", "год тому": "h ago", "з": "since", "востаннє": "last", "сьогодні": "today", "за замовч.": "default", "5 хв": "5 min", "15 хв": "15 min", "30 хв": "30 min", "1 год": "1 h", "3 год": "3 h", "12 год": "12 h", "⏸ Пауза…": "⏸ Pause…", "Прибрати з екрана": "Remove from screen", "Поточне зникає, далі йде черга": "The current one disappears, the queue continues", "Сховати все": "Hide everything", "Прибрати з екрана й поставити чергу на паузу": "Remove from screen and pause the queue", "Пауза / продовжити чергу": "Pause / resume the queue", "Нове чекає, поки не продовжиш": "New items wait until you resume", "Прийом від модерів": "Mod intake", "Увімкнути або вимкнути": "Enable or disable", "Очистити чергу": "Clear the queue", "Прибрати все, що чекає": "Clear everything waiting", "Стерти малюнки": "Erase drawings", "Прибрати всі малюнки модерів з екрана": "Clear all mods' drawings from the screen", "Пауза / продовжити": "Pause / resume", "Пауза": "Pause", "Продовжити": "Resume", "Прийом увімк./вимк.": "Intake on/off", "Прийом увімкнути": "Intake on", "Прийом вимкнути": "Intake off", "не задано": "not set", "Жодної комбінації не задано": "No combo set", "Глобальні гарячі клавіші працюють лише на Windows. Посилання для Stream Deck нижче працюють усюди.": "Global hotkeys work only on Windows. The Stream Deck links below work everywhere.", "усього показів": "total shows", "модерів надсилали": "mods sent", "через чат": "via chat", "Поки нічого": "Nothing yet", "Twitch-мод": "Twitch mod", "доступ дано вручну": "access granted manually", "⛔ доступ забрано": "⛔ access revoked", "не модер": "not a mod", "онлайн": "online", "Кулдаун цього модера": "This mod's cooldown", "Колір плашки (вибраний вручну — модер може змінити його й сам)": "Label colour (set manually — the mod can change it too)", "Колір плашки (з ніка в чаті Twitch). Натисни, щоб змінити": "Label colour (from the Twitch chat nick). Click to change", "Колір плашки: стандартний жовтий. Натисни, щоб вибрати": "Label colour: default yellow. Click to choose", "Повернути стандартний": "Reset to default", "Призупинити": "Pause", "▶ Зняти паузу": "▶ Unpause", "⭐ Супер ✓": "⭐ Super ✓", "☆ Супер": "☆ Super", "Супер-модератор: має доступ до налаштувань. Натисни, щоб зняти": "Super-mod: has access to settings. Click to revoke", "Дати доступ до налаштувань стріму (без ключів і керування людьми)": "Grant access to stream settings (no keys, no managing people)", "Забрати доступ": "Remove access", "Дати доступ": "Grant access", "Прибрати зі списку": "Remove from list", "Показати тільки цього модера": "Show only this mod", "Клацни — і він порадіє": "Click and it will cheer", "Права супер-модератора знято": "Super-mod access revoked", "⏭ Прибрано з екрана": "⏭ Removed from screen", "🙈 Сховано, черга на паузі": "🙈 Hidden, queue paused", "⏯ Пауза черги перемкнута": "⏯ Queue pause toggled", "⏸ Черга на паузі": "⏸ Queue paused", "▶ Черга продовжується": "▶ Queue resumed", "🧹 Чергу очищено": "🧹 Queue cleared", "🔀 Прийом від модерів перемкнуто": "🔀 Mod intake toggled", "✅ Прийом увімкнено": "✅ Intake on", "⛔ Прийом вимкнено": "⛔ Intake off", "🧹 Малюнки стерто": "🧹 Drawings erased", "Показ вимкнено": "Display off", "Зараз на екрані": "On screen now", "Оверлей онлайн": "Overlay online", "Оверлей офлайн": "Overlay offline", "Сховати": "Hide", "кулдаун": "cooldown", "ти тут сам(а)": "you're here alone", "Перетягни картинку": "Drag an image", "Перетягни гіфку": "Drag a GIF", "Перетягни відео": "Drag a video", "Перетягни аудіофайл": "Drag an audio file", "Натисни, щоб вибрати картинку": "Click to choose an image", "Натисни, щоб вибрати гіфку": "Click to choose a GIF", "Натисни, щоб вибрати відео": "Click to choose a video", "Натисни, щоб вибрати аудіофайл": "Click to choose an audio file", "або натисни, щоб вибрати": "or click to choose", "до": "up to", "МБ": "MB", "🔗 Google відкрито у вікні поруч.": "🔗 Google opened in a side window.", "Клацни правою кнопкою по картинці →": "Right-click an image →", "«Копіювати адресу зображення»": "“Copy image address”", "(для GIF) або": "(for GIFs) or", "«Копіювати зображення»": "“Copy image”", ", потім повернись сюди — вставлю сам. Можна й просто перетягнути картинку сюди.": ", then come back here — I'll paste it. You can also just drag an image here.", "📋 Вставити з буфера": "📋 Paste from clipboard", "Показати ще": "Show more", "Twitch-кліпи": "Twitch clips", "Вже в улюбленому": "Already in favourites", "Зберегти в улюблене": "Save to favourites", "Твій колір на плашці «від кого» (вибраний тобою)": "Your “from” label colour (chosen by you)", "Твій колір на плашці: з ніка в чаті Twitch. Натисни, щоб змінити": "Your label colour: from the Twitch chat nick. Click to change", "🔎 Пошук картинок…": "🔎 Search images…", "🔎 Пошук GIF… (порожньо — популярні)": "🔎 Search GIFs… (empty — trending)", "🔎 Пошук на YouTube…": "🔎 Search YouTube…", "🔎 Пошук пісні на YouTube Music…": "🔎 Search a song on YouTube Music…", "🔎 Фільтр кліпів за назвою чи автором…": "🔎 Filter clips by title or author…", "Відкрити Google у вікні поруч — скопійована там картинка сама потрапить сюди": "Open Google in a side window — an image copied there lands here automatically", "Сховати маскота-соняшника зі стріму": "Hide the sunflower mascot from the stream", "Показати маскота-соняшника на стрімі": "Show the sunflower mascot on the stream", "Мітки вимкнені: стрімер ще не підключив Twitch (Налаштування дропу → Twitch і OBS)": "Markers off: the streamer hasn't connected Twitch yet (Drop settings → Twitch & OBS)", "Скріни вимкнені: OBS не підключено (Налаштування дропу → Twitch і OBS)": "Snapshots off: OBS isn't connected (Drop settings → Twitch & OBS)", "Авто: правий нижній кут, впритул": "Auto: bottom-right, flush", "Авто: як задано в OBS (зазвичай центр)": "Auto: as set in OBS (usually centre)", "Впритул до краю екрана": "Flush to the screen edge", "📝 Чернетка: натисни «Показати малюнок»": "📝 Draft: press “Show the drawing”", "Наживо: зникне через": "Live: disappears in", "— (поки не зітруть)": "— (until erased)", "Встанови Mod Drop": "Install Mod Drop", "Іконка на екрані, повний екран, сповіщення": "Home-screen icon, fullscreen, notifications", "Меню браузера ⋮ → «Встановити застосунок» або «Додати на головний екран»": "Browser menu ⋮ → “Install app” or “Add to Home Screen”", "Нові дропи від модерів (і «тільки тобі»), дропи з чату": "New drops from mods (incl. “just for you”), chat drops", "Твій дроп на екрані, пауза, стрімер вимкнув / увімкнув прийом": "Your drop on screen, pause, streamer turned intake off / on", "Сповіщення заборонені для цього сайту. Дозволь їх у налаштуваннях браузера / телефону": "Notifications are blocked for this site. Allow them in your browser / phone settings", "Твій колір на плашці: стандартний жовтий. Натисни, щоб вибрати": "Your label colour: default yellow. Click to choose", "Повернути стандартний жовтий": "Reset to default yellow", "Свій колір": "Custom colour", "Стрім": "Stream", "Олівець": "Pen", "Стрілка": "Arrow", "Коло": "Circle", "Скасувати (Ctrl+Z)": "Undo (Ctrl+Z)", "На весь екран / назад": "Fullscreen / back", "Тягни, щоб змінити розмір": "Drag to resize", "Тільки для тебе": "Just for you", "Видалити": "Delete", ", куди треба · тягни жовтий кутик ↘, щоб змінити розмір": ", wherever you need · drag the yellow corner ↘ to resize", "Стрімер призупинив тобі надсилання до": "The streamer paused your sending until", "ти": "you", "немає зв'язку з чатом": "no connection to chat", "пробую ще": "trying again", "слухаю": "listening to", "🎙 Остап": "🎙 Ostap", "🎙 Поліна": "🎙 Polina", "— ✅ працюють (потрібен інтернет)": "— ✅ working (needs internet)", "— ⚠️ модуль Edge ще не встановлено (онови програму)": "— ⚠️ the Edge module isn't installed yet (update the app)", "— ⚠️ зараз не відповідають, тимчасово говорить Piper": "— ⚠️ not responding right now, Piper is speaking temporarily", "— не встановлено. Голос гірший, зате працює без інтернету й не залежить від Microsoft": "— not installed. Lower quality, but works offline and doesn't depend on Microsoft", ", а": ", and", "⏱ без кулдауну": "⏱ no cooldown", "⚠️ Оверлей зараз не відкритий в OBS": "⚠️ The overlay isn't open in OBS right now", "Оверлей відкритий в OBS": "Overlay open in OBS", "з доступом:": "with access:", "онлайн:": "online:", "✅ Підключено: модери ставлять мітки кнопкою 🔖, а ти знаходиш їх у менеджері відео Twitch (Highlighter / Stream Markers)": "✅ Connected: mods set markers with the 🔖 button, and you find them in Twitch's video manager (Highlighter / Stream Markers)", "Модери зможуть одним кліком позначати класні моменти для нарізок. Потрібен одноразовий дозвіл Twitch «керування трансляцією».": "Mods will be able to mark great moments for clips with one click. Needs a one-time Twitch “manage broadcast” permission.", "✅ працюють (потрібен інтернет)": "✅ working (needs internet)", "⚠️ модуль Edge ще не встановлено (онови програму)": "⚠️ the Edge module isn't installed yet (update the app)", "⚠️ зараз не відповідають, тимчасово говорить Piper": "⚠️ not responding right now, Piper is speaking temporarily", "не встановлено. Голос гірший, зате працює без інтернету й не залежить від Microsoft": "not installed. Lower quality, but works offline and doesn't depend on Microsoft", "⬇️ Встановити запасний голос (~100 МБ)": "⬇️ Install the backup voice (~100 MB)", "🎙 Остап і Поліна (Edge)": "🎙 Ostap & Polina (Edge)", "💾 Запасний Piper (офлайн)": "💾 Backup Piper (offline)", "вимкнено": "off", "⏳ підключаюсь до чату…": "⏳ connecting to chat…", "Нотатки немає. Натисни «Змінити», щоб лишити повідомлення наступній зміні.": "No note yet. Click “Edit” to leave a message for the next shift.", "Показати": "Show", "Вимкнути": "Turn off", "Показати ще раз": "Show again", "↻ Показано знову": "↻ Shown again", "картинка": "image", "гіфка": "GIF", "відео": "video", "аудіо": "audio", "повідомлення": "message", "стаття": "article", "від": "from"} };
+  Object.assign(I18N.en, {"❄️ Зима": "❄️ Winter", "🎄 Різдво й Новий рік": "🎄 Christmas & New Year", "💘 День закоханих": "💘 Valentine's Day", "🌸 Весна": "🌸 Spring", "🥚 Великдень": "🥚 Easter", "🪡 День вишиванки": "🪡 Vyshyvanka Day", "☀️ Літо": "☀️ Summer", "💙💛 День Незалежності": "💙💛 Independence Day", "🍂 Осінь": "🍂 Autumn", "🎃 Хелловін": "🎃 Halloween", "🎂 День народження каналу": "🎂 Channel birthday", "Авто": "Auto", "Зараз": "Now", "вручну": "manual", "за календарем зараз цей": "the calendar says this one now", "Самі за датою: картки, маскот і панель вбираються під пору року та свята": "By date: cards, mascot and panel dress up for the season and holidays", "«Авто» міняє тему сама за київським календарем. Натисни будь-який сезон, щоб увімкнути його вручну, наприклад для тематичного стріму, а потім поверни «Авто».": "“Auto” switches the theme by the Kyiv calendar. Tap any season to turn it on manually, e.g. for a themed stream, then switch back to “Auto”.", "Глядачі й анонси": "Viewers & announcements", "Пропозиції глядачів": "Viewer suggestions", "за бали каналу · відхилені повертають бали": "for channel points · rejected ones are refunded", "▶ В дроп": "▶ To drop", "Відхилити пропозицію й повернути глядачу бали?": "Reject the suggestion and refund the viewer's points?", "✕ Відхилено, бали повернуто": "✕ Rejected, points refunded", "✓ Позначено переглянутим": "✓ Marked as seen", "Від глядача": "From viewer", "📥 Вставлено — глянь передпоказ і надсилай": "📥 Inserted — check the preview and send", "Вставити в дроп — далі передпоказ і надсилання як завжди": "Insert into a drop — then preview and send as usual", "Переглянуто, без дропу (бали не повертаються)": "Seen, no drop (points are not refunded)", "Відхилити й повернути глядачу бали": "Reject and refund the viewer's points", "Без паузи": "No cooldown", "Спершу підключи Twitch у «OBS і посилання»": "Connect Twitch in “OBS & links” first", "Натисни ще раз «Підключити Twitch» в «OBS і посилання» — додався дозвіл на нагороди за бали": "Press “Connect Twitch” in “OBS & links” again — a channel-points rewards permission was added", "Вимкнено — нагорода на Twitch схована": "Off — the reward is hidden on Twitch", "Працює: глядачі бачать нагороду в балах каналу": "On: viewers see the reward in channel points", "чекають": "waiting", "Створюю нагороду…": "Creating the reward…", "одразу": "right away", "хв": "min", "📣 Анонси увімкнено": "📣 Announcements on", "Анонси вимкнено": "Announcements off", "Бот": "Bot", "✉️ Тестове повідомлення надіслано": "✉️ Test message sent", "Опублікувати анонс стріму в Telegram зараз?": "Post the stream announcement to Telegram now?", "📣 Анонс опубліковано": "📣 Announcement posted", "Напиши текст анонсу": "Write the announcement text", "Опублікувати цей пост у Telegram?": "Post this to Telegram?", "✈️ Пост опубліковано": "✈️ Posted", "Назва стріму": "Stream title", "Гра": "Game", "превʼю стріму": "stream preview", "збережено — встав новий, щоб замінити": "saved — paste a new one to replace", "Додай токен бота й канал нижче": "Add the bot token and channel below", "Вкажи канал чи групу": "Enter a channel or group", "📣 Анонс цього стріму вже опубліковано": "📣 This stream's announcement is posted", "Чекаю на старт стріму": "Waiting for the stream to start", "Автоматичний пост вимкнено — можна публікувати вручну": "Auto post is off — you can post manually", "❄️ Сніжка": "❄️ Snowball", "❄️ Ловить сніжинку": "❄️ Catches a snowflake", "⭐ Колядує": "⭐ Carols", "🎁 Подарунок": "🎁 Gift", "🐦 Пташка": "🐦 Bird", "🌈 Веселка": "🌈 Rainbow", "🍦 Морозиво": "🍦 Ice cream", "🪭 Віяло": "🪭 Fan", "🍂 Листочок": "🍂 Leaf", "☂️ Парасолька": "☂️ Umbrella", "🎃 Бу!": "🎃 Boo!", "💘 Валентинка": "💘 Valentine", "🥚 Навбитки": "🥚 Egg tapping", "💙💛 Прапор": "💙💛 Flag", "🪡 Вишиванка": "🪡 Vyshyvanka", "🎂 Торт": "🎂 Cake"});
   Object.assign(I18N.en, {
     "⏳ Смужка відліку на дропах": "⏳ Countdown bar on drops",
     "Тонка смужка внизу показує, скільки дроп ще висітиме. У відео «до кінця» — скільки лишилось": "A thin bar at the bottom shows how long a drop stays. For “until the end” videos — how much is left",
@@ -1876,6 +1963,8 @@
       initPrivateView();
       initLink();
       initMascotCfg();
+      initInboxCfg();
+      initTg();
       $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
       $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
     } else if (me.super) {
@@ -1992,6 +2081,7 @@
     es.addEventListener('tchatme', e => { TC.me = JSON.parse(e.data); if (TC.loaded) tcDrawMe(); });
     es.addEventListener('talk', e => onTalk(JSON.parse(e.data)));
     es.addEventListener('request', e => onRequest(JSON.parse(e.data)));
+    es.addEventListener('inbox', e => onInbox(JSON.parse(e.data)));
     es.addEventListener('draw', e => { const d = JSON.parse(e.data); dSent.set(d.id, d); drawSentLayer(); });
     es.addEventListener('drawremove', e => { dSent.delete(JSON.parse(e.data).id); drawSentLayer(); });
     es.addEventListener('drawclear', e => { const l = JSON.parse(e.data).login; for (const [id, d] of dSent) if (!l || d.by.login === l) dSent.delete(id); drawSentLayer(); });
@@ -2010,6 +2100,7 @@
   function render(s) {
     st = s;
     try { drawSunflower(s); } catch {}
+    try { drawPanelSeason(s); } catch {}
     try { drawStreamView(); } catch {}
     try { if (me && me.role === 'broadcaster') { drawAlerts(s); drawScene(s); } } catch {}
     try { if ($('credBtn')) $('credBtn').classList.toggle('on', !!(s.scene && s.scene.credits)); } catch {}
@@ -2047,6 +2138,9 @@
     renderQuick(s);
     renderPanicNote(s);
     renderRequests(s);
+    try { renderInbox(s); } catch (e) { console.warn(e); }
+    try { if (me && me.role === 'broadcaster') drawInboxCfg(s); } catch (e) { console.warn(e); }
+    try { if (me && me.role === 'broadcaster') drawTg(s); } catch (e) { console.warn(e); }
     $('mascotBtn').hidden = !s.mascotOn;
     // кнопка показати / сховати: стрімеру завжди, модерам — якщо дозволено
     const canTgl = me.role === 'broadcaster' || s.mascotModsToggle;
@@ -2802,7 +2896,7 @@
   function initSuperMod() {
     initViews();
     MDSecret.enhance($('manage'));
-    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
+    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
     $('setupLink').hidden = true; $('setupTop').hidden = true;
     const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = '⭐ супер-модератор';
     const note = document.createElement('div'); note.className = 'hint'; note.style.margin = '0 0 10px';
@@ -3123,6 +3217,122 @@
     }
   }
 
+  // ═════ 📥 Скринька глядачів ═════
+  const firstUrl = t => (String(t || '').match(/https?:\/\/[^\s<>"']+/i) || [])[0] || '';
+  const isImgUrl = u => /\.(png|jpe?g|webp|gif|avif)(\?|#|$)/i.test(u) || /i\.imgur\.com|media\.giphy\.com|media\.tenor\.com|pbs\.twimg\.com/i.test(u);
+  let inboxSeen = '';
+  function renderInbox(s) {
+    const I = s.inbox, list = I && I.enabled ? (I.items || []) : [];
+    const box = $('inboxList'); if (!box) return;
+    const key = JSON.stringify(list.map(x => x.id));
+    box.hidden = !list.length;
+    if (key === inboxSeen) { box.querySelectorAll('[data-ago]').forEach(x => x.textContent = ago(+x.dataset.ago)); return; }
+    inboxSeen = key; box.innerHTML = '';
+    const h = document.createElement('div'); h.className = 'ib-h'; h.innerHTML = `📥 <b>${tr('Пропозиції глядачів')}</b> <span class="n">${list.length}</span><span class="dim">${tr('за бали каналу · відхилені повертають бали')}</span>`; box.appendChild(h);
+    for (const it of list) {
+      const row = document.createElement('div'); row.className = 'req-row ib-row';
+      const url = firstUrl(it.text);
+      row.innerHTML = `<div class="ic">${url ? (isImgUrl(url) ? '' : '🔗') : '💬'}</div><div class="t"><b></b><span></span></div><div class="acts"></div>`;
+      if (url && isImgUrl(url)) { const im = document.createElement('img'); im.className = 'ib-thumb'; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.src = url; im.onerror = () => { im.replaceWith(document.createTextNode('🖼')); }; row.querySelector('.ic').appendChild(im); }
+      const b = row.querySelector('b');
+      if (url) { const rest = it.text.replace(url, '').trim(); const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 70); b.appendChild(a); if (rest) b.appendChild(document.createTextNode(' — ' + rest)); }
+      else b.textContent = it.text || tr('(порожньо)');
+      const sp = row.querySelector('.t span'); sp.textContent = it.name + ' · '; const ag = document.createElement('i'); ag.dataset.ago = it.at; ag.textContent = ago(it.at); ag.style.fontStyle = 'normal'; sp.appendChild(ag);
+      const acts = row.querySelector('.acts');
+      const btn = (txt, cls, act, title) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn ' + cls; x.textContent = tr(txt); if (title) x.title = tr(title);
+        x.onclick = () => {
+          if (act === 'reject' && !confirm(tr('Відхилити пропозицію й повернути глядачу бали?'))) return;
+          x.disabled = true;
+          api('/api/inbox/' + encodeURIComponent(it.id), { json: { act } }).then(() => {
+            if (act === 'use') {
+              if (url) { setType('article'); dropUrl(url); const rest = it.text.replace(url, '').trim(); if (rest) toast('📥 ' + it.name + ': ' + rest); }
+              else { toDrops(); setType('text'); const tt = document.querySelector('[data-opt="text.title"]'), ta = document.querySelector('[data-opt="text.text"]'); tt.value = tr('Від глядача') + ' ' + it.name; ta.value = it.text.slice(0, 2000); tt.dispatchEvent(new Event('input')); ta.dispatchEvent(new Event('input')); toast(tr('📥 Вставлено — глянь передпоказ і надсилай')); }
+            } else toast(act === 'reject' ? tr('✕ Відхилено, бали повернуто') : tr('✓ Позначено переглянутим'));
+          }).catch(e => { toast(e.message, true); x.disabled = false; });
+        };
+        acts.appendChild(x); };
+      btn('▶ В дроп', 'primary', 'use', 'Вставити в дроп — далі передпоказ і надсилання як завжди');
+      btn('✓', 'ghost', 'done', 'Переглянуто, без дропу (бали не повертаються)');
+      btn('✕', 'ghost', 'reject', 'Відхилити й повернути глядачу бали');
+      box.appendChild(row);
+    }
+  }
+  function onInbox(d) {
+    toast('📥 ' + d.name + ': ' + String(d.text || '').slice(0, 90));
+    try { MDRender.chime('alert', 45); } catch {}
+  }
+  // налаштування скриньки (стрімер)
+  function initInboxCfg() {
+    if (!$('inboxBox')) return;
+    $('ibCd').innerHTML = [[0, 'Без паузи'], [30, '30 с'], [60, '1 хв'], [120, '2 хв'], [300, '5 хв'], [600, '10 хв'], [1800, '30 хв']].map(([v, n]) => `<option value="${v}">${tr(n)}</option>`).join('');
+    const save = body => api('/api/inbox/settings', { json: body }).then(r => { if (r.error) toast(r.error, true); else toast(tr('Збережено')); }).catch(e => toast(e.message, true));
+    $('ibOn').onchange = e => save({ enabled: e.target.checked });
+    $('ibSave').onclick = () => save({ title: $('ibTitle').value, cost: +$('ibCost').value, prompt: $('ibPrompt').value, cooldown: +$('ibCd').value });
+  }
+  let ibFilled = false;
+  function drawInboxCfg(s) {
+    const I = s.inbox; if (!I || !$('inboxBox')) return;
+    $('ibOn').checked = I.enabled;
+    if (!ibFilled || document.activeElement === document.body) { if (!['ibTitle', 'ibCost', 'ibPrompt'].includes(document.activeElement && document.activeElement.id)) { $('ibTitle').value = I.title; $('ibCost').value = I.cost; $('ibPrompt').value = I.prompt; $('ibCd').value = String(I.cooldown); } ibFilled = true; }
+    const st0 = !I.connected ? tr('Спершу підключи Twitch у «OBS і посилання»') : I.needReconnect ? tr('Натисни ще раз «Підключити Twitch» в «OBS і посилання» — додався дозвіл на нагороди за бали')
+      : !I.enabled ? tr('Вимкнено — нагорода на Twitch схована') : I.hasReward ? tr('Працює: глядачі бачать нагороду в балах каналу') + (I.items.length ? ' · ' + tr('чекають') + ': ' + I.items.length : '') : tr('Створюю нагороду…');
+    $('ibSt').textContent = st0;
+    $('ibErr').hidden = !I.error; $('ibErr').textContent = I.error ? '⚠️ ' + I.error : '';
+  }
+  // ═════ 📣 Анонси в Telegram (стрімер) ═════
+  function initTg() {
+    if (!$('tgBox')) return;
+    $('tgDelay').innerHTML = [0, 1, 2, 3, 5, 10, 15].map(v => `<option value="${v}">${v ? v + ' ' + tr('хв') : tr('одразу')}</option>`).join('');
+    const save = (body, ok) => api('/api/tg/settings', { json: body }).then(r => { if (ok) toast(r.tg && r.tg.error ? '⚠️ ' + r.tg.error : ok, !!(r.tg && r.tg.error)); return r; }).catch(e => { toast(e.message, true); throw e; });
+    $('tgOn').onchange = e => save({ enabled: e.target.checked }, e.target.checked ? tr('📣 Анонси увімкнено') : tr('Анонси вимкнено'));
+    $('tgLive').onchange = e => save({ onLive: e.target.checked }, tr('Збережено'));
+    $('tgEnd').onchange = e => save({ onEnd: e.target.checked }, tr('Збережено'));
+    $('tgPhoto').onchange = e => save({ photo: e.target.checked }, tr('Збережено'));
+    $('tgPin').onchange = e => save({ pin: e.target.checked }, tr('Збережено'));
+    $('tgSilent').onchange = e => save({ silent: e.target.checked }, tr('Збережено'));
+    $('tgDelay').onchange = e => save({ delay: +e.target.value }, tr('Збережено'));
+    $('tgSave').onclick = () => {
+      const body = { chat: $('tgChat').value, check: true };
+      if ($('tgToken').value.trim()) body.token = $('tgToken').value.trim();
+      $('tgSave').disabled = true;
+      save(body).then(r => { $('tgToken').value = ''; const t = r.tg; toast(t.error ? '⚠️ ' + t.error : '✅ ' + tr('Бот') + ' @' + t.bot + (t.chatTitle ? ' → ' + t.chatTitle : ''), !!t.error); }).catch(() => {}).finally(() => { $('tgSave').disabled = false; });
+    };
+    const post = (kind, extra = {}, okMsg) => api('/api/tg/post', { json: { kind, ...extra } }).then(() => toast(okMsg)).catch(e => toast(e.message, true));
+    $('tgTest').onclick = () => post('test', {}, tr('✉️ Тестове повідомлення надіслано'));
+    $('tgNow').onclick = () => confirm(tr('Опублікувати анонс стріму в Telegram зараз?')) && post('live', {}, tr('📣 Анонс опубліковано'));
+    $('tgCustomSend').onclick = () => { const text = $('tgCustom').value.trim(); if (!text) return toast(tr('Напиши текст анонсу'), true); confirm(tr('Опублікувати цей пост у Telegram?')) && post('custom', { text }, tr('✈️ Пост опубліковано')).then(() => { $('tgCustom').value = ''; }); };
+    $('tgSaveText').onclick = () => save({ liveText: $('tgLiveText').value, endText: $('tgEndText').value, button: $('tgBtn').value }, tr('Збережено'));
+    $('tgReset').onclick = () => { const t = st && st.tg; if (!t) return; $('tgLiveText').value = t.defLive; $('tgEndText').value = t.defEnd; tgPreview(); };
+    ['tgLiveText', 'tgBtn'].forEach(id => $(id).addEventListener('input', tgPreview));
+  }
+  // як виглядатиме пост (приблизно, з поточною назвою стріму)
+  function tgPreview() {
+    const t = st && st.tg; if (!t) return;
+    const live = st.live || {}, ch = (cfg && cfg.channel) || '', v = { channel: ch, title: live.title || tr('Назва стріму'), game: live.game || tr('Гра'), link: 'https://twitch.tv/' + ch, time: '20:00', duration: '3:12:45' };
+    const txt = $('tgLiveText').value.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)).trim();
+    const [a, ...b] = txt.split('\n');
+    const pv = $('tgPv'); pv.innerHTML = '';
+    const bub = document.createElement('div'); bub.className = 'tg-bub';
+    if (t.photo) { const ph = document.createElement('div'); ph.className = 'tg-ph'; ph.textContent = '🖼 ' + tr('превʼю стріму'); bub.appendChild(ph); }
+    const tx = document.createElement('div'); tx.className = 'tg-tx'; const bb = document.createElement('b'); bb.textContent = a || ''; tx.appendChild(bb); if (b.length) tx.appendChild(document.createTextNode('\n' + b.join('\n'))); bub.appendChild(tx);
+    if ($('tgBtn').value.trim()) { const k = document.createElement('div'); k.className = 'tg-kb'; k.textContent = $('tgBtn').value.trim(); bub.appendChild(k); }
+    pv.appendChild(bub);
+  }
+  let tgFilled = false;
+  function drawTg(s) {
+    const t = s.tg; if (!t || !$('tgBox')) return;
+    $('tgOn').checked = t.enabled; $('tgLive').checked = t.onLive; $('tgEnd').checked = t.onEnd; $('tgPhoto').checked = t.photo; $('tgPin').checked = t.pin; $('tgSilent').checked = t.silent;
+    $('tgDelay').value = String(t.delay);
+    const ae = document.activeElement && document.activeElement.id;
+    if (!tgFilled) { $('tgLiveText').value = t.liveText; $('tgEndText').value = t.endText; $('tgBtn').value = t.button; tgFilled = true; }
+    if (ae !== 'tgChat') $('tgChat').value = t.chat || '';
+    $('tgToken').placeholder = t.hasToken ? tr('збережено — встав новий, щоб замінити') : '123456789:AAH…';
+    $('tgSub').textContent = t.bot ? '@' + t.bot + (t.chatTitle ? ' → ' + t.chatTitle : '') : '';
+    $('tgSt').textContent = !t.hasToken ? tr('Додай токен бота й канал нижче') : !t.chat ? tr('Вкажи канал чи групу') : !t.enabled ? tr('Вимкнено') :
+      t.last && s.live && s.live.live && t.last.since === (s.live.since || 0) ? tr('📣 Анонс цього стріму вже опубліковано') : t.onLive ? tr('Чекаю на старт стріму') + (t.delay ? ` (+${t.delay} ${tr('хв')})` : '') : tr('Автоматичний пост вимкнено — можна публікувати вручну');
+    $('tgErr').hidden = !t.error; $('tgErr').textContent = t.error ? '⚠️ ' + t.error : '';
+    tgPreview();
+  }
   // ═════ 🙋 Запити від стрімера ═════
   const REQ_PRESETS = ['🔎 Знайдіть гайд / підказку', '👀 Що пишуть у чаті?', '🔊 Перевірте звук', '🎮 Порадьте білд / що робити', '⏰ Скільки я вже граю?'];
   function initRequests() {
@@ -3337,6 +3547,7 @@
       ['sopilka', '🎶 Сопілка'], ['water', '🚿 Поливається'], ['juggle', '🤹 Жонглює'], ['dance', '💃 Танцює'], ['butterfly', '🦋 Метелик'], ['bee', '🐝 Бджілка'], ['yawn', '🥱 Позіхає'], ['peek', '🙈 Ховається'], ['walk', '🚶 Гуляє']];
     $('mActs').innerHTML = ACTS.map(([k, n]) => `<button class="btn ghost" type="button" data-act="${k}">${n}</button>`).join('');
     $('mActs').onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return; mPrev.act && mPrev.act(b.dataset.act); api('/api/mascot/act', { json: { act: b.dataset.act } }).catch(er => toast(er.message, true)); };
+    $('mActsS').onclick = $('mActs').onclick;
     $('mPrev').title = 'Клацни — і він порадіє';
     api('/api/mascot').then(r => { mCfg = r.mascot; drawMascotCfg(); }).catch(() => {});
   }
@@ -3347,7 +3558,13 @@
     $$('#mSize button').forEach(b => b.classList.toggle('on', b.dataset.v === mCfg.size));
     $('mHello').disabled = !mCfg.enabled;
     // у передпоказі розмір умовний (картка мала): S/M/L → 120/150/180
-    mPrev.set({ enabled: true, corner: mCfg.corner, size: 's' });
+    const sea = (st && st.look && st.look.season) || '';
+    mPrev.set({ enabled: true, corner: mCfg.corner, size: 's', season: sea });
+    const SN2 = { snowball: '❄️ Сніжка', snowflake: '❄️ Ловить сніжинку', koliada: '⭐ Колядує', gift: '🎁 Подарунок', birdie: '🐦 Пташка', rainbow: '🌈 Веселка', icecream: '🍦 Морозиво', fan: '🪭 Віяло',
+      leafcatch: '🍂 Листочок', umbrella: '☂️ Парасолька', boo: '🎃 Бу!', valentine: '💘 Валентинка', pysanka: '🥚 Навбитки', flag: '💙💛 Прапор', vyshyvanka: '🪡 Вишиванка', cake: '🎂 Торт' };
+    const sl = (mPrev.SEASONAL && mPrev.SEASONAL[sea]) || [];
+    $('mActsS').hidden = !sl.length;
+    $('mActsS').innerHTML = sl.length ? `<b class="dim" style="width:100%;font-size:12px">${SEASON_NAMES[sea] || ''}</b>` + sl.map(([k]) => `<button class="btn ghost" type="button" data-act="${k}">${tr(SN2[k] || k)}</button>`).join('') : '';
     mPrev.el.style.width = ({ s: 120, m: 150, l: 180 }[mCfg.size]) + 'px';
     mPrev.el.style.opacity = mCfg.enabled ? '1' : '.35';
     mPrev.sleep(!!(st && (!st.enabled || st.queuePaused)));
@@ -4807,12 +5024,30 @@
     $('alSt').textContent = tr(ST[a.status] || '');
   }
 
+  // ❄️ панель теж вбирається під сезон: тихі частинки у верхній смузі
+  let panelSeason = null;
+  function drawPanelSeason(s) {
+    const k = (s && s.look && s.look.season) || '';
+    if (k === panelSeason) return; panelSeason = k;
+    document.body.dataset.season = k;
+    try { if (mPrev) drawMascotCfg(); } catch {}
+    const top = document.querySelector('.topbar'); if (!top) return;
+    const old = top.querySelector('.md-season'); if (old) old.remove();
+    if (!k || !window.MDRender || !MDRender.seasonLayer) return;
+    const L = MDRender.seasonLayer(k); if (!L) return;
+    L.classList.add('pn-season'); [...L.querySelectorAll(':scope > i')].slice(10).forEach(x => x.remove());
+    top.insertBefore(L, top.firstChild);
+  }
   // ═════ 🎨 вигляд дропів ═════
+  const SEASON_NAMES = { winter: '❄️ Зима', xmas: '🎄 Різдво й Новий рік', valentine: '💘 День закоханих', spring: '🌸 Весна', easter: '🥚 Великдень', vysh: '🪡 День вишиванки',
+    summer: '☀️ Літо', ind: '💙💛 День Незалежності', autumn: '🍂 Осінь', halloween: '🎃 Хелловін', bday: '🎂 День народження каналу' };
   function initLook() {
     const set = b => api('/api/settings', { json: b }).then(() => toast(tr('Збережено'))).catch(e => toast(e.message, true));
     $('lkStyle').onclick = e => { const b = e.target.closest('button'); if (b) set({ cardStyle: b.dataset.v }); };
     $('lkFonts').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) set({ cardFont: b.dataset.v }); };
     $('lkSeasonal').onchange = e => set({ seasonal: e.target.checked });
+    $('lkSeasons').innerHTML = ['', ...Object.keys(SEASON_NAMES)].map(k => `<button type="button" data-v="${k}">${k ? SEASON_NAMES[k] : '🗓 ' + tr('Авто')}</button>`).join('');
+    $('lkSeasons').onclick = e => { const b = e.target.closest('button'); if (b) set({ seasonPick: b.dataset.v }); };
     $('lkRanks').onchange = e => set({ ranks: e.target.checked });
     $('lkBday').onchange = e => { const v = e.target.value; set({ channelBirthday: v ? v.slice(5) : '' }); };
     $('lkBdayX').onclick = () => { $('lkBday').value = ''; set({ channelBirthday: '' }); };
@@ -4833,8 +5068,10 @@
     if (l.fontV) ensureCustomFont(l.fontV);
     $('lkSeasonal').checked = l.seasonal !== false; $('lkRanks').checked = l.ranks !== false;
     $('lkBday').value = l.birthday ? `2026-${l.birthday}` : '';
-    const SN = { winter: '❄️ зараз зима — на картках сніг', xmas: '⭐ зараз Різдво — зірка й сніг', ind: '💙💛 зараз День Незалежності', bday: '🎂 сьогодні день народження каналу!' };
-    $('lkSeasonNow').textContent = l.seasonal === false ? tr('Вимкнено') : (SN[l.season] ? tr(SN[l.season]) : tr('Зараз без сезонної теми')) + ' · ' + tr('зима, Різдво, 23–25 серпня, день народження каналу');
+    const nm = k => SEASON_NAMES[k] ? tr(SEASON_NAMES[k]) : '';
+    $('lkSeasonNow').textContent = l.seasonal === false ? tr('Вимкнено') : (l.season ? tr('Зараз') + ': ' + nm(l.season) + (l.seasonPick ? ' (' + tr('вручну') + ')' : '') : tr('Зараз без сезонної теми'));
+    $('lkSeasons').classList.toggle('off', l.seasonal === false);
+    $$('#lkSeasons button').forEach(b => { b.classList.toggle('on', b.dataset.v === (l.seasonPick || '')); b.classList.toggle('today', !!b.dataset.v && b.dataset.v === l.seasonAuto); b.title = b.dataset.v === l.seasonAuto ? tr('за календарем зараз цей') : ''; });
   }
   let fontLoaded = '';
   function ensureCustomFont(v) {
