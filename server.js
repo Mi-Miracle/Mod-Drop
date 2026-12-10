@@ -102,6 +102,8 @@ const DEFAULTS = () => ({
   quickReplies: ['Привіт! Будь ласка, без спойлерів 🙏', 'Правила чату: без образ, спаму й політсрачу 🌻', 'Стрімер зараз не бачить чат — напиши трохи пізніше', 'Дякуємо за фоловінг! 💛💙'],   // ⚡ швидкі відповіді в чат
   flagWords: [],          // 🚩 слова, на які підсвічувати повідомлення модерам
   modLog: [],             // 📜 журнал дій модерів з панелі
+  banReasons: ['Спам', 'Образи', 'Спойлери', 'Політсрач', 'Реклама', 'Капс і флуд'],   // ⚖️ причини покарань
+  pollTemplates: [{ title: 'Яку гру далі?', choices: ['Ця сама', 'Щось нове', 'Вирішить стрімер'] }, { title: 'Як вам бос?', choices: ['Легко 😎', 'Норм', 'Пекло 🔥'] }],   // 🗳 шаблони голосувань
   countdownBar: true,     // ⏳ смужка відліку / прогресу на дропах
   qrLinks: true,          // 🔳 QR-код на статтях і відео з посилання
   alerts: { follow: true, sub: true, gift: true, raid: true, bits: true, mascot: true, modchat: true, volume: 70 },   // 🎉 реакції на події
@@ -149,9 +151,12 @@ const chat = new TwitchChat(msg => onChatMessage(msg), ev => onChatEvent(ev));
 // 🎉 події каналу (фоловери, підписки, рейди, бітси) → тематичні анімації на оверлеї
 const evs = new EventSub();
 const ALERT_SCOPES = ['moderator:read:followers', 'channel:read:subscriptions', 'bits:read'];
+// для чату модерів через токен стрімера: AutoMod (події), запити на розбан, хто в чаті, голосування Twitch
+const BC_MOD_SCOPES = ['moderator:manage:automod', 'moderator:manage:unban_requests', 'moderator:read:chatters', 'channel:manage:polls'];
 const evsAuth = () => cfg && cfg.bcAuth && cfg.bcAuth.id ? { id: cfg.bcAuth.id, scopes: cfg.bcAuth.scopes || [], headers: async () => { const h = await bcHeaders(); return { 'Client-Id': h['Client-Id'], Authorization: h.Authorization }; } } : null;
 function syncEventSub() {
-  if (cfg && cfg.bcAuth && Object.values(cfg.alerts || {}).some(v => v === true)) { if (evs.status === 'off' || !evs.want) evs.start(evsAuth); }
+  const automod = !!(cfg && cfg.bcAuth && (cfg.bcAuth.scopes || []).includes('moderator:manage:automod'));
+  if (cfg && cfg.bcAuth && (automod || Object.values(cfg.alerts || {}).some(v => v === true))) { if (evs.status === 'off' || !evs.want) evs.start(evsAuth); }
   else evs.stop();
 }
 evs.on('status', () => { if (cfg) broadcastPanels(); });
@@ -165,6 +170,7 @@ evs.on('event', (type, e) => {
     : type === 'channel.raid' ? { kind: 'raid', name: e.from_broadcaster_user_name || e.from_broadcaster_user_login, amount: e.viewers || 0 }
     : null;
   if (a) fireAlert(a);
+  if (type === 'automod.message.hold' || type === 'automod.message.update') onAutomod(type, e);
 });
 const ALERT_LINE = { follow: a => `💛 Новий фоловер: ${a.name}`, sub: a => `💙 Підписка: ${a.name}${a.months > 1 ? ` (${a.months} міс.)` : ''}`, gift: a => `🎁 ${a.anonymous ? 'Анонім' : a.name} дарує ${a.amount} підп.`, bits: a => `✨ ${a.anonymous ? 'Анонім' : a.name}: ${a.amount} бітсів`, raid: a => `🌻 Рейд від ${a.name}: ${a.amount} глядачів` };
 function fireAlert(a, test) {
@@ -276,7 +282,11 @@ function sanitizeConfig(input, base) {
     .map(([l, n]) => [l, { text: String(n.text).trim().slice(0, 400), by: String(n.by || '').slice(0, 25), at: Number(n.at) || Date.now() }]));
   c.quickReplies = (Array.isArray(c.quickReplies) ? c.quickReplies : []).map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean).slice(0, 30);
   c.flagWords = [...new Set((Array.isArray(c.flagWords) ? c.flagWords : []).map(t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40)).filter(t => t.length >= 2))].slice(0, 150);
-  c.modLog = (Array.isArray(c.modLog) ? c.modLog : []).filter(e => e && typeof e === 'object').slice(-150).map(e => ({ at: Number(e.at) || 0, by: String(e.by || '').slice(0, 25), byName: String(e.byName || '').slice(0, 40), action: String(e.action || '').slice(0, 12), login: String(e.login || '').slice(0, 25), uid: String(e.uid || '').replace(/\D/g, '').slice(0, 20), dur: Number(e.dur) || 0, reason: String(e.reason || '').slice(0, 300), text: String(e.text || '').slice(0, 200) }));
+  c.banReasons = (Array.isArray(c.banReasons) ? c.banReasons : []).map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).slice(0, 20);
+  c.pollTemplates = (Array.isArray(c.pollTemplates) ? c.pollTemplates : []).filter(t => t && typeof t === 'object').slice(0, 20)
+    .map(t => ({ title: String(t.title || '').replace(/\s+/g, ' ').trim().slice(0, 60), choices: (Array.isArray(t.choices) ? t.choices : []).map(x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 25)).filter(Boolean).slice(0, 5) }))
+    .filter(t => t.title && t.choices.length >= 2);
+  c.modLog = (Array.isArray(c.modLog) ? c.modLog : []).filter(e => e && typeof e === 'object').slice(-1000).map(e => ({ at: Number(e.at) || 0, by: String(e.by || '').slice(0, 25), byName: String(e.byName || '').slice(0, 40), action: String(e.action || '').slice(0, 12), login: String(e.login || '').slice(0, 25), uid: String(e.uid || '').replace(/\D/g, '').slice(0, 20), dur: Number(e.dur) || 0, reason: String(e.reason || '').slice(0, 300), text: String(e.text || '').slice(0, 200) }));
   c.templates = (Array.isArray(c.templates) ? c.templates : DEFAULT_TEMPLATES()).filter(t => t && typeof t === 'object')
     .map(t => ({ id: String(t.id || rand(6)).replace(/[^\w-]/g, '').slice(0, 20), title: clamp(t.title, 40), text: String(t.text || '').trim().slice(0, 300), by: String(t.by || '').replace(/[^a-z0-9_]/g, '').slice(0, 25) }))
     .filter(t => t.id && (t.title || t.text)).slice(0, 40);
@@ -1027,7 +1037,7 @@ app.get('/auth/login', (req, res) => {
   u.searchParams.set('client_id', cfg.twitchClientId);
   u.searchParams.set('redirect_uri', redirectUri());
   u.searchParams.set('response_type', 'code');
-  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast channel:manage:predictions clips:edit ' + ALERT_SCOPES.join(' ') : '') + (req.session.oauthChat ? ' ' + MOD_SCOPES.join(' ') : ''));
+  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast channel:manage:predictions clips:edit ' + ALERT_SCOPES.join(' ') + ' ' + BC_MOD_SCOPES.join(' ') : '') + (req.session.oauthChat ? ' ' + MOD_SCOPES.join(' ') : ''));
   if (req.session.oauthSync || req.session.oauthConnect || req.session.oauthChat) u.searchParams.set('force_verify', 'true');
   u.searchParams.set('state', st);
   res.redirect(u.toString());
@@ -1411,7 +1421,7 @@ app.get('/api/events', requireUser, (req, res) => {
 
 // ═════ 🌻 Власний чат Twitch у панелі + інструменти модератора ═════
 // Читаємо чат анонімно (lib/chat.js), а пишемо й модеруємо через Helix від імені самого модера (його дозвіл — cfg.chatAuth).
-const MOD_SCOPES = ['user:write:chat', 'moderator:read:followers', 'moderator:manage:banned_users', 'moderator:manage:chat_messages', 'moderator:manage:chat_settings',
+const MOD_SCOPES = ['user:write:chat', 'moderator:read:followers', 'moderator:manage:automod', 'moderator:manage:unban_requests', 'moderator:read:chatters', 'moderator:manage:banned_users', 'moderator:manage:chat_messages', 'moderator:manage:chat_settings',
   'moderator:manage:announcements', 'moderator:manage:shoutouts', 'moderator:manage:shield_mode', 'moderator:manage:warnings'];
 const tchat = { msgs: [], room: {}, shield: null };
 const BADGE_KEYS = ['broadcaster', 'moderator', 'vip', 'subscriber', 'founder', 'partner', 'staff', 'artist-badge', 'turbo', 'premium'];
@@ -1430,6 +1440,9 @@ function onChatEvent(ev) {
       ...(t['reply-parent-msg-id'] ? { reply: { id: t['reply-parent-msg-id'], login: t['reply-parent-user-login'] || '', text: String(t['reply-parent-msg-body'] || '').slice(0, 140) } } : {}),
     };
     tchatPush(m); tchatSend({ add: m });
+    chatSpeedCheck(m.ts);
+    const low = m.text.toLowerCase();
+    if (cfg.flagWords.some(w => low.includes(w))) chatAlarm('flag', '🚩 Підозріле в чаті', `@${m.login}: ${m.text}`, 90000);
   } else if (ev.command === 'CLEARMSG') {
     const id = t['target-msg-id'], m = tchat.msgs.find(x => x.id === id); if (m) m.del = true;
     tchatSend({ del: id });
@@ -1450,6 +1463,7 @@ function onChatEvent(ev) {
   } else if (ev.command === 'USERNOTICE') {
     const s = { id: t.id || rand(8), sys: 'notice', kind: t['msg-id'] || '', text: String(t['system-msg'] || '').slice(0, 300), sub: String(ev.text || '').slice(0, 300), login: t.login || '', ts: Number(t['tmi-sent-ts']) || Date.now() };
     tchatPush(s); tchatSend({ add: s });
+    if (s.kind === 'raid') chatAlarm('raid', '🚀 Рейд на канал', s.text || `Рейд від ${s.login}`, 60000);
   }
 }
 
@@ -1468,8 +1482,12 @@ async function modAuth(login) {
   }
   return { id: a.id, h: { 'Client-Id': cfg.twitchClientId, Authorization: `Bearer ${t.token}`, 'Content-Type': 'application/json' } };
 }
-const OPTIONAL_SCOPES = ['moderator:read:followers'];   // без нього все працює, лише в картці глядача не видно, скільки він фоловить
-const tchatMe = login => { const a = cfg.chatAuth[login]; return { can: !!a, missing: a ? MOD_SCOPES.filter(x => !OPTIONAL_SCOPES.includes(x) && !a.scopes.includes(x)) : MOD_SCOPES }; };
+// без них основне працює; потрібні для картки (фоловить?), AutoMod, запитів на розбан і списку глядачів — інакше беремо дозвіл стрімера
+const OPTIONAL_SCOPES = ['moderator:read:followers', 'moderator:manage:automod', 'moderator:manage:unban_requests', 'moderator:read:chatters'];
+const bcHas = sc => !!(cfg.bcAuth && (cfg.bcAuth.scopes || []).includes(sc));
+const tchatMe = login => { const a = cfg.chatAuth[login]; const has = sc => !!(a && a.scopes.includes(sc)) || bcHas(sc);
+  return { can: !!a, missing: a ? MOD_SCOPES.filter(x => !OPTIONAL_SCOPES.includes(x) && !a.scopes.includes(x)) : MOD_SCOPES,
+    automod: has('moderator:manage:automod'), unban: has('moderator:manage:unban_requests'), chatters: has('moderator:read:chatters'), polls: bcHas('channel:manage:polls') }; };
 let chanIdCache = { login: '', id: '' };
 async function helixUserId(h, login) {
   login = String(login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '');
@@ -1506,6 +1524,84 @@ async function helixMod(login, method, pathq, body) {
   if (!r.ok) throw helixErr(r.status, j.message || '');
   return { ...j, _ids: { me: id, b: bid, h } };
 }
+// дія від імені модера, якщо в нього є потрібний дозвіл; інакше — від імені стрімера (його дозвіл «Підключити Twitch»)
+async function helixAs(login, scope, method, pathq, body) {
+  const a = cfg.chatAuth[login];
+  if (a && a.scopes.includes(scope)) return helixMod(login, method, pathq, body);
+  if (!bcHas(scope)) throw new UserError(a ? 'Для цього треба ще раз натиснути «🔗 Дати доступ до чату» (Twitch додав новий дозвіл)' : 'Спершу натисни «🔗 Дати доступ до чату»');
+  const h = await bcHeaders(), id = cfg.bcAuth.id;
+  const r = await fetch('https://api.twitch.tv/helix/' + pathq.replace(/\{b\}/g, id).replace(/\{m\}/g, id), { method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(8000) });
+  if (r.status === 204) return { data: [], _ids: { me: id } };
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw helixErr(r.status, j.message || '');
+  return { ...j, _ids: { me: id } };
+}
+
+// 🚨 тривоги модерам: пуш на телефон + тост у відкритих панелях (не частіше, ніж раз на кілька хвилин для кожного виду)
+const alarmAt = new Map();
+function chatAlarm(kind, title, body, every = 120000) {
+  const now = Date.now(); if (now - (alarmAt.get(kind) || 0) < every) return;
+  alarmAt.set(kind, now);
+  tchatSend({ alarm: { kind, title, body: String(body || '').slice(0, 200) } });
+  notify(subLogins().filter(hasAccessNow), 'alarm', { title, body: String(body || '').slice(0, 200), tag: 'md-alarm-' + kind, url: '/#stream' });
+}
+const speedTs = [];
+function chatSpeedCheck(ts) {
+  speedTs.push(ts); while (speedTs.length && ts - speedTs[0] > 300000) speedTs.shift();
+  const last30 = speedTs.filter(t => ts - t <= 30000).length, before = speedTs.length - last30;
+  const base = before / 9;   // у середньому за 30 с протягом попередніх 4,5 хв
+  if (last30 >= 30 && last30 >= base * 3) chatAlarm('speed', '🌪 Чат вибухнув', `${last30} повідомлень за 30 секунд — глянь, що там`, 300000);
+}
+
+// 🤖 AutoMod: затримані повідомлення
+const amHeld = new Map();   // message_id → { id, login, name, uid, text, reason, category, at }
+function onAutomod(type, e) {
+  if (type === 'automod.message.hold') {
+    const m = { id: e.message_id, uid: e.user_id, login: e.user_login, name: e.user_name || e.user_login, text: String((e.message && e.message.text) || '').slice(0, 500),
+      reason: e.reason === 'blocked_term' ? 'заборонене слово' : 'AutoMod', category: (e.automod && e.automod.category) || '', at: Date.now() };
+    amHeld.set(m.id, m); if (amHeld.size > 100) amHeld.delete(amHeld.keys().next().value);
+    tchatSend({ am: m });
+    chatAlarm('automod', '🤖 AutoMod затримав повідомлення', `@${m.login}: ${m.text}`, 60000);
+  } else {
+    const st = String(e.status || '').toLowerCase();
+    amHeld.delete(e.message_id);
+    tchatSend({ amDone: { id: e.message_id, status: st, by: e.moderator_user_login || '' } });
+  }
+}
+
+// 🗳 голосування Twitch (тільки дозволом стрімера — так вимагає Twitch)
+let poll = null, pollT = null;
+const normPoll = d => ({ id: d.id, title: d.title, status: d.status, duration: d.duration, started: d.started_at, ends: d.ended_at || (d.started_at ? new Date(Date.parse(d.started_at) + d.duration * 1000).toISOString() : ''),
+  choices: (d.choices || []).map(c => ({ id: c.id, title: c.title, votes: c.votes || 0 })) });
+async function pollPoll() {
+  clearTimeout(pollT);
+  if (!cfg || !bcHas('channel:manage:polls')) return;
+  try {
+    const r = await fetch(`https://api.twitch.tv/helix/polls?broadcaster_id=${cfg.bcAuth.id}&first=1`, { headers: await bcHeaders(), signal: AbortSignal.timeout(8000) });
+    if (r.ok) { const d = ((await r.json()).data || [])[0]; const next = d ? normPoll(d) : null; if (JSON.stringify(next) !== JSON.stringify(poll)) { poll = next; tchatSend({ poll }); } }
+  } catch {}
+  if (poll && poll.status === 'ACTIVE') pollT = setTimeout(pollPoll, 4000);
+}
+setTimeout(pollPoll, 11000);
+
+// 👥 хто в чаті + вік акаунтів (кеш)
+const BOTS = new Set(['nightbot', 'streamelements', 'moobot', 'fossabot', 'wizebot', 'streamlabs', 'sery_bot', 'commanderroot', 'soundalerts', 'kofistreambot', 'pokemoncommunitygame', 'streamstickers', 'blerp', 'lurxx', 'drapsnatt', 'kattah', 'botrixoficial', 'own3d', 'tangiabot', 'frostytoolsdotcom', 'creatisbot', 'streamholics', 'aliceydra', 'anotherttvviewer', 'regressz', 'rogueg1rl', 'saddestkitty', 'arctlco', 'sad_grl', 'twitchprimereminder']);
+const createdCache = new Map();   // user id → created_at
+
+// 🌍 переклад (неофіційний безкоштовний перекладач Google), з кешем
+const trCache = new Map(); let trLast = 0;
+async function translateUk(text) {
+  const key = text.slice(0, 500);
+  if (trCache.has(key)) return trCache.get(key);
+  const wait = Math.max(0, trLast + 250 - Date.now()); trLast = Date.now() + wait; if (wait) await new Promise(r => setTimeout(r, wait));
+  const r = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=uk&dt=t&q=' + encodeURIComponent(key), { signal: AbortSignal.timeout(6000) });
+  if (!r.ok) throw new Error('translate ' + r.status);
+  const j = await r.json();
+  const out = { text: (j[0] || []).map(x => x[0]).join('').slice(0, 600), from: String(j[2] || '').slice(0, 8) };
+  trCache.set(key, out); if (trCache.size > 600) trCache.delete(trCache.keys().next().value);
+  return out;
+}
+
 const tchatRoute = fn => async (req, res) => {
   try { res.json({ ok: true, ...(await fn(req.body || {}, req.user)) }); }
   catch (e) { if (!(e instanceof UserError)) console.error('tchat:', e.message); res.status(e instanceof UserError ? 400 : 502).json({ error: e instanceof UserError ? e.message : 'Не вдалося: ' + e.message }); }
@@ -1513,7 +1609,7 @@ const tchatRoute = fn => async (req, res) => {
 const cleanReason = r => String(r || '').replace(/\s+/g, ' ').trim().slice(0, 300);
 function logModAct(user, e) {
   const entry = { at: Date.now(), by: user.login, byName: user.name || user.login, ...e };
-  cfg.modLog.push(entry); if (cfg.modLog.length > 150) cfg.modLog.splice(0, cfg.modLog.length - 150);
+  cfg.modLog.push(entry); if (cfg.modLog.length > 1000) cfg.modLog.splice(0, cfg.modLog.length - 1000);
   persistSoon(); tchatSend({ log: entry });
 }
 async function modAct(user, b) {
@@ -1540,7 +1636,7 @@ async function modActRaw(user, { action, msgId, uid, login, dur, reason }) {
 }
 
 app.get('/api/tchat', requireUser, (req, res) => res.json({ msgs: tchat.msgs.slice(-150), room: tchat.room, shield: tchat.shield, me: tchatMe(req.user.login), status: chat.status, channel: cfg.channel,
-  notes: cfg.modNotes, quick: cfg.quickReplies, flags: cfg.flagWords, log: cfg.modLog.slice(-60) }));
+  notes: cfg.modNotes, quick: cfg.quickReplies, flags: cfg.flagWords, log: cfg.modLog.slice(-60), reasons: cfg.banReasons, held: [...amHeld.values()], poll, pollTemplates: cfg.pollTemplates, canPoll: canPredict(req.user) }));
 // 👤 картка глядача: вік акаунта, скільки фоловить, що писав і що з ним робили
 app.get('/api/tchat/user', requireUser, async (req, res) => {
   const login = String(req.query.login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 25);
@@ -1549,7 +1645,7 @@ app.get('/api/tchat/user', requireUser, async (req, res) => {
   const out = { login, name: (msgs[msgs.length - 1] || {}).name || login, color: (msgs[msgs.length - 1] || {}).color || '', badges: (msgs[msgs.length - 1] || {}).badges || [],
     session: { count: msgs.length, deleted: msgs.filter(m => m.del).length, last: msgs.slice(-6).map(m => ({ text: m.text, ts: m.ts, del: !!m.del })),
       punish: tchat.msgs.filter(m => (m.sys === 'ban' || m.sys === 'timeout') && m.login === login).length },
-    history: cfg.modLog.filter(e => e.login === login).slice(-8), note: cfg.modNotes[login] || null };
+    history: cfg.modLog.filter(e => e.login === login).slice(-8), note: cfg.modNotes[login] || null, next: LADDER[ladderStep(login)] };
   if (cfg.chatAuth[req.user.login]) {
     try {
       const { h } = await modAuth(req.user.login);
@@ -1578,6 +1674,111 @@ app.post('/api/tchat/quick', requireUser, (req, res) => {
   const list = Array.isArray((req.body || {}).list) ? req.body.list : [];
   cfg.quickReplies = list.map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean).slice(0, 30);
   persistSoon(); tchatSend({ quick: cfg.quickReplies }); res.json({ ok: true, quick: cfg.quickReplies });
+});
+// ⚖️ сходинки покарань: ⚠️ → 10 хв → 1 год → 24 год → бан (рахуємо, що вже було з цим глядачем)
+const LADDER = [{ action: 'warn' }, { action: 'timeout', dur: 600 }, { action: 'timeout', dur: 3600 }, { action: 'timeout', dur: 86400 }, { action: 'ban' }];
+function ladderStep(login) {
+  const past = cfg.modLog.filter(e => e.login === login && ['warn', 'timeout', 'ban'].includes(e.action)).length;
+  const sess = tchat.msgs.filter(m => (m.sys === 'ban' || m.sys === 'timeout') && m.login === login).length;
+  return Math.min(LADDER.length - 1, Math.max(past, sess));
+}
+app.post('/api/tchat/escalate', requireUser, tchatRoute(async (b, u) => {
+  const m = b.msgId ? tchat.msgs.find(x => x.id === b.msgId) : null;
+  const login = String((m && m.login) || b.login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '');
+  if (!login) throw new UserError('Немає ніка');
+  const st = LADDER[ladderStep(login)];
+  const r = await modAct(u, { action: st.action, dur: st.dur, login, uid: (m && m.uid) || b.uid, reason: b.reason || (st.action === 'warn' ? 'Будь ласка, дотримуйся правил чату' : '') });
+  return { ...r, step: ladderStep(login) };
+}));
+app.post('/api/tchat/reasons', requireUser, (req, res) => {
+  const list = Array.isArray((req.body || {}).list) ? req.body.list : [];
+  cfg.banReasons = list.map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).slice(0, 20);
+  persistSoon(); tchatSend({ reasons: cfg.banReasons }); res.json({ ok: true });
+});
+// 🤖 AutoMod: пропустити / відхилити
+app.post('/api/tchat/automod', requireUser, tchatRoute(async (b, u) => {
+  const id = String(b.id || ''); if (!/^[\w-]{6,80}$/.test(id)) throw new UserError('Немає id повідомлення');
+  const action = b.allow ? 'ALLOW' : 'DENY';
+  const a = cfg.chatAuth[u.login], mine = a && a.scopes.includes('moderator:manage:automod');
+  if (mine) { const { id: me } = await modAuth(u.login); await helixMod(u.login, 'POST', 'moderation/automod/message', { user_id: me, msg_id: id, action }); }
+  else await helixAs(u.login, 'moderator:manage:automod', 'POST', 'moderation/automod/message', { user_id: cfg.bcAuth && cfg.bcAuth.id, msg_id: id, action });
+  const m = amHeld.get(id); amHeld.delete(id);
+  tchatSend({ amDone: { id, status: b.allow ? 'approved' : 'denied', by: u.login } });
+  logModAct(u, { action: b.allow ? 'am-allow' : 'am-deny', login: m ? m.login : '', text: m ? m.text.slice(0, 200) : '' });
+  return {};
+}));
+// 📨 запити на розбан
+app.get('/api/tchat/unbans', requireUser, async (req, res) => {
+  try {
+    const r = await helixAs(req.user.login, 'moderator:manage:unban_requests', 'GET', 'moderation/unban_requests?broadcaster_id={b}&moderator_id={m}&status=pending&first=50');
+    const list = (r.data || []).map(x => ({ id: x.id, uid: x.user_id, login: x.user_login, name: x.user_name, text: String(x.text || '').slice(0, 500), at: x.created_at,
+      history: cfg.modLog.filter(e => e.login === x.user_login).slice(-4) }));
+    res.json({ list });
+  } catch (e) { res.status(e instanceof UserError ? 400 : 502).json({ error: e.message }); }
+});
+app.post('/api/tchat/unbans/resolve', requireUser, tchatRoute(async (b, u) => {
+  const id = String(b.id || '').replace(/[^\w-]/g, ''); if (!id) throw new UserError('Немає id запиту');
+  const status = b.approve ? 'approved' : 'denied', text = cleanReason(b.text);
+  await helixAs(u.login, 'moderator:manage:unban_requests', 'PATCH', `moderation/unban_requests?broadcaster_id={b}&moderator_id={m}&unban_request_id=${id}&status=${status}${text ? '&resolution_text=' + encodeURIComponent(text) : ''}`);
+  logModAct(u, { action: b.approve ? 'ur-approve' : 'ur-deny', login: String(b.login || '').slice(0, 25), reason: text });
+  tchatSend({ unbanDone: id });
+  return {};
+}));
+// 👥 хто в чаті
+app.get('/api/tchat/chatters', requireUser, async (req, res) => {
+  try {
+    let list = [], after = '';
+    for (let i = 0; i < 5; i++) {
+      const r = await helixAs(req.user.login, 'moderator:read:chatters', 'GET', `chat/chatters?broadcaster_id={b}&moderator_id={m}&first=1000${after ? '&after=' + after : ''}`);
+      list = list.concat(r.data || []); after = r.pagination && r.pagination.cursor; if (!after) break;
+    }
+    const need = list.map(c => c.user_id).filter(id => !createdCache.has(id)).slice(0, 500);
+    if (need.length) {
+      const H = cfg.chatAuth[req.user.login] ? (await modAuth(req.user.login)).h : await bcHeaders();
+      for (let i = 0; i < need.length; i += 100) {
+        try {
+          const r = await fetch('https://api.twitch.tv/helix/users?' + need.slice(i, i + 100).map(id => 'id=' + id).join('&'), { headers: H, signal: AbortSignal.timeout(8000) });
+          for (const u of ((await r.json().catch(() => ({}))).data || [])) createdCache.set(u.id, u.created_at);
+        } catch {}
+      }
+    }
+    res.json({ total: list.length, list: list.map(c => ({ id: c.user_id, login: c.user_login, name: c.user_name, created: createdCache.get(c.user_id) || '', bot: BOTS.has(c.user_login), note: !!cfg.modNotes[c.user_login] })) });
+  } catch (e) { res.status(e instanceof UserError ? 400 : 502).json({ error: e.message }); }
+});
+// 🗳 голосування
+app.post('/api/tchat/poll', requireUser, tchatRoute(async (b, u) => {
+  if (!canPredict(u)) throw new UserError('Стрімер вимкнув прогнози й голосування для модерів');
+  if (!bcHas('channel:manage:polls')) throw new UserError('Стрімеру треба ще раз натиснути «Підключити Twitch» (Налаштування дропу → OBS і посилання), щоб дозволити голосування');
+  if (poll && poll.status === 'ACTIVE') throw new UserError('Уже йде голосування — спершу заверши його');
+  const title = String(b.title || '').replace(/\s+/g, ' ').trim(), choices = (Array.isArray(b.choices) ? b.choices : []).map(x => String(x || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!title) throw new UserError('Напиши питання');
+  if ([...title].length > 60) throw new UserError('Питання задовге: Twitch дозволяє до 60 символів');
+  if (choices.length < 2 || choices.length > 5) throw new UserError('Потрібно від 2 до 5 варіантів');
+  if (choices.some(c => [...c].length > 25)) throw new UserError('Варіант задовгий: до 25 символів');
+  const duration = Math.min(1800, Math.max(15, Math.round(Number(b.duration) || 120)));
+  const r = await fetch('https://api.twitch.tv/helix/polls', { method: 'POST', headers: await bcHeaders(), signal: AbortSignal.timeout(8000), body: JSON.stringify({ broadcaster_id: cfg.bcAuth.id, title, choices: choices.map(t => ({ title: t })), duration }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw r.status === 403 ? new UserError('Голосування доступні лише компаньйонам і партнерам Twitch') : helixErr(r.status, j.message || '');
+  poll = normPoll(j.data[0]); tchatSend({ poll }); setTimeout(pollPoll, 4000);
+  logModAct(u, { action: 'poll', text: title });
+  if (b.save) { cfg.pollTemplates = [{ title, choices }, ...cfg.pollTemplates.filter(t => t.title !== title)].slice(0, 20); persistSoon(); tchatSend({ pollTemplates: cfg.pollTemplates }); }
+  return { poll };
+}));
+app.post('/api/tchat/poll/end', requireUser, tchatRoute(async (b, u) => {
+  if (!canPredict(u)) throw new UserError('Стрімер вимкнув голосування для модерів');
+  if (!poll || poll.status !== 'ACTIVE') throw new UserError('Зараз немає голосування');
+  const r = await fetch('https://api.twitch.tv/helix/polls', { method: 'PATCH', headers: await bcHeaders(), signal: AbortSignal.timeout(8000), body: JSON.stringify({ broadcaster_id: cfg.bcAuth.id, id: poll.id, status: b.archive ? 'ARCHIVED' : 'TERMINATED' }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw helixErr(r.status, j.message || '');
+  poll = normPoll(j.data[0]); tchatSend({ poll });
+  return {};
+}));
+app.post('/api/tchat/polltpl/delete', requireUser, (req, res) => { const t = String((req.body || {}).title || ''); cfg.pollTemplates = cfg.pollTemplates.filter(x => x.title !== t); persistSoon(); tchatSend({ pollTemplates: cfg.pollTemplates }); res.json({ ok: true }); });
+// 🌍 переклад
+app.get('/api/tchat/tr', requireUser, async (req, res) => {
+  const m = tchat.msgs.find(x => x.id === String(req.query.id || ''));
+  if (!m || m.sys) return res.status(404).json({ error: 'Повідомлення вже немає' });
+  try { res.json(await translateUk(m.text)); } catch (e) { res.status(502).json({ error: 'Перекладач зараз недоступний' }); }
 });
 app.post('/api/tchat/flags', requireUser, (req, res) => {
   const list = Array.isArray((req.body || {}).list) ? req.body.list : [];
