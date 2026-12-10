@@ -28,6 +28,19 @@ self.addEventListener('push', e => {
   })());
 });
 
+// браузер іноді сам міняє підписку (закінчився строк, оновився сервіс пушів) — без цього сповіщення «самі вимикались»
+self.addEventListener('pushsubscriptionchange', e => {
+  e.waitUntil((async () => {
+    try {
+      const key = e.oldSubscription && e.oldSubscription.options && e.oldSubscription.options.applicationServerKey;
+      const sub = e.newSubscription || (key ? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) : null);
+      if (!sub) return;
+      await fetch('/api/push/resubscribe', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sub: sub.toJSON(), old: e.oldSubscription ? e.oldSubscription.endpoint : '' }) });
+    } catch (err) { /* панель відновить підписку сама під час наступного відкриття */ }
+  })());
+});
+
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href;

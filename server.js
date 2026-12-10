@@ -90,6 +90,7 @@ const DEFAULTS = () => ({
   ttsVoice: 'edge:ostap', ttsRate: 'normal',   // голос за замовчуванням
   ttsChatDrop: false,     // озвучувати текстові !drop з чату Twitch
   obsHost: 'localhost', obsPort: 4455, obsPassword: '',   // OBS WebSocket (для «📸 Скрін моменту»)
+  chatAuth: {},           // 🌻 власний чат: login → { id, refresh, scopes } — дозвіл писати й модерувати від свого імені
   bcAuth: null,           // дозвіл стрімера на мітки в записі: { id, login, refresh }
   mascot: { enabled: false, corner: 'bl', size: 'm', drops: true, voice: true, modsToggle: true },   // 🌻 маскот на оверлеї
   autoLive: { accept: false, notify: false },   // 🟢 прийом за статусом стріму + пуш модерам про старт
@@ -140,7 +141,7 @@ const modChat = new ModChat(path.join(DATA_DIR, 'modchat.enc'));
 const privateClients = new Set();
 const tts = new TTS({ dataDir: DATA_DIR, outDir: UPLOAD_DIR });   // вікна «тільки для стрімера» (док OBS / панель)
 const hotkeys = new Hotkeys((action, src) => control(action, src));
-const chat = new TwitchChat(msg => onChatMessage(msg));
+const chat = new TwitchChat(msg => onChatMessage(msg), ev => onChatEvent(ev));
 // 🎉 події каналу (фоловери, підписки, рейди, бітси) → тематичні анімації на оверлеї
 const evs = new EventSub();
 const ALERT_SCOPES = ['moderator:read:followers', 'channel:read:subscriptions', 'bits:read'];
@@ -228,6 +229,10 @@ function sanitizeConfig(input, base) {
   c.vapidPublic = String(c.vapidPublic || '').replace(/[^\w-]/g, '').slice(0, 200);
   c.vapidPrivate = String(c.vapidPrivate || '').replace(/[^\w-]/g, '').slice(0, 100);
   c.pushSubs = push.sanitizeSubs(c.pushSubs);
+  c.chatAuth = Object.fromEntries(Object.entries(c.chatAuth && typeof c.chatAuth === 'object' ? c.chatAuth : {}).slice(0, 300)
+    .map(([l, a]) => [String(l).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25), a])
+    .filter(([l, a]) => l && a && typeof a === 'object' && a.refresh)
+    .map(([l, a]) => [l, { id: String(a.id || '').replace(/\D/g, ''), refresh: String(a.refresh).slice(0, 300), scopes: (Array.isArray(a.scopes) ? a.scopes : []).map(String).slice(0, 30) }]));
   c.ttsVoice = TTS_VOICES.some(v => v.id === c.ttsVoice) ? c.ttsVoice : 'edge:ostap';
   c.ttsRate = ['slow', 'normal', 'fast'].includes(c.ttsRate) ? c.ttsRate : 'normal';
   c.ttsChatDrop = c.ttsChatDrop === true; c.ttsModChat = c.ttsModChat === true;
@@ -392,7 +397,7 @@ async function applyConfig(next, prev) {
 // гарячі клавіші й чат перезапускаємо лише тоді, коли змінилось щось своє
 function applyExtras(prev) {
   if (!prev || JSON.stringify(prev.hotkeys) !== JSON.stringify(cfg.hotkeys)) hotkeys.start(cfg.hotkeys);
-  if (cfg.chatCommands && cfg.channel) chat.start(cfg.channel); else chat.stop();
+  if (cfg.channel) chat.start(cfg.channel); else chat.stop();   // чат читаємо завжди: він потрібен і для !drop, і для вкладки «Стрім і чат»
   syncEventSub();
   pollWeather();
   if (!prev) setTimeout(probeObs, 3000);
@@ -1005,12 +1010,14 @@ app.get('/auth/login', (req, res) => {
   req.session.oauthSync = req.query.sync === '1';
   // ?connect=1 — стрімер дозволяє ставити мітки в записі (channel:manage:broadcast); токен зберігається
   req.session.oauthConnect = req.query.connect === '1';
+  // ?chat=1 — модер/стрімер дозволяє писати в чат і модерувати з вкладки «Стрім і чат» від свого імені
+  req.session.oauthChat = req.query.chat === '1';
   const u = new URL('https://id.twitch.tv/oauth2/authorize');
   u.searchParams.set('client_id', cfg.twitchClientId);
   u.searchParams.set('redirect_uri', redirectUri());
   u.searchParams.set('response_type', 'code');
-  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast channel:manage:predictions clips:edit ' + ALERT_SCOPES.join(' ') : ''));
-  if (req.session.oauthSync || req.session.oauthConnect) u.searchParams.set('force_verify', 'true');
+  u.searchParams.set('scope', 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast channel:manage:predictions clips:edit ' + ALERT_SCOPES.join(' ') : '') + (req.session.oauthChat ? ' ' + MOD_SCOPES.join(' ') : ''));
+  if (req.session.oauthSync || req.session.oauthConnect || req.session.oauthChat) u.searchParams.set('force_verify', 'true');
   u.searchParams.set('state', st);
   res.redirect(u.toString());
 });
@@ -1038,6 +1045,7 @@ app.get('/auth/callback', async (req, res) => {
 
     const sync = !!req.session.oauthSync; req.session.oauthSync = null;
     const connect = !!req.session.oauthConnect; req.session.oauthConnect = null;
+    const keepChat = !!req.session.oauthChat && !!refresh_token; req.session.oauthChat = null;
     let connected = false;
     if (connect && me.login === cfg.channel && refresh_token) {
       cfg.bcAuth = { id: me.id, login: me.login, refresh: refresh_token, scopes: Array.isArray(grantedScopes) ? grantedScopes : [] };
@@ -1054,12 +1062,14 @@ app.get('/auth/callback', async (req, res) => {
       try { synced = await syncModerators(H, me.id); } catch (e) { console.error('sync mods:', e.message); synced = -1; }
     }
 
-    if (!connected) fetch('https://id.twitch.tv/oauth2/revoke', {
+    const revoke = () => fetch('https://id.twitch.tv/oauth2/revoke', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ client_id: cfg.twitchClientId, token: access_token }),
     }).catch(() => {});
+    if (!connected && !keepChat) revoke();
 
     if (!role) {
+      if (keepChat && !connected) revoke();
       req.session.user = null;
       const blocked = cfg.users[me.login] && cfg.users[me.login].status === 'block';
       if (cfg.users[me.login]) upsertUser(me.login, { twitchMod });
@@ -1072,6 +1082,12 @@ app.get('/auth/callback', async (req, res) => {
     }
     req.session.user = { id: me.id, login: me.login, name: me.display_name, avatar: me.profile_image_url, role };
     console.log(`✅ Вхід: ${me.login} (${role})`);
+    if (keepChat) {
+      cfg.chatAuth[me.login] = { id: me.id, refresh: refresh_token, scopes: Array.isArray(grantedScopes) ? grantedScopes : [] };
+      userTok.set(me.login, { token: access_token, exp: Date.now() + 3 * 60 * 60 * 1000 });
+      persistSoon();
+      if (!connected) return res.redirect('/?msg=' + encodeURIComponent('🌻 Чат підключено: тепер можна писати й модерувати просто з вкладки «Стрім і чат»'));
+    }
     if (connected) return res.redirect('/?msg=' + encodeURIComponent('🔖 Twitch підключено: модери можуть ставити мітки в записі'));
     res.redirect(synced == null ? '/' : synced < 0 ? '/?msg=' + encodeURIComponent('Не вдалося отримати список модерів з Twitch') : '/?msg=' + encodeURIComponent(`Синхронізовано модерів: ${synced}`));
   } catch (e) {
@@ -1381,6 +1397,169 @@ app.get('/api/events', requireUser, (req, res) => {
   req.on('close', () => { panelClients.delete(res); notifyMods(); broadcastPanels(); });
 });
 
+
+// ═════ 🌻 Власний чат Twitch у панелі + інструменти модератора ═════
+// Читаємо чат анонімно (lib/chat.js), а пишемо й модеруємо через Helix від імені самого модера (його дозвіл — cfg.chatAuth).
+const MOD_SCOPES = ['user:write:chat', 'moderator:manage:banned_users', 'moderator:manage:chat_messages', 'moderator:manage:chat_settings',
+  'moderator:manage:announcements', 'moderator:manage:shoutouts', 'moderator:manage:shield_mode', 'moderator:manage:warnings'];
+const tchat = { msgs: [], room: {}, shield: null };
+const BADGE_KEYS = ['broadcaster', 'moderator', 'vip', 'subscriber', 'founder', 'partner', 'staff', 'artist-badge', 'turbo', 'premium'];
+function tchatPush(m) { tchat.msgs.push(m); if (tchat.msgs.length > 250) tchat.msgs.splice(0, tchat.msgs.length - 250); }
+function tchatSend(data) { for (const res of panelClients.keys()) sse(res, 'tchat', data); }
+function onChatEvent(ev) {
+  const t = ev.tags || {};
+  if (ev.command === 'PRIVMSG') {
+    let text = ev.text, action = false;
+    const am = text.match(/^\u0001ACTION ([\s\S]*)\u0001$/); if (am) { text = am[1]; action = true; }
+    const m = {
+      id: t.id || rand(8), uid: t['user-id'] || '', login: ev.login, name: t['display-name'] || ev.login, color: hexColor(t.color) || '',
+      badges: String(t.badges || '').split(',').map(b => b.split('/')[0]).filter(b => BADGE_KEYS.includes(b)),
+      text: text.slice(0, 600), emotes: String(t.emotes || '').slice(0, 2000), ts: Number(t['tmi-sent-ts']) || Date.now(),
+      ...(action ? { action: true } : {}), ...(t['first-msg'] === '1' ? { first: true } : {}),
+      ...(t['reply-parent-msg-id'] ? { reply: { id: t['reply-parent-msg-id'], login: t['reply-parent-user-login'] || '', text: String(t['reply-parent-msg-body'] || '').slice(0, 140) } } : {}),
+    };
+    tchatPush(m); tchatSend({ add: m });
+  } else if (ev.command === 'CLEARMSG') {
+    const id = t['target-msg-id'], m = tchat.msgs.find(x => x.id === id); if (m) m.del = true;
+    tchatSend({ del: id });
+  } else if (ev.command === 'CLEARCHAT') {
+    if (!ev.text) {
+      for (const m of tchat.msgs) m.del = true;
+      const s = { id: rand(8), sys: 'clear', ts: Date.now() }; tchatPush(s);
+      return tchatSend({ clear: true, add: s });
+    }
+    const login = ev.text.trim().toLowerCase(), uid = t['target-user-id'] || '', dur = Number(t['ban-duration']) || 0;
+    for (const m of tchat.msgs) if (m.login === login) m.del = true;
+    const s = { id: rand(8), sys: dur ? 'timeout' : 'ban', login, uid, dur, ts: Date.now() }; tchatPush(s);
+    tchatSend({ ban: { login, uid, dur }, add: s });
+  } else if (ev.command === 'ROOMSTATE') {
+    const map = { 'emote-only': 'emote', 'followers-only': 'followers', r9k: 'unique', slow: 'slow', 'subs-only': 'subs' };
+    for (const [k, v] of Object.entries(map)) if (k in t) tchat.room[v] = Number(t[k]);
+    tchatSend({ room: tchat.room });
+  } else if (ev.command === 'USERNOTICE') {
+    const s = { id: t.id || rand(8), sys: 'notice', kind: t['msg-id'] || '', text: String(t['system-msg'] || '').slice(0, 300), sub: String(ev.text || '').slice(0, 300), login: t.login || '', ts: Number(t['tmi-sent-ts']) || Date.now() };
+    tchatPush(s); tchatSend({ add: s });
+  }
+}
+
+const userTok = new Map();   // login → { token, exp }
+async function modAuth(login) {
+  const a = cfg.chatAuth[login];
+  if (!a) throw new UserError('Спершу натисни «🔗 Дати доступ до чату» — це потрібно один раз');
+  let t = userTok.get(login);
+  if (!t || t.exp < Date.now() + 60000) {
+    const r = await fetch('https://id.twitch.tv/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: cfg.twitchClientId, client_secret: cfg.twitchClientSecret, grant_type: 'refresh_token', refresh_token: a.refresh }), signal: AbortSignal.timeout(8000) });
+    if (!r.ok) { delete cfg.chatAuth[login]; userTok.delete(login); persistSoon(); sendToUser(login, 'tchatme', tchatMe(login)); throw new UserError('Дозвіл Twitch закінчився — натисни «🔗 Дати доступ до чату» ще раз'); }
+    const j = await r.json();
+    t = { token: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 }; userTok.set(login, t);
+    if (j.refresh_token && j.refresh_token !== a.refresh) { a.refresh = j.refresh_token; persistSoon(); }
+  }
+  return { id: a.id, h: { 'Client-Id': cfg.twitchClientId, Authorization: `Bearer ${t.token}`, 'Content-Type': 'application/json' } };
+}
+const tchatMe = login => { const a = cfg.chatAuth[login]; return { can: !!a, missing: a ? MOD_SCOPES.filter(x => !a.scopes.includes(x)) : MOD_SCOPES }; };
+let chanIdCache = { login: '', id: '' };
+async function helixUserId(h, login) {
+  login = String(login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '');
+  if (!login) throw new UserError('Вкажи нік');
+  const hit = tchat.msgs.find(m => m.login === login && m.uid); if (hit) return hit.uid;
+  const r = await fetch('https://api.twitch.tv/helix/users?login=' + login, { headers: h, signal: AbortSignal.timeout(8000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.data || !j.data[0]) throw new UserError(`Не знайшов користувача @${login}`);
+  return j.data[0].id;
+}
+async function channelId(h) {
+  if (cfg.bcAuth && cfg.bcAuth.login === cfg.channel && cfg.bcAuth.id) return cfg.bcAuth.id;
+  if (cfg.chatAuth[cfg.channel] && cfg.chatAuth[cfg.channel].id) return cfg.chatAuth[cfg.channel].id;
+  if (chanIdCache.login !== cfg.channel) chanIdCache = { login: cfg.channel, id: await helixUserId(h, cfg.channel) };
+  return chanIdCache.id;
+}
+function helixErr(status, msg) {
+  if (status === 401) return new UserError('Twitch не прийняв дозвіл — натисни «🔗 Дати доступ до чату» ще раз');
+  if (status === 403 && /scope|token/i.test(msg)) return new UserError('Не вистачає дозволу — натисни «🔗 Дати доступ до чату» ще раз');
+  if (status === 403 || /not a moderator|is not one of the broadcaster's moderators/i.test(msg)) return new UserError('Twitch каже, що ти не модер цього каналу');
+  if (status === 429) return new UserError('Забагато дій поспіль — зачекай кілька секунд');
+  if (/already banned/i.test(msg)) return new UserError('Він уже забанений');
+  if (/not banned/i.test(msg)) return new UserError('Він і так не в бані й не в тайм-ауті');
+  if (/cannot be banned|may not be banned/i.test(msg)) return new UserError('Цього користувача забанити не можна (модер або стрімер)');
+  if (/(message|msg).*(not found|older than)/i.test(msg)) return new UserError('Повідомлення вже не можна видалити (старіше 6 годин або вже видалене)');
+  return new UserError('Twitch: ' + (msg || 'помилка ' + status));
+}
+async function helixMod(login, method, pathq, body) {
+  const { id, h } = await modAuth(login);
+  const bid = await channelId(h);
+  const r = await fetch('https://api.twitch.tv/helix/' + pathq.replace(/\{b\}/g, bid).replace(/\{m\}/g, id), { method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(8000) });
+  if (r.status === 204) return { data: [] };
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw helixErr(r.status, j.message || '');
+  return { ...j, _ids: { me: id, b: bid, h } };
+}
+const tchatRoute = fn => async (req, res) => {
+  try { res.json({ ok: true, ...(await fn(req.body || {}, req.user)) }); }
+  catch (e) { if (!(e instanceof UserError)) console.error('tchat:', e.message); res.status(e instanceof UserError ? 400 : 502).json({ error: e instanceof UserError ? e.message : 'Не вдалося: ' + e.message }); }
+};
+const cleanReason = r => String(r || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+async function modAct(user, { action, msgId, uid, login, dur, reason }) {
+  const L = user.login;
+  if (action === 'delete') {
+    if (!/^[\w-]{6,80}$/.test(String(msgId || ''))) throw new UserError('Немає id повідомлення');
+    await helixMod(L, 'DELETE', `moderation/chat?broadcaster_id={b}&moderator_id={m}&message_id=${encodeURIComponent(msgId)}`);
+    return { done: 'delete' };
+  }
+  if (!['timeout', 'ban', 'unban', 'warn'].includes(action)) throw new UserError('Невідома дія');
+  let id = String(uid || '').replace(/\D/g, '');
+  if (!id) { const { h } = await modAuth(L); id = await helixUserId(h, login); }
+  if (action === 'unban') { await helixMod(L, 'DELETE', `moderation/bans?broadcaster_id={b}&moderator_id={m}&user_id=${id}`); return { done: 'unban' }; }
+  if (action === 'warn') { await helixMod(L, 'POST', 'moderation/warnings?broadcaster_id={b}&moderator_id={m}', { data: { user_id: id, reason: cleanReason(reason) || 'Будь ласка, дотримуйся правил чату' } }); return { done: 'warn' }; }
+  const d = action === 'timeout' ? Math.min(1209600, Math.max(1, Math.round(Number(dur) || 600))) : 0;
+  await helixMod(L, 'POST', 'moderation/bans?broadcaster_id={b}&moderator_id={m}', { data: { user_id: id, ...(d ? { duration: d } : {}), ...(cleanReason(reason) ? { reason: cleanReason(reason) } : {}) } });
+  return { done: action, uid: id, dur: d };
+}
+
+app.get('/api/tchat', requireUser, (req, res) => res.json({ msgs: tchat.msgs.slice(-150), room: tchat.room, shield: tchat.shield, me: tchatMe(req.user.login), status: chat.status, channel: cfg.channel }));
+app.post('/api/tchat/send', requireUser, tchatRoute(async (b, u) => {
+  const text = String(b.text || '').replace(/\r?\n/g, ' ').trim().slice(0, 500);
+  if (!text) throw new UserError('Порожнє повідомлення');
+  const reply = /^[\w-]{6,80}$/.test(String(b.reply || '')) ? b.reply : null;
+  const { id, h } = await modAuth(u.login);
+  const r = await helixMod(u.login, 'POST', 'chat/messages', { broadcaster_id: await channelId(h), sender_id: id, message: text, ...(reply ? { reply_parent_message_id: reply } : {}) });
+  const d = (r.data || [])[0];
+  if (d && d.is_sent === false) throw new UserError('Twitch не пропустив: ' + ((d.drop_reason && d.drop_reason.message) || 'повідомлення відхилено'));
+  return {};
+}));
+app.post('/api/tchat/act', requireUser, tchatRoute((b, u) => modAct(u, b)));
+app.post('/api/tchat/mode', requireUser, tchatRoute(async (b, u) => {
+  const body = {};
+  if ('slow' in b) { const v = Math.round(Number(b.slow) || 0); body.slow_mode = v > 0; if (v > 0) body.slow_mode_wait_time = Math.min(120, Math.max(3, v)); }
+  if ('followers' in b) { const v = Number(b.followers); body.follower_mode = v >= 0; if (v >= 0) body.follower_mode_duration = Math.min(129600, Math.round(v)); }
+  if ('subs' in b) body.subscriber_mode = !!b.subs;
+  if ('emote' in b) body.emote_mode = !!b.emote;
+  if ('unique' in b) body.unique_chat_mode = !!b.unique;
+  if (!Object.keys(body).length) throw new UserError('Нічого не змінено');
+  await helixMod(u.login, 'PATCH', 'chat/settings?broadcaster_id={b}&moderator_id={m}', body);
+  return {};
+}));
+app.post('/api/tchat/clear', requireUser, tchatRoute(async (b, u) => { await helixMod(u.login, 'DELETE', 'moderation/chat?broadcaster_id={b}&moderator_id={m}'); return {}; }));
+app.post('/api/tchat/announce', requireUser, tchatRoute(async (b, u) => {
+  const message = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (!message) throw new UserError('Напиши текст оголошення');
+  const color = ['primary', 'blue', 'green', 'orange', 'purple'].includes(b.color) ? b.color : 'primary';
+  await helixMod(u.login, 'POST', 'chat/announcements?broadcaster_id={b}&moderator_id={m}', { message, color });
+  return {};
+}));
+app.post('/api/tchat/shoutout', requireUser, tchatRoute(async (b, u) => {
+  const { h } = await modAuth(u.login);
+  const to = await helixUserId(h, b.login);
+  await helixMod(u.login, 'POST', `chat/shoutouts?from_broadcaster_id={b}&to_broadcaster_id=${to}&moderator_id={m}`);
+  return {};
+}));
+app.post('/api/tchat/shield', requireUser, tchatRoute(async (b, u) => {
+  const r = await helixMod(u.login, 'PUT', 'moderation/shield_mode?broadcaster_id={b}&moderator_id={m}', { is_active: !!b.on });
+  tchat.shield = !!((r.data || [])[0] || {}).is_active; tchatSend({ shield: tchat.shield });
+  return { shield: tchat.shield };
+}));
+app.post('/api/tchat/disconnect', requireUser, (req, res) => { delete cfg.chatAuth[req.user.login]; userTok.delete(req.user.login); persistSoon(); res.json({ ok: true, me: tchatMe(req.user.login) }); });
+
 // ═════ 🗣 Озвучка ═════
 const lastTts = new Map();
 app.get('/api/tts', requireUser, (req, res) => {
@@ -1421,6 +1600,19 @@ app.post('/api/push/subscribe', requireUser, (req, res) => {
   cfg.pushSubs[req.user.login] = [...(cfg.pushSubs[req.user.login] || []), clean[0]].slice(-10);
   persistSoon();
   res.json({ ok: true, prefs: clean[0].prefs });
+});
+// браузер сам замінив підписку (pushsubscriptionchange у service worker) — переносимо налаштування на нову
+app.post('/api/push/resubscribe', requireUser, (req, res) => {
+  const { sub, old } = req.body || {};
+  const oldEp = String(old || '');
+  let prefs = null;
+  for (const l of Object.keys(cfg.pushSubs)) { const f = cfg.pushSubs[l].find(s => s.endpoint === oldEp); if (f) prefs = f.prefs; }
+  const clean = push.sanitizeSubs({ [req.user.login]: [{ ...(sub || {}), prefs: prefs || { chat: true, other: true }, ua: String(req.headers['user-agent'] || '').slice(0, 80), at: Date.now() }] })[req.user.login];
+  if (!clean) return res.status(400).json({ error: 'bad sub' });
+  for (const l of Object.keys(cfg.pushSubs)) { cfg.pushSubs[l] = cfg.pushSubs[l].filter(s => s.endpoint !== oldEp && s.endpoint !== clean[0].endpoint); if (!cfg.pushSubs[l].length) delete cfg.pushSubs[l]; }
+  cfg.pushSubs[req.user.login] = [...(cfg.pushSubs[req.user.login] || []), clean[0]].slice(-10);
+  persistSoon();
+  res.json({ ok: true });
 });
 app.post('/api/push/unsubscribe', requireUser, (req, res) => {
   const ep = String((req.body || {}).endpoint || '');
@@ -2306,8 +2498,8 @@ async function diagnose() {
   add('stream', 'Статус стріму', liveSt.checkedAt ? 'info' : 'warn', liveSt.checkedAt ? (liveSt.live ? `🔴 в ефірі${liveSt.game ? ' · ' + liveSt.game : ''}` : 'не в ефірі') : 'ще не перевірено');
   // Twitch
   add('twitch', 'Ключі Twitch-застосунку', cfg.twitchClientId && cfg.twitchClientSecret ? 'ok' : 'bad', cfg.twitchClientId && cfg.twitchClientSecret ? 'вказано' : 'не вказано', 'Без них модери не зможуть увійти');
-  add('twitch', 'Чат Twitch (!drop)', !cfg.chatCommands ? 'info' : chat.status === 'on' ? 'ok' : chat.status === 'connecting' ? 'warn' : 'bad',
-    !cfg.chatCommands ? 'команди вимкнено' : chat.status === 'on' ? `підключено до #${chat.channel}` : chat.status === 'connecting' ? 'підключаюсь…' : (chat.error || 'не підключено'));
+  add('twitch', 'Чат Twitch', chat.status === 'on' ? 'ok' : chat.status === 'connecting' ? 'warn' : 'bad',
+    chat.status === 'on' ? `підключено до #${chat.channel}` : chat.status === 'connecting' ? 'підключаюсь…' : (chat.error || 'не підключено'));
   const sc = cfg.bcAuth && cfg.bcAuth.scopes;
   const scMiss = sc ? ['channel:manage:predictions', 'clips:edit'].filter(x => !sc.includes(x)) : ['clips:edit'];
   add('twitch', 'Дозволи стрімера', !cfg.bcAuth ? 'warn' : scMiss.length ? 'warn' : 'ok',
@@ -2942,4 +3134,8 @@ httpServer.on('error', e => {
   writeCrash('port', `Порт ${PORT} зайнятий`);
   process.exit(3);   // launcher.js не перезапускає
 });
-process.on('SIGINT', async () => { await stopTunnel(); process.exit(0); });
+process.on('SIGINT', async () => {
+  // не губимо щойно змінене (підписки на сповіщення, дозволи чату): дописуємо відкладене збереження
+  if (persistTimer && cfg && masterPassword) { clearTimeout(persistTimer); try { await store.save(cfg, masterPassword); } catch {} }
+  await stopTunnel(); process.exit(0);
+});

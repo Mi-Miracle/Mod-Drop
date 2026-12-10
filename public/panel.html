@@ -425,7 +425,11 @@
   .sv-tpl button { padding: 6px 10px; font: 700 12.5px "Manrope", sans-serif; border-radius: 99px; border: 1px solid var(--line); background: var(--glass2); color: var(--text); cursor: pointer; }
   .sv-now { margin-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--mute); }
   .sv-now b { color: var(--text); }
-  .sv-right { position: sticky; top: 96px; display: flex; flex-direction: column; padding: 14px; }
+  .sv-right { position: sticky; top: 96px; display: flex; flex-direction: column; padding: 14px; height: calc(100vh - 116px); min-height: 520px; }
+  .sv-right > .sv-chat, .sv-right > .sv-tools, .sv-right > .sv-mod { flex: 1; min-height: 0; height: auto; }
+  .sv-right > .sv-mod { overflow: auto; }
+  body .streamview .glass.card.sv-right { position: sticky; }   /* тема «Полотно» робить картки relative — тоді top зсував чат униз */
+  body .streamview.sv-full .glass.card.sv-right { position: relative; top: 0; }
   .sv-tabs { margin-bottom: 10px; }
   .sv-chat { position: relative; height: calc(100vh - 230px); min-height: 420px; border-radius: 12px; overflow: hidden; background: #18181b; }
   .sv-chat iframe { width: 100%; height: 100%; border: 0; display: block; }
@@ -434,6 +438,112 @@
   .sv-mod .mchat { max-height: calc(100vh - 330px); }
   .sv-hint { margin-top: 8px; font-size: 11.5px; }
   @media (max-width: 1100px) { .streamview { grid-template-columns: 1fr; } .sv-right { position: static; } .sv-chat { height: 520px; } }
+  /* 🌻 власний чат каналу */
+  .sv-tabs button { padding-left: 8px; padding-right: 8px; }
+  .tc { display: flex; flex-direction: column; --tc-fg: #2b2118; --tc-mute: #7a6a55; --tc-alt: rgba(120,80,30,.06); --tc-line: rgba(90,60,20,.14); --tc-in: rgba(255,255,255,.75);
+    color: var(--tc-fg); background: #f4ecdb; background-image: repeating-linear-gradient(0deg, rgba(110,80,40,.035) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(110,80,40,.03) 0 1px, transparent 1px 3px); }
+  .tc.bg-linen::before { content: ""; display: block; height: 12px; flex: none; background: url(/assets/band.svg) center / auto 12px repeat-x; opacity: .9; }
+  .tc.bg-night { --tc-fg: #efeaf8; --tc-mute: #9a94b5; --tc-alt: rgba(255,255,255,.035); --tc-line: rgba(255,255,255,.08); --tc-in: rgba(255,255,255,.06);
+    background: radial-gradient(circle at 12% 18%, rgba(255,197,49,.10) 0 2px, transparent 3px) 0 0 / 46px 46px, radial-gradient(circle at 70% 60%, rgba(255,255,255,.08) 0 1px, transparent 2px) 0 0 / 31px 31px, linear-gradient(180deg, #141631, #201a36 70%, #2a1f2c); }
+  .tc.bg-field { --tc-fg: #fff8e7; --tc-mute: #d7cfb4; --tc-alt: rgba(255,255,255,.05); --tc-line: rgba(255,255,255,.12); --tc-in: rgba(0,0,0,.25);
+    background: linear-gradient(180deg, #1d3f7a 0%, #2b5aa3 38%, #c99a1f 62%, #8a6512 100%); }
+  .tc.bg-field .tc-list { background: rgba(10,15,35,.5); }
+  .tc.bg-sun { --tc-fg: #2a1d05; --tc-mute: #7d6420; --tc-alt: rgba(255,255,255,.28); --tc-line: rgba(120,80,0,.18); --tc-in: rgba(255,255,255,.7);
+    background: url(/assets/sunflower.svg) right -36px bottom 70px / 150px no-repeat, url(/assets/sunflower.svg) left -40px top 40% / 110px no-repeat, linear-gradient(180deg, #fff3c4, #ffe08a); }
+  .tc.bg-sun .tc-list { background: rgba(255,250,230,.55); }
+  .tc.bg-dark { --tc-fg: #efeff1; --tc-mute: #adadb8; --tc-alt: rgba(255,255,255,.03); --tc-line: rgba(255,255,255,.08); --tc-in: rgba(255,255,255,.06); background: #18181b; }
+  .tc-head { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--tc-line); flex: none; }
+  .tc-room { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; min-height: 22px; cursor: pointer; font-size: 11.5px; font-weight: 700; color: var(--tc-mute); align-items: center; }
+  .tc-room span { padding: 2px 7px; border-radius: 99px; background: var(--tc-alt); border: 1px solid var(--tc-line); color: var(--tc-fg); }
+  .tc-bgsel { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; cursor: pointer; }
+  .tc-bgsel select { border: 1px solid var(--tc-line); background: var(--tc-in); color: var(--tc-fg); border-radius: 8px; font: 700 12px "Manrope", sans-serif; padding: 3px 4px; cursor: pointer; }
+  .tc-bgsel option { color: #222; background: #fff; }
+  .tc-need { margin: 8px 10px 0; padding: 8px 10px; border-radius: 10px; font-size: 12.5px; line-height: 1.4; background: rgba(255,197,49,.18); border: 1px dashed rgba(200,140,0,.55); color: var(--tc-fg, var(--text)); flex: none; }
+  .tc-need a { font-weight: 800; color: #b45309; }
+  .bg-night .tc-need a, .bg-dark .tc-need a, .bg-field .tc-need a, .sv-tools .tc-need a { color: var(--sun); }
+  .tc-need span { color: var(--tc-mute, var(--mute)); }
+  .tc-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 0; overscroll-behavior: contain; font-size: 13.5px; line-height: 1.45; }
+  .tc-empty { padding: 30px 14px; text-align: center; color: var(--tc-mute); font-size: 13px; }
+  .tcm { position: relative; touch-action: pan-y; user-select: text; }
+  .tcm:nth-child(even) .tcm-body { background: var(--tc-alt); }
+  .tcm-body { position: relative; z-index: 1; padding: 4px 12px; word-wrap: break-word; overflow-wrap: anywhere; background: transparent; will-change: transform; }
+  .tcm.swiping { user-select: none; }
+  .tcm.swiping .tcm-hov { display: none !important; }
+  .tcm.swiping .tcm-body { background: var(--tc-solid, #f4ecdb) !important; box-shadow: 0 2px 10px rgba(0,0,0,.18); border-radius: 6px; }
+  .bg-night .tcm.swiping .tcm-body { --tc-solid: #1c1a34; } .bg-field .tcm.swiping .tcm-body { --tc-solid: #2b4a80; } .bg-dark .tcm.swiping .tcm-body { --tc-solid: #26262c; } .bg-sun .tcm.swiping .tcm-body { --tc-solid: #fff1bf; }
+  .tcm-under { position: absolute; inset: 1px 4px; border-radius: 6px; display: flex; align-items: center; padding: 0 14px; font: 800 12.5px "Manrope", sans-serif; color: #fff; opacity: 0; }
+  .tcm.swiping .tcm-under { opacity: 1; }
+  .tcm-under.r { justify-content: flex-start; } .tcm-under.l { justify-content: flex-end; }
+  .tcm-t { color: var(--tc-mute); font-size: 11px; margin-right: 5px; font-variant-numeric: tabular-nums; }
+  .tcm-bd { margin-right: 3px; font-size: 12px; }
+  .tcm-n { font-weight: 800; cursor: pointer; }
+  .tcm-x img { height: 26px; vertical-align: middle; margin: -4px 1px; }
+  .tcm-x a { color: inherit; text-decoration: underline; }
+  .tcm-x .at { font-weight: 800; }
+  .tcm.act .tcm-x { font-style: italic; }
+  .tcm.ment .tcm-body { background: rgba(255,90,95,.18) !important; box-shadow: inset 3px 0 0 #ff5a5f; }
+  .tcm.first .tcm-body { box-shadow: inset 3px 0 0 #a970ff; }
+  .tcm.del .tcm-x { text-decoration: line-through; opacity: .45; }
+  .tcm.del .tcm-n { opacity: .6; }
+  .tcm-rep { font-size: 11.5px; color: var(--tc-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tcm.sys .tcm-body { color: var(--tc-mute); font-size: 12.5px; font-style: italic; text-align: center; }
+  .tcm.sys.notice .tcm-body { font-style: normal; color: var(--tc-fg); background: rgba(169,112,255,.14) !important; box-shadow: inset 3px 0 0 #a970ff; text-align: left; }
+  .tcm-hov { position: absolute; right: 6px; top: -10px; z-index: 3; display: none; gap: 2px; padding: 2px; border-radius: 9px; background: var(--glass, #222); border: 1px solid rgba(0,0,0,.15); box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  .tcm-hov button { border: 0; background: transparent; cursor: pointer; font-size: 14px; padding: 3px 5px; border-radius: 6px; color: #fff; }
+  .tcm-hov button:hover { background: rgba(255,255,255,.15); }
+  @media (hover: hover) { .tc.can .tcm:not(.sys):hover .tcm-hov { display: flex; } }
+  .tc-more { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); z-index: 4; border: 0; border-radius: 99px; padding: 6px 14px; font: 800 12.5px "Manrope", sans-serif; background: #9146ff; color: #fff; cursor: pointer; box-shadow: 0 6px 16px rgba(0,0,0,.3); }
+  .tc-undo, .tc-reply { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12.5px; border-top: 1px solid var(--tc-line); }
+  .tc-undo { background: rgba(255,90,95,.16); font-weight: 700; }
+  .tc-undo button, .tc-reply button { margin-left: auto; border: 1px solid var(--tc-line); background: var(--tc-in); color: var(--tc-fg); border-radius: 8px; padding: 3px 9px; font: 800 12px "Manrope", sans-serif; cursor: pointer; }
+  .tc-reply span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tc-mute); }
+  .tc-in { flex: none; display: flex; gap: 6px; padding: 8px 10px 4px; border-top: 1px solid var(--tc-line); }
+  .tc-in .input { flex: 1; min-width: 0; background: var(--tc-in); color: var(--tc-fg); border-color: var(--tc-line); }
+  .tc-in .input::placeholder { color: var(--tc-mute); }
+  .tc-in .btn { padding: 8px 14px; }
+  .tc-tip { flex: none; padding: 0 10px 7px; font-size: 11px; color: var(--tc-mute); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }
+  .tc:not(.can) .tc-tip { display: none; }
+  /* 🛡 інструменти модератора */
+  .sv-tools { height: calc(100vh - 230px); min-height: 420px; overflow-y: auto; padding-right: 4px; }
+  .tl-sec { padding: 10px 2px 12px; border-bottom: 1px dashed var(--line); }
+  .tl-h { font: 800 13px "Manrope", sans-serif; margin-bottom: 4px; }
+  .tl-sec .row-switch { padding: 6px 0; }
+  .sv-tools select.tl-sel { width: 88px !important; flex: none; padding: 5px 6px; font-size: 12.5px; }
+  .tl-row { display: flex; gap: 6px; margin: 6px 0; } .tl-row .input { flex: 1; min-width: 0; }
+  .tl-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .tl-btns .btn { padding: 6px 10px; font-size: 12.5px; }
+  .tl-red { color: #ef4444 !important; } .tl-green { color: #16a34a !important; }
+  .tl-colors { display: flex; gap: 6px; margin-right: auto; }
+  .tl-colors button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+  .tl-colors button.on { border-color: var(--text); transform: scale(1.12); }
+  .tl-colors [data-c=primary] { background: linear-gradient(135deg, #ffc531, #ff9f1c); } .tl-colors [data-c=blue] { background: #3d8bff; } .tl-colors [data-c=green] { background: #22c55e; } .tl-colors [data-c=orange] { background: #f97316; } .tl-colors [data-c=purple] { background: #a970ff; }
+  .tl-last { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 0; }
+  .tl-last .btn { padding: 7px 11px; font-size: 12.5px; text-decoration: none; }
+  /* ⛶ стрім на весь екран разом із чатом */
+  .streamview.sv-full { position: fixed; inset: 0; z-index: 150; margin: 0; padding: 10px; gap: 10px; grid-template-columns: minmax(0, 1fr) 380px; align-items: stretch; height: 100vh; height: 100dvh; max-width: none;
+    background: #0b0a10 url(/assets/bg-blur.jpg) center / cover; }
+  body.th-linen .streamview.sv-full { background: #efe6d2; }
+  body.sv-fullbody { overflow: hidden; }
+  .sv-full .card { margin: 0; }
+  .sv-full .sv-quick { display: none; }
+  .sv-full .sv-left { display: flex; flex-direction: column; min-height: 0; }
+  .sv-full .sv-player { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .sv-full .sv-frame { aspect-ratio: auto; flex: 1; min-height: 0; }
+  .sv-full .sv-right { position: static; height: 100%; min-height: 0; }
+  .sv-full .sv-chat, .sv-full .sv-tools { height: auto; min-height: 0; flex: 1; }
+  .sv-full .sv-mod { flex: 1; min-height: 0; overflow: auto; } .sv-full .sv-mod .mchat { max-height: none; }
+  .sv-full .sv-hint { display: none; }
+  .sv-full .toast { z-index: 400; }
+  @media (max-width: 860px) { .streamview.sv-full { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); padding: 0; gap: 0; }
+    .sv-full .sv-player { flex: none; padding: 6px; } .sv-full .sv-player .card-title { display: none; } .sv-full .sv-frame { aspect-ratio: 16 / 9; flex: none; }
+    .sv-full .sv-player .sv-fullbtn { position: absolute; } }
+  .sv-full .sv-player .card-title { margin-bottom: 8px; }
+  /* ⌨️ клавіша рації */
+  .ptt kbd { display: inline-block; margin-left: 4px; padding: 0 5px; min-width: 18px; border-radius: 5px; border: 1px solid currentColor; font: 800 10.5px ui-monospace, Consolas, monospace; line-height: 16px; opacity: .7; cursor: pointer; vertical-align: 1px; }
+  .ptt kbd:hover { opacity: 1; }
+  @media (hover: none) { .ptt kbd { display: none; } }
+  @media (max-width: 1100px) { .sv-tools { height: 520px; } }
+
   .al-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
   .al-grid .row-switch { padding: 7px 0; cursor: pointer; }
   .al-need { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; background: rgba(255,196,61,.14); border: 1px solid rgba(255,196,61,.45); font-size: 13px; font-weight: 600; }
@@ -560,7 +670,7 @@
   .viewtabs button:hover { color: var(--text); background: var(--glass2); }
   .viewtabs button.on { background: var(--sun); color: #231700; }
   .viewtabs .vt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); }
-  body.view-manage .mbar { display: none !important; }
+  body.view-manage .mbar, body.view-stream .mbar { display: none !important; }
   .subtabs { display: flex; gap: 4px; padding: 5px; margin-bottom: 18px; border-radius: 16px; overflow-x: auto; scrollbar-width: none; }
   .subtabs::-webkit-scrollbar { display: none; }
   .subtabs button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 12px; border-radius: 11px; border: 0; background: transparent; color: var(--mute); font: 700 13px "Manrope", "Segoe UI", sans-serif; cursor: pointer; white-space: nowrap; }
@@ -1096,7 +1206,8 @@
       <div class="sv-left">
         <div class="glass card sv-player">
           <div class="card-title">📺 Ефір <span class="sub" id="svLive"></span>
-            <button class="btn ghost icon" type="button" id="svReload" title="Перезавантажити плеєр">↻</button></div>
+            <button class="btn ghost icon" type="button" id="svReload" title="Перезавантажити плеєр">↻</button>
+            <button class="btn ghost icon sv-fullbtn" type="button" id="svFull" title="Стрім на весь екран разом із чатом (Esc — вийти)">⛶</button></div>
           <div class="sv-frame"><iframe id="svPlayer" title="Twitch" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe><div class="sv-ph" id="svPh">Плеєр завантажується…</div></div>
         </div>
         <div class="glass card sv-quick">
@@ -1110,10 +1221,41 @@
         </div>
       </div>
       <div class="glass card sv-right">
-        <div class="seg sv-tabs" id="svTabs"><button type="button" data-c="tw" class="on">💬 Twitch-чат</button><button type="button" data-c="mod">🤫 Чат модерів <span id="svModN"></span></button></div>
-        <div class="sv-chat" id="svChatWrap"><iframe id="svChat" title="Twitch chat"></iframe></div>
+        <div class="seg sv-tabs" id="svTabs"><button type="button" data-c="our" class="on" title="Чат каналу з нашим фоном і свайпами модератора">🌻 Чат</button><button type="button" data-c="tw" title="Оригінальний чат Twitch">Twitch</button><button type="button" data-c="mod" title="Таємний чат модерів">🤫 <span class="sv-tl">Модери</span> <span id="svModN"></span></button><button type="button" data-c="tools" title="Інструменти модератора">🛡 <span class="sv-tl">Інструменти</span></button></div>
+        <div class="sv-chat tc" id="svOur">
+          <div class="tc-head"><div class="tc-room" id="tcRoom" title="Режими чату — натисни, щоб змінити"></div>
+            <label class="tc-bgsel" title="Фон чату">🎨<select id="tcBg"><option value="linen">Льон</option><option value="night">Ніч</option><option value="field">Поле</option><option value="sun">Соняшники</option><option value="dark">Темний</option></select></label></div>
+          <div class="tc-need" id="tcNeed" hidden>Щоб писати й модерувати звідси від свого імені — <a href="/auth/login?chat=1">🔗 Дати доступ до чату</a> <span>(один раз)</span></div>
+          <div class="tc-list" id="tcList"><div class="tc-empty">Чат завантажується…</div></div>
+          <button class="tc-more" type="button" id="tcMore" hidden>↓ Нові повідомлення</button>
+          <div class="tc-undo" id="tcUndo" hidden><span></span><button type="button">Скасувати</button></div>
+          <div class="tc-reply" id="tcReply" hidden><span></span><button type="button" title="Не відповідати">✕</button></div>
+          <div class="tc-in"><input class="input" id="tcText" maxlength="500" placeholder="Написати в чат…" autocomplete="off"><button class="btn primary" type="button" id="tcSend" title="Надіслати (Enter)">➤</button></div>
+          <div class="tc-tip" title="Тягни повідомлення вправо: 🗑 видалити → ⏱ тайм-аут (що далі, то довший) → ⛔ бан. Вліво: ✅ розбан → ↩ відповісти → ⚠️ попередити">↔ <b>тягни повідомлення:</b> 👉 🗑 ⏱ ⛔ · 👈 ✅ ↩ ⚠️</div>
+        </div>
+        <div class="sv-chat" id="svChatWrap" hidden><iframe id="svChat" title="Twitch chat"></iframe></div>
         <div class="sv-mod" id="svModSlot" hidden></div>
-        <div class="hint sv-hint">Щоб писати й модерувати в Twitch-чаті тут, увійди в Twitch у цьому браузері. Якщо чат просить увійти, а ти вже увійшов — дозволь сторонні cookies для twitch.tv.</div>
+        <div class="sv-tools" id="svTools" hidden>
+          <div class="tc-need" id="tlNeed" hidden>Інструменти працюють від твого імені — <a href="/auth/login?chat=1">🔗 Дати доступ до чату</a></div>
+          <div class="tl-sec"><div class="tl-h">💬 Режими чату</div>
+            <div class="row-switch"><div class="t"><b>🐢 Повільний режим</b><span>пауза між повідомленнями</span></div><select class="input tl-sel" id="tlSlow"><option value="3">3 с</option><option value="5">5 с</option><option value="10">10 с</option><option value="30" selected>30 с</option><option value="60">1 хв</option><option value="120">2 хв</option></select><label class="switch"><input type="checkbox" data-mode="slow"><span></span></label></div>
+            <div class="row-switch"><div class="t"><b>👥 Тільки фоловери</b><span>скільки треба бути фоловером</span></div><select class="input tl-sel" id="tlFol"><option value="0">одразу</option><option value="10" selected>10 хв</option><option value="60">1 год</option><option value="1440">1 день</option><option value="10080">1 тиждень</option><option value="43200">1 місяць</option></select><label class="switch"><input type="checkbox" data-mode="followers"><span></span></label></div>
+            <div class="row-switch"><div class="t"><b>⭐ Тільки сабскрайбери</b></div><label class="switch"><input type="checkbox" data-mode="subs"><span></span></label></div>
+            <div class="row-switch"><div class="t"><b>😀 Тільки смайли</b></div><label class="switch"><input type="checkbox" data-mode="emote"><span></span></label></div>
+            <div class="row-switch"><div class="t"><b>🔂 Унікальні повідомлення</b><span>без копіпасти й повторів</span></div><label class="switch"><input type="checkbox" data-mode="unique"><span></span></label></div>
+            <div class="row-switch"><div class="t"><b>🛡 Режим щита</b><span>на випадок рейду ненависті</span></div><label class="switch"><input type="checkbox" id="tlShield"><span></span></label></div>
+          </div>
+          <div class="tl-sec"><div class="tl-h">👤 Глядач</div>
+            <div class="tl-row"><input class="input" id="tlUser" placeholder="нік, напр. troll_123" autocomplete="off"><input class="input" id="tlReason" placeholder="причина (необов'язково)" autocomplete="off"></div>
+            <div class="tl-btns" id="tlUserBtns"><button class="btn ghost" type="button" data-u="timeout" data-d="60">⏱ 1 хв</button><button class="btn ghost" type="button" data-u="timeout" data-d="600">⏱ 10 хв</button><button class="btn ghost" type="button" data-u="timeout" data-d="3600">⏱ 1 год</button><button class="btn ghost tl-red" type="button" data-u="ban">⛔ Бан</button><button class="btn ghost tl-green" type="button" data-u="unban">✅ Розбан</button><button class="btn ghost" type="button" data-u="warn">⚠️ Попередити</button><button class="btn ghost" type="button" data-u="shoutout">📢 Шаут-аут</button></div>
+          </div>
+          <div class="tl-sec"><div class="tl-h">📣 Оголошення в чат</div>
+            <div class="tl-row"><input class="input" id="tlAnn" maxlength="500" placeholder="Текст оголошення…" autocomplete="off"></div>
+            <div class="tl-btns"><div class="tl-colors" id="tlAnnColor"><button type="button" data-c="primary" class="on" title="Колір каналу"></button><button type="button" data-c="blue" title="Синій"></button><button type="button" data-c="green" title="Зелений"></button><button type="button" data-c="orange" title="Помаранчевий"></button><button type="button" data-c="purple" title="Фіолетовий"></button></div><button class="btn primary" type="button" id="tlAnnSend">📣 Оголосити</button></div>
+          </div>
+          <div class="tl-sec tl-last"><button class="btn ghost tl-red" type="button" id="tlClear">🧹 Очистити весь чат</button><a class="btn ghost" id="tlModView" target="_blank" rel="noopener">🗡 Twitch Mod View ↗</a><button class="btn ghost" type="button" id="tlOff" hidden>🔌 Відключити мій доступ</button></div>
+        </div>
+        <div class="hint sv-hint" id="svHint" hidden>Щоб писати й модерувати в Twitch-чаті тут, увійди в Twitch у цьому браузері. Якщо чат просить увійти, а ти вже увійшов — дозволь сторонні cookies для twitch.tv.</div>
       </div>
     </div>
 
@@ -1397,7 +1539,7 @@
     "📶 Немає зв'язку — дроп відправиться сам, щойно мережа повернеться": "📶 No connection — the drop will send itself once the network is back",
     "Зв'язок є — дроп надіслано": "Back online — drop sent", "у черзі": "in queue", "↻ Зараз": "↻ Now",
     "Скасувати дроп, що чекає відправки?": "Cancel the drop that's waiting to send?",
-    "Кліп": "Clip", "Стрім і чат": "Stream & chat", "Ефір": "Live", "Швидкий дроп": "Quick drop", "Показати": "Show", "На екрані нічого": "Nothing on screen", "Прибрати": "Remove", "💬 Twitch-чат": "💬 Twitch chat", "🤫 Чат модерів": "🤫 Mod chat", "Сцена": "Scene", "Титри": "Credits", "📜 Титри на стрімі": "📜 Credits on stream", "Титри сховано": "Credits hidden", "Твоя квіточка": "Your flower", "фоловерів": "follows",
+    "Кліп": "Clip", "Стрім і чат": "Stream & chat", "🌻 Чат": "🌻 Chat", "Модери": "Mods", "Інструменти": "Tools", "Льон": "Linen", "Ніч": "Night", "Поле": "Field", "Соняшники": "Sunflowers", "Темний": "Dark", "Написати в чат…": "Message the chat…", "Спершу дай доступ до чату ↑": "Grant chat access first ↑", "🔗 Дати доступ до чату": "🔗 Grant chat access", "(один раз)": "(once)", "💬 Режими чату": "💬 Chat modes", "🐢 Повільний режим": "🐢 Slow mode", "пауза між повідомленнями": "delay between messages", "👥 Тільки фоловери": "👥 Followers-only", "скільки треба бути фоловером": "how long they must follow", "⭐ Тільки сабскрайбери": "⭐ Subscribers-only", "😀 Тільки смайли": "😀 Emote-only", "🔂 Унікальні повідомлення": "🔂 Unique chat", "без копіпасти й повторів": "no copypasta or repeats", "🛡 Режим щита": "🛡 Shield mode", "на випадок рейду ненависті": "for hate raids", "👤 Глядач": "👤 Viewer", "⛔ Бан": "⛔ Ban", "✅ Розбан": "✅ Unban", "⚠️ Попередити": "⚠️ Warn", "📢 Шаут-аут": "📢 Shoutout", "📣 Оголошення в чат": "📣 Chat announcement", "📣 Оголосити": "📣 Announce", "🧹 Очистити весь чат": "🧹 Clear the whole chat", "🔌 Відключити мій доступ": "🔌 Disconnect my access", "Відповісти": "Reply", "Видалити": "Delete", "Тайм-аут": "Timeout", "БАН": "BAN", "Розбан / зняти тайм-аут": "Unban / lift timeout", "Попередити": "Warn", "нових": "new", "Режим чату змінено": "Chat mode changed", "Чат очищено модератором": "Chat cleared by a moderator", "отримав бан": "was banned", "у тайм-ауті на": "timed out for", "звичайний режим": "normal mode", "фоловери": "followers", "саби": "subs", "смайли": "emotes", "унікальні": "unique", "щит": "shield", "Рація": "Walkie", "затисни": "hold", "Ефір": "Live", "Швидкий дроп": "Quick drop", "Показати": "Show", "На екрані нічого": "Nothing on screen", "Прибрати": "Remove", "💬 Twitch-чат": "💬 Twitch chat", "🤫 Чат модерів": "🤫 Mod chat", "Сцена": "Scene", "Титри": "Credits", "📜 Титри на стрімі": "📜 Credits on stream", "Титри сховано": "Credits hidden", "Твоя квіточка": "Your flower", "фоловерів": "follows",
     "Почати нове поле? Квіти й список для титрів обнуляться.": "Start a new field? Flowers and the credits list will be reset.",
     "Мак": "Poppy", "Волошка": "Cornflower", "Калина": "Viburnum", "Ромашка": "Daisy", "Тюльпан": "Tulip", "Чорнобривці": "Marigold", "Барвінок": "Periwinkle", "Конвалія": "Lily of the valley", "Темна тема": "Dark theme", "Тема «полотно»": "Linen theme", "Вимкнути звуки інтерфейсу": "Turn off UI sounds", "Увімкнути звуки інтерфейсу": "Turn on UI sounds", "Кошик порожній — ще ніхто нічого не надсилав": "The basket is empty — nobody has sent anything yet", "Тема панелі: полотно чи темна": "Panel theme: linen or dark", "Тихі звуки інтерфейсу": "Quiet UI sounds", "Вигляд": "Look", "🎨 Вигляд дропів": "🎨 Drop look", "так їх бачать глядачі": "as viewers see them", "Стиль": "Style", "Шрифт": "Font",
     "🪡 Вишиванка": "🪡 Vyshyvanka", "◻️ Класичний": "◻️ Classic", "Класичний": "Classic", "Рукопис": "Handwritten", "Свій файл": "Own file", "Свій файл — завантаж нижче": "Own file — upload below",
@@ -1586,7 +1728,7 @@
     ub.append(ava, info);
     $('logoutBtn').onclick = async () => {
       // цей пристрій більше не отримує сповіщень для цього акаунта
-      try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription(); if (sub) { await api('/api/push/unsubscribe', { json: { endpoint: sub.endpoint } }); await sub.unsubscribe(); } } catch {}
+      try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription(); if (sub) { await api('/api/push/unsubscribe', { json: { endpoint: sub.endpoint } }); await sub.unsubscribe(); } localStorage.removeItem('md-push'); } catch {}
       await fetch('/auth/logout', { method: 'POST' }); location.href = '/';
     };
 
@@ -1723,6 +1865,9 @@
       toast(d.text ? `${who}: ${d.text}` : `${who}: ${d.label}${d.queued ? ` · у черзі №${d.queued}` : ''}`);
     });
     es.addEventListener('modchat', e => onModChat(JSON.parse(e.data)));
+    es.addEventListener('tchat', e => onTchat(JSON.parse(e.data)));
+    es.addEventListener('open', () => { if (TC.loaded) tcLoad(); });   // після перезапуску програми — підтягнути пропущене
+    es.addEventListener('tchatme', e => { TC.me = JSON.parse(e.data); if (TC.loaded) tcDrawMe(); });
     es.addEventListener('talk', e => onTalk(JSON.parse(e.data)));
     es.addEventListener('request', e => onRequest(JSON.parse(e.data)));
     es.addEventListener('draw', e => { const d = JSON.parse(e.data); dSent.set(d.id, d); drawSentLayer(); });
@@ -2987,6 +3132,31 @@
     // з клавіатури: затиснути пробіл на кнопці
     b.addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat) start(e); });
     b.addEventListener('keyup', e => { if (e.code === 'Space') stop(); });
+    // ⌨️ гаряча клавіша рації: затисни будь-де на сторінці — говори, відпусти — кінець (поки пишеш у полі, не спрацьовує)
+    let pKey = 'Backquote', pLbl = '`';
+    try { const v = JSON.parse(localStorage.getItem('md-ptt-key') || 'null'); if (v) { pKey = v.code; pLbl = v.label; } } catch {}
+    const kb = document.createElement('kbd'); b.appendChild(kb);
+    const drawK = () => { kb.textContent = pKey ? pLbl : '⌨'; kb.title = tr(pKey ? 'Гаряча клавіша рації: затисни й говори. Натисни тут, щоб змінити' : 'Призначити гарячу клавішу рації'); };
+    drawK();
+    let capture = false;
+    kb.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); });
+    kb.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); capture = true; kb.textContent = '…'; toast('⌨️ Натисни клавішу для рації · Esc — без клавіші'); });
+    document.addEventListener('keydown', e => {
+      if (capture) {
+        e.preventDefault(); e.stopPropagation(); capture = false;
+        if (e.code === 'Escape') { pKey = ''; pLbl = ''; toast('⌨️ Клавішу рації вимкнено'); }
+        else if (['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'Tab', 'Enter'].includes(e.code)) { toast('Ця клавіша не підійде — вибери іншу', true); }
+        else { pKey = e.code; pLbl = e.key && e.key.length === 1 && e.key !== ' ' ? e.key.toUpperCase() : e.code.replace(/^(Key|Digit)/, '').replace('Backquote', '`').replace('Space', '␣'); toast(`📻 ${tr('Рація')}: ${tr('затисни')} ${pLbl}`); }
+        try { localStorage.setItem('md-ptt-key', JSON.stringify(pKey ? { code: pKey, label: pLbl } : { code: '', label: '' })); } catch {}
+        drawK(); return;
+      }
+      if (!pKey || e.code !== pKey || e.repeat || e.ctrlKey || e.metaKey || e.altKey || b.hidden) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      start(e);
+    }, true);
+    document.addEventListener('keyup', e => { if (pKey && e.code === pKey && active) stop(); }, true);
+    window.addEventListener('blur', () => { if (active) stop(); });
   }
   // 🔗 стрімер: Twitch для міток і OBS для скрінів
   function initLink() {
@@ -3310,6 +3480,7 @@
     if (!isSecureContext) return off('Сповіщення працюють лише через https-посилання панелі');
     if (!pushSupported()) return off(isIOS && !isStandalone() ? 'На iPhone спершу встанови Mod Drop на початковий екран (див. вище) і відкрий звідти' : 'Цей браузер не підтримує сповіщення');
     if (Notification.permission === 'denied') return off('Сповіщення заборонені для цього сайту. Дозволь їх у налаштуваннях браузера / телефону');
+    await healPush();
     const sub = await currentSub();
     let info = { available: false };
     try { info = await api('/api/push' + (sub ? '?endpoint=' + encodeURIComponent(sub.endpoint) : '')); } catch {}
@@ -3318,9 +3489,31 @@
     const prefs = sub && info.prefs ? info.prefs : null;
     $('pChat').checked = !!(prefs && prefs.chat); $('pOther').checked = !!(prefs && prefs.other);
     $('pTest').hidden = !prefs;
+    if (prefs) { try { localStorage.setItem('md-push', JSON.stringify(prefs)); } catch {} }
     pStat(prefs ? '✅ Цей пристрій отримує сповіщення' : 'Увімкни, що хочеш отримувати на цей пристрій', prefs ? 'ok' : '');
     $('appBox')._key = info.publicKey;
   }
+  // 🔁 самовідновлення: якщо браузер «загубив» підписку, сервер її викинув або змінився ключ — тихо підписуємось знову з тими ж галочками
+  const bytesToB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  let healing = null;
+  function healPush() {
+    if (healing) return healing;
+    healing = (async () => {
+      let wanted = null; try { wanted = JSON.parse(localStorage.getItem('md-push') || 'null'); } catch {}
+      if (!wanted || !(wanted.chat || wanted.other) || !pushSupported() || Notification.permission !== 'granted') return;
+      let sub = await currentSub();
+      const info = await api('/api/push' + (sub ? '?endpoint=' + encodeURIComponent(sub.endpoint) : ''));
+      if (!info.available || !info.publicKey) return;
+      const key = sub && sub.options && sub.options.applicationServerKey;
+      if (sub && key && bytesToB64(key) !== info.publicKey) { await sub.unsubscribe().catch(() => {}); sub = null; }
+      if (sub && info.prefs) return;   // усе гаразд
+      if (!sub) sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(info.publicKey) });
+      await api('/api/push/subscribe', { json: { sub: sub.toJSON(), prefs: wanted, ua: navigator.userAgent.slice(0, 80) } });
+      console.info('🔔 підписку на сповіщення відновлено');
+    })().catch(() => {}).finally(() => { setTimeout(() => { healing = null; }, 30000); });
+    return healing;
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && swReg) healPush(); });
   function b64ToBytes(s) { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); }
   async function setPush() {
     const prefs = { chat: $('pChat').checked, other: $('pOther').checked };
@@ -3329,6 +3522,7 @@
       let sub = await currentSub();
       if (!prefs.chat && !prefs.other) {
         if (sub) { await api('/api/push/unsubscribe', { json: { endpoint: sub.endpoint } }); await sub.unsubscribe().catch(() => {}); }
+        try { localStorage.removeItem('md-push'); } catch {}
         toast('🔕 Сповіщення на цьому пристрої вимкнено');
       } else {
         if (Notification.permission !== 'granted') {
@@ -3337,6 +3531,7 @@
         }
         if (!sub) sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes($('appBox')._key) });
         await api('/api/push/subscribe', { json: { sub: sub.toJSON(), prefs, ua: navigator.userAgent.slice(0, 80) } });
+        try { localStorage.setItem('md-push', JSON.stringify(prefs)); } catch {}
         toast('🔔 Збережено');
       }
     } catch (e) { toast(e.message || 'Не вдалося', true); }
@@ -3834,7 +4029,7 @@
   }
 
   // ═════ 📺 Стрім і чат ═════
-  let svInit = false, svChatTab = 'tw', chatHome = null, svSize = 'm';
+  let svInit = false, svChatTab = 'our', chatHome = null, svSize = 'm';
   const svHost = () => location.hostname;
   function svUrls() {
     const ch = encodeURIComponent((cfg && cfg.channel) || ''), h = encodeURIComponent(svHost()), dark = !document.body.classList.contains('th-linen');
@@ -3844,7 +4039,9 @@
     if (!svInit) {
       svInit = true;
       const u = svUrls();
-      $('svPlayer').src = u.player; $('svChat').src = u.chat;
+      $('svPlayer').src = u.player; $('svChat').dataset.src = u.chat;   // Twitch-чат вантажимо лише, коли відкриють його вкладку
+      $('svFull').onclick = () => svFull();
+      tcInit();
       $('svPlayer').onload = () => { $('svPh').hidden = true; };
       $('svReload').onclick = () => { $('svPh').hidden = false; $('svPlayer').src = svUrls().player; };
       $('svTabs').onclick = e => { const b = e.target.closest('button'); if (b) svTab(b.dataset.c); };
@@ -3866,13 +4063,15 @@
   function svTab(c) {
     svChatTab = c;
     $$('#svTabs button').forEach(b => b.classList.toggle('on', b.dataset.c === c));
-    $('svChatWrap').hidden = c !== 'tw'; $('svModSlot').hidden = c !== 'mod';
+    $('svChatWrap').hidden = c !== 'tw'; $('svModSlot').hidden = c !== 'mod'; $('svOur').hidden = c !== 'our'; $('svTools').hidden = c !== 'tools'; $('svHint').hidden = c !== 'tw';
+    if (c === 'tw' && !$('svChat').src && $('svChat').dataset.src) $('svChat').src = $('svChat').dataset.src;
+    if (c === 'our' && TC.loaded) setTimeout(() => { if (!TC.newN) tcScroll(); }, 30);
     const box = $('chatBox');
     if (c === 'mod' && box && box.parentNode !== $('svModSlot')) { if (!chatHome) { chatHome = document.createComment('chat'); box.parentNode.insertBefore(chatHome, box); } $('svModSlot').appendChild(box); }
     if (c !== 'mod') putChatBack();
   }
   function putChatBack() { const box = $('chatBox'); if (chatHome && box && box.parentNode === $('svModSlot')) chatHome.parentNode.insertBefore(box, chatHome); }
-  function closeStreamView() { putChatBack(); }
+  function closeStreamView() { putChatBack(); if (svInit) svFull(false); }
   function drawStreamView() {
     if (view !== 'stream' || !st) return;
     const l = st.live || {};
@@ -3885,6 +4084,286 @@
     if (st.queue && st.queue.length) { const q = document.createElement('span'); q.textContent = `📋 ${tr('у черзі')}: ${st.queue.length}`; n.appendChild(q); }
     if (cur) { const b = document.createElement('button'); b.className = 'btn ghost'; b.type = 'button'; b.textContent = '✕ ' + tr('Прибрати'); b.onclick = () => api('/api/hide', { method: 'POST' }).catch(e => toast(e.message, true)); n.appendChild(b); }
   }
+
+  // ═════ 🌻 Власний чат каналу: фон, свайпи модератора, інструменти ═════
+  const TC = { loaded: false, me: { can: false }, room: {}, shield: null, newN: 0, reply: null, swiping: false, stick: true };
+  const TC_TO = [[1, '1 с'], [10, '10 с'], [60, '1 хв'], [300, '5 хв'], [600, '10 хв'], [1800, '30 хв'], [3600, '1 год'], [21600, '6 год'], [86400, '24 год']];
+  const BADGE_IC = { broadcaster: '📺', moderator: '🗡', vip: '💎', founder: '🥇', subscriber: '⭐', partner: '✔', staff: '🔧', 'artist-badge': '🎨', turbo: '⚡', premium: '👑' };
+  const myLogin = () => (me && me.login) || '';
+  const tcTime = ts => new Date(ts).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+  const fmtDur = s => s >= 86400 ? Math.round(s / 86400) + ' дн' : s >= 3600 ? Math.round(s / 3600) + ' год' : s >= 60 ? Math.round(s / 60) + ' хв' : s + ' с';
+  function tcText(el, str) {
+    // посилання й @згадки
+    for (const part of String(str).split(/(https?:\/\/\S+|@\w+)/)) {
+      if (!part) continue;
+      if (/^https?:\/\//.test(part)) { const a = document.createElement('a'); a.href = part; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = part.length > 48 ? part.slice(0, 46) + '…' : part; el.appendChild(a); }
+      else if (/^@\w+$/.test(part)) { const b = document.createElement('span'); b.className = 'at'; b.textContent = part; el.appendChild(b); }
+      else el.appendChild(document.createTextNode(part));
+    }
+  }
+  function tcBody(el, m) {
+    const chars = Array.from(m.text || ''), ranges = [];
+    for (const part of String(m.emotes || '').split('/')) {
+      const [id, pos] = part.split(':'); if (!id || !pos || !/^[\w-]+$/.test(id)) continue;
+      for (const r of pos.split(',')) { const [a, b] = r.split('-').map(Number); if (b >= a) ranges.push([a, b, id]); }
+    }
+    ranges.sort((x, y) => x[0] - y[0]);
+    let i = 0;
+    for (const [a, b, id] of ranges) {
+      if (a < i) continue;
+      tcText(el, chars.slice(i, a).join(''));
+      const img = document.createElement('img'); img.src = `https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/1.0`; img.alt = img.title = chars.slice(a, b + 1).join(''); img.onload = () => { if (TC.stick && !TC.swiping) tcScroll(); };
+      el.appendChild(img); i = b + 1;
+    }
+    tcText(el, chars.slice(i).join(''));
+  }
+  function tcRow(m) {
+    const row = document.createElement('div'); row.className = 'tcm'; row.dataset.id = m.id;
+    const body = document.createElement('div'); body.className = 'tcm-body';
+    if (m.sys) {
+      row.classList.add('sys');
+      if (m.sys === 'notice') { row.classList.add('notice'); body.textContent = '🎉 ' + (m.text || '') + (m.sub ? ' — ' + m.sub : ''); }
+      else if (m.sys === 'clear') body.textContent = '🧹 ' + tr('Чат очищено модератором');
+      else if (m.sys === 'ban') body.textContent = `⛔ @${m.login} ${tr('отримав бан')}`;
+      else if (m.sys === 'timeout') body.textContent = `⏱ @${m.login} ${tr('у тайм-ауті на')} ${fmtDur(m.dur)}`;
+      else if (m.sys === 'local') body.textContent = m.text;
+      row.appendChild(body); return row;
+    }
+    row.dataset.uid = m.uid || ''; row.dataset.login = m.login; row.dataset.name = m.name;
+    if (m.del) row.classList.add('del');
+    if (m.action) row.classList.add('act');
+    if (m.first) row.classList.add('first');
+    const ml = myLogin();
+    if (ml && m.login !== ml && new RegExp('@' + ml + '\\b', 'i').test(m.text || '')) row.classList.add('ment');
+    if (m.reply) { const r = document.createElement('div'); r.className = 'tcm-rep'; r.textContent = `↩ @${m.reply.login}: ${m.reply.text}`; body.appendChild(r); }
+    const t = document.createElement('span'); t.className = 'tcm-t'; t.textContent = tcTime(m.ts); body.appendChild(t);
+    const bd = (m.badges || []).map(b => BADGE_IC[b]).filter(Boolean).join('');
+    if (bd) { const b = document.createElement('span'); b.className = 'tcm-bd'; b.textContent = bd; body.appendChild(b); }
+    const n = document.createElement('b'); n.className = 'tcm-n'; n.textContent = m.name; n.title = tr('Натисни — згадати в повідомленні'); n.style.color = tcNickColor(m.color, m.login); body.appendChild(n);
+    body.appendChild(document.createTextNode(m.action ? ' ' : ': '));
+    const x = document.createElement('span'); x.className = 'tcm-x'; tcBody(x, m); body.appendChild(x);
+    row.appendChild(body);
+    const hov = document.createElement('div'); hov.className = 'tcm-hov';
+    for (const [k, ic, ti] of [['reply', '↩', 'Відповісти'], ['delete', '🗑', 'Видалити повідомлення'], ['timeout', '⏱', 'Тайм-аут 10 хв'], ['ban', '⛔', 'Бан']]) {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.a = k; b.textContent = ic; b.title = tr(ti); hov.appendChild(b);
+    }
+    row.appendChild(hov);
+    return row;
+  }
+  // ніки, що зливаються з фоном, трошки висвітлюємо / затемнюємо
+  function tcNickColor(c, login) {
+    let col = c || ['#e05b5b', '#3d7bd9', '#2e9e5b', '#c77a12', '#9146ff', '#d6457a', '#1f8f8f'][[...login].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 7];
+    const light = ['linen', 'sun'].includes(TC.bg);
+    const rgb = col.match(/\w\w/g).map(h => parseInt(h, 16)), lum = (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000;
+    if (light && lum > 165) col = `rgb(${rgb.map(v => Math.round(v * .55)).join(',')})`;
+    if (!light && lum < 150) col = `rgb(${rgb.map(v => Math.round(v + (255 - v) * (lum < 70 ? .5 : .3))).join(',')})`;
+    return col;
+  }
+  const tcAtBottom = () => { const l = $('tcList'); return l.scrollHeight - l.scrollTop - l.clientHeight < 40; };
+  function tcScroll() { const l = $('tcList'); l.scrollTop = l.scrollHeight; TC.newN = 0; TC.stick = true; $('tcMore').hidden = true; }
+  function tcAppend(m, quiet) {
+    const l = $('tcList'), stick = TC.stick;
+    const e0 = l.querySelector('.tc-empty'); if (e0) e0.remove();
+    const row = tcRow(m); l.appendChild(row);
+    while (l.children.length > 300) l.firstChild.remove();
+    if (quiet) return;
+    if (stick && !TC.swiping) tcScroll();
+    else if (!stick) { TC.newN++; $('tcMore').hidden = false; $('tcMore').textContent = `↓ ${TC.newN} ${tr('нових')}`; }
+    if (row.classList.contains('ment') && window.MDStitch) MDStitch.play('rustle');
+  }
+  function tcDrawRoom() {
+    const r = TC.room, box = $('tcRoom'); box.innerHTML = '';
+    const add = t => { const s = document.createElement('span'); s.textContent = t; box.appendChild(s); };
+    if (r.slow > 0) add('🐢 ' + r.slow + ' с');
+    if (r.followers >= 0 && r.followers != null) add('👥 ' + tr('фоловери') + (r.followers > 0 ? ' ' + fmtDur(r.followers * 60) : ''));
+    if (r.subs) add('⭐ ' + tr('саби'));
+    if (r.emote) add('😀 ' + tr('смайли'));
+    if (r.unique) add('🔂 ' + tr('унікальні'));
+    if (TC.shield) add('🛡 ' + tr('щит'));
+    if (!box.children.length) box.textContent = '💬 ' + tr('звичайний режим');
+    // перемикачі в «Інструментах»
+    const set = (k, on) => { const i = document.querySelector(`#svTools [data-mode=${k}]`); if (i && document.activeElement !== i) i.checked = !!on; };
+    set('slow', r.slow > 0); set('followers', r.followers >= 0 && r.followers != null); set('subs', r.subs); set('emote', r.emote); set('unique', r.unique);
+    if (r.slow > 0 && [...$('tlSlow').options].some(o => +o.value === r.slow)) $('tlSlow').value = r.slow;
+    if (r.followers >= 0 && [...$('tlFol').options].some(o => +o.value === r.followers)) $('tlFol').value = r.followers;
+    if (TC.shield != null) $('tlShield').checked = TC.shield;
+  }
+  function tcDrawMe() {
+    const can = !!TC.me.can, part = can && TC.me.missing && TC.me.missing.length;
+    $('svOur').classList.toggle('can', can);
+    $('tcNeed').hidden = can && !part; $('tlNeed').hidden = can && !part;
+    if (part) { $('tcNeed').firstChild.textContent = tr('Після оновлення потрібен ще один дозвіл — '); }
+    $('tcText').disabled = $('tcSend').disabled = !can;
+    $('tcText').placeholder = tr(can ? 'Написати в чат…' : 'Спершу дай доступ до чату ↑');
+    $('tlOff').hidden = !can;
+  }
+  function onTchat(d) {
+    if (!TC.loaded) return;
+    if (d.clear) $$('#tcList .tcm').forEach(r => r.classList.add('del'));
+    if (d.del) { const r = $('tcList').querySelector(`.tcm[data-id="${CSS.escape(d.del)}"]`); if (r) r.classList.add('del'); }
+    if (d.ban) $$('#tcList .tcm').forEach(r => { if (r.dataset.login === d.ban.login) r.classList.add('del'); });
+    if (d.add) tcAppend(d.add);
+    if (d.room) { TC.room = d.room; tcDrawRoom(); }
+    if ('shield' in d) { TC.shield = d.shield; tcDrawRoom(); }
+  }
+  async function tcLoad() {
+    try {
+      const r = await api('/api/tchat');
+      TC.loaded = true; TC.me = r.me; TC.room = r.room || {}; TC.shield = r.shield;
+      const l = $('tcList'); l.innerHTML = '';
+      if (!r.msgs.length) l.innerHTML = `<div class="tc-empty">${tr(r.status === 'on' ? 'Тут з’являтимуться повідомлення з чату' : 'Підключаюсь до чату Twitch…')}</div>`;
+      for (const m of r.msgs) tcAppend(m, true);
+      tcDrawRoom(); tcDrawMe(); tcScroll();
+      $('tlModView').href = `https://www.twitch.tv/moderator/${encodeURIComponent(r.channel || '')}`;
+    } catch (e) { $('tcList').innerHTML = `<div class="tc-empty">⚠️ ${e.message}</div>`; }
+  }
+  function tcSetBg(v) {
+    TC.bg = v; $('tcBg').value = v;
+    $('svOur').className = $('svOur').className.replace(/\bbg-\w+/g, '').trim() + ' bg-' + v;
+    try { localStorage.setItem('md-tcbg', v); } catch {}
+    $$('#tcList .tcm-n').forEach(n => { const row = n.closest('.tcm'); n.style.color = tcNickColor('', row.dataset.login); });
+  }
+  // дія модератора; повертає true, якщо вдалось
+  async function tcAct(action, row, extra = {}) {
+    if (!TC.me.can) { toast('Спершу натисни «🔗 Дати доступ до чату»', true); return false; }
+    const login = row ? row.dataset.login : extra.login, name = row ? row.dataset.name : extra.login;
+    try {
+      const r = await api('/api/tchat/act', { json: { action, msgId: row && row.dataset.id, uid: row && row.dataset.uid, login, dur: extra.dur, reason: extra.reason } });
+      const TXT = { delete: '🗑 Повідомлення видалено', unban: `✅ @${name}: бан / тайм-аут знято`, warn: `⚠️ @${name} отримав попередження` };
+      if (action === 'ban' || action === 'timeout') tcUndo(`${action === 'ban' ? '⛔' : '⏱'} @${name} — ${action === 'ban' ? tr('бан') : tr('тайм-аут') + ' ' + fmtDur(r.dur)}`, { uid: r.uid, login });
+      else toast(TXT[action] || '✅');
+      if (window.MDStitch) MDStitch.play('click');
+      return true;
+    } catch (e) { toast(e.message, true); return false; }
+  }
+  function tcUndo(text, who) {
+    const u = $('tcUndo'); u.hidden = false; u.querySelector('span').textContent = text;
+    u.querySelector('button').onclick = async () => { u.hidden = true; await tcAct('unban', null, { login: who.login, uid: who.uid }); };
+    clearTimeout(u._t); u._t = setTimeout(() => { u.hidden = true; }, 7000);
+  }
+  function tcSetReply(row) {
+    TC.reply = row ? { id: row.dataset.id, name: row.dataset.name } : null;
+    $('tcReply').hidden = !row;
+    if (row) { $('tcReply').querySelector('span').textContent = `↩ ${tr('Відповідь')} @${row.dataset.name}: ${row.querySelector('.tcm-x').textContent.slice(0, 80)}`; $('tcText').focus(); }
+  }
+  // 👉👈 свайпи: чим далі тягнеш, тим сильніша дія
+  function tcZone(dx) {
+    const d = Math.abs(dx);
+    if (d < 48) return null;
+    if (dx > 0) {
+      if (d < 105) return { a: 'delete', t: '🗑 ' + tr('Видалити'), c: '#d97706' };
+      if (d < 250) { const i = Math.min(TC_TO.length - 1, Math.floor((d - 105) / (145 / TC_TO.length))); return { a: 'timeout', dur: TC_TO[i][0], t: '⏱ ' + tr('Тайм-аут') + ' ' + TC_TO[i][1], c: i < 3 ? '#ea580c' : i < 6 ? '#dc2626' : '#b91c1c' }; }
+      return { a: 'ban', t: '⛔ ' + tr('БАН'), c: '#7f1d1d' };
+    }
+    if (d < 115) return { a: 'unban', t: '✅ ' + tr('Розбан / зняти тайм-аут'), c: '#16a34a' };
+    if (d < 185) return { a: 'reply', t: '↩ ' + tr('Відповісти'), c: '#2563eb' };
+    return { a: 'warn', t: '⚠️ ' + tr('Попередити'), c: '#7c3aed' };
+  }
+  function tcSwipeInit() {
+    const l = $('tcList'); let sw = null;
+    l.addEventListener('pointerdown', e => {
+      const row = e.target.closest('.tcm'); if (!row || row.classList.contains('sys') || e.button > 0) return;
+      if (e.target.closest('a, button, img')) return;
+      sw = { x: e.clientX, y: e.clientY, row, id: e.pointerId, dx: 0, lock: null, z: null };
+    });
+    l.addEventListener('pointermove', e => {
+      if (!sw || e.pointerId !== sw.id) return;
+      const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+      if (!sw.lock) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
+        if (Math.abs(dx) < 10) return;
+        if (!TC.me.can) { toast('Щоб модерувати свайпом — натисни «🔗 Дати доступ до чату»', true); sw = null; return; }
+        sw.lock = true; TC.swiping = true; try { sw.row.setPointerCapture(e.pointerId); } catch {}
+        sw.row.classList.add('swiping'); window.getSelection && window.getSelection().removeAllRanges();
+        sw.under = document.createElement('div'); sw.under.className = 'tcm-under'; sw.row.prepend(sw.under);
+      }
+      e.preventDefault();
+      sw.dx = Math.max(-300, Math.min(300, dx));
+      sw.row.querySelector('.tcm-body').style.transform = `translateX(${sw.dx}px)`;
+      const z = tcZone(sw.dx);
+      if ((z && z.t) !== (sw.z && sw.z.t) && z && window.MDStitch) MDStitch.play('tick');
+      sw.z = z;
+      sw.under.className = 'tcm-under ' + (sw.dx > 0 ? 'r' : 'l'); sw.under.textContent = z ? z.t : '';
+      sw.under.style.background = z ? z.c : 'rgba(127,127,127,.25)';
+    });
+    const end = e => {
+      if (!sw || (e && e.pointerId !== sw.id)) return;
+      const s = sw; sw = null;
+      if (!s.lock) return;
+      const body = s.row.querySelector('.tcm-body');
+      body.style.transition = 'transform .22s cubic-bezier(.3,1.3,.5,1)'; body.style.transform = '';
+      setTimeout(() => { body.style.transition = ''; s.row.classList.remove('swiping'); if (s.under) s.under.remove(); TC.swiping = false; }, 230);
+      const z = s.z; if (!z) return;
+      if (z.a === 'reply') return tcSetReply(s.row);
+      tcAct(z.a, s.row, { dur: z.dur });
+    };
+    l.addEventListener('pointerup', end); l.addEventListener('pointercancel', end);
+    l.addEventListener('click', e => {
+      const hb = e.target.closest('.tcm-hov button');
+      if (hb) { const row = hb.closest('.tcm'); if (hb.dataset.a === 'reply') tcSetReply(row); else tcAct(hb.dataset.a, row, { dur: 600 }); return; }
+      const n = e.target.closest('.tcm-n');
+      if (n) { const t = $('tcText'); t.value = (t.value ? t.value.replace(/\s*$/, ' ') : '') + '@' + n.closest('.tcm').dataset.login + ' '; t.focus(); }
+    });
+    // «приклеєність» до низу міняє лише сам користувач (колесо, палець, смуга прокрутки), а не зміна розмірів
+    let userAt = 0; const mark = () => { userAt = Date.now(); };
+    ['wheel', 'touchmove', 'keydown'].forEach(ev => l.addEventListener(ev, mark, { passive: true }));
+    l.addEventListener('pointerdown', e => { if (e.offsetX > l.clientWidth) mark(); });
+    l.addEventListener('scroll', () => { if (Date.now() - userAt > 1200) { if (TC.stick && !tcAtBottom() && !TC.swiping) l.scrollTop = l.scrollHeight; return; } TC.stick = tcAtBottom(); if (TC.stick) { TC.newN = 0; $('tcMore').hidden = true; } });
+    if (window.ResizeObserver) new ResizeObserver(() => { if (TC.stick && !TC.swiping) l.scrollTop = l.scrollHeight; }).observe(l);
+  }
+  function tcInit() {
+    let bg = 'linen'; try { bg = localStorage.getItem('md-tcbg') || (document.body.classList.contains('th-linen') ? 'linen' : 'night'); } catch {}
+    tcSetBg(bg);
+    $('tcBg').onchange = e => tcSetBg(e.target.value);
+    $('tcMore').onclick = tcScroll;
+    $('tcRoom').onclick = () => svTab('tools');
+    $('tcReply').querySelector('button').onclick = () => tcSetReply(null);
+    const send = async () => {
+      const t = $('tcText').value.trim(); if (!t) return;
+      $('tcSend').disabled = true;
+      try { await api('/api/tchat/send', { json: { text: t, reply: TC.reply && TC.reply.id } }); $('tcText').value = ''; tcSetReply(null); tcScroll(); }
+      catch (e) { toast(e.message, true); } finally { $('tcSend').disabled = !TC.me.can; $('tcText').focus(); }
+    };
+    $('tcSend').onclick = send;
+    $('tcText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send(); } if (e.key === 'Escape') tcSetReply(null); });
+    tcSwipeInit();
+    // 🛡 інструменти
+    const mode = b => api('/api/tchat/mode', { json: b }).then(() => toast('✅ ' + tr('Режим чату змінено'))).catch(e => { toast(e.message, true); tcDrawRoom(); });
+    $$('#svTools [data-mode]').forEach(i => { i.onchange = () => {
+      const k = i.dataset.mode;
+      mode(k === 'slow' ? { slow: i.checked ? +$('tlSlow').value : 0 } : k === 'followers' ? { followers: i.checked ? +$('tlFol').value : -1 } : { [k]: i.checked });
+    }; });
+    $('tlSlow').onchange = () => { if (document.querySelector('#svTools [data-mode=slow]').checked) mode({ slow: +$('tlSlow').value }); };
+    $('tlFol').onchange = () => { if (document.querySelector('#svTools [data-mode=followers]').checked) mode({ followers: +$('tlFol').value }); };
+    $('tlShield').onchange = e => api('/api/tchat/shield', { json: { on: e.target.checked } }).then(r => toast(r.shield ? '🛡 ' + tr('Режим щита увімкнено') : tr('Режим щита вимкнено'))).catch(er => { toast(er.message, true); e.target.checked = !e.target.checked; });
+    $('tlUserBtns').onclick = async e => {
+      const b = e.target.closest('[data-u]'); if (!b) return;
+      const login = $('tlUser').value.trim().replace(/^@/, ''); if (!login) { toast('Впиши нік глядача', true); return $('tlUser').focus(); }
+      if (b.dataset.u === 'shoutout') return api('/api/tchat/shoutout', { json: { login } }).then(() => toast(`📢 ${tr('Шаут-аут для')} @${login}`)).catch(er => toast(er.message, true));
+      if (b.dataset.u === 'ban' && !confirm(`${tr('Забанити')} @${login}?`)) return;
+      if (await tcAct(b.dataset.u, null, { login, dur: +b.dataset.d || 0, reason: $('tlReason').value })) $('tlReason').value = '';
+    };
+    let annColor = 'primary';
+    $('tlAnnColor').onclick = e => { const b = e.target.closest('button'); if (!b) return; annColor = b.dataset.c; $$('#tlAnnColor button').forEach(x => x.classList.toggle('on', x === b)); };
+    const ann = () => api('/api/tchat/announce', { json: { text: $('tlAnn').value, color: annColor } }).then(() => { $('tlAnn').value = ''; toast('📣 ' + tr('Оголошено')); }).catch(e => toast(e.message, true));
+    $('tlAnnSend').onclick = ann; $('tlAnn').addEventListener('keydown', e => { if (e.key === 'Enter') ann(); });
+    $('tlClear').onclick = () => confirm(tr('Очистити ВЕСЬ чат для всіх глядачів?')) && api('/api/tchat/clear', { method: 'POST' }).then(() => toast('🧹 ' + tr('Чат очищено'))).catch(e => toast(e.message, true));
+    $('tlOff').onclick = () => confirm(tr('Відключити твій доступ до чату з панелі?')) && api('/api/tchat/disconnect', { method: 'POST' }).then(r => { TC.me = r.me; tcDrawMe(); }).catch(e => toast(e.message, true));
+    tcLoad();
+  }
+  // ⛶ стрім на весь екран разом із чатом
+  function svFull(on = !$('streamView').classList.contains('sv-full')) {
+    const v = $('streamView');
+    if (on === v.classList.contains('sv-full')) return;
+    v.classList.toggle('sv-full', on); document.body.classList.toggle('sv-fullbody', on);
+    $('svFull').textContent = on ? '✕' : '⛶'; $('svFull').title = tr(on ? 'Вийти з повноекранного режиму (Esc)' : 'Стрім на весь екран разом із чатом (Esc — вийти)');
+    const t = $('toast');
+    if (on) { v.appendChild(t); if (v.requestFullscreen) v.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }
+    else { document.body.appendChild(t); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+    if (svChatTab === 'our' && TC.loaded) setTimeout(tcScroll, 60);
+  }
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && $('streamView').classList.contains('sv-full')) svFull(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('streamView').classList.contains('sv-full')) svFull(false); });
 
   // ═════ 🎉 реакції на події каналу ═════
   function initAlerts() {
