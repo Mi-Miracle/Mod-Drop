@@ -98,6 +98,10 @@ const DEFAULTS = () => ({
   shiftNote: { text: '', by: '', name: '', at: 0 },   // 🔄 нотатка зміни для модерів
   ttsModChat: false,      // читати стрімеру голосом чат модерів (у вікні «Тільки для тебе»)
   templates: DEFAULT_TEMPLATES(),
+  modNotes: {},           // 📝 спільні нотатки модерів про глядачів: login → { text, by, at }
+  quickReplies: ['Привіт! Будь ласка, без спойлерів 🙏', 'Правила чату: без образ, спаму й політсрачу 🌻', 'Стрімер зараз не бачить чат — напиши трохи пізніше', 'Дякуємо за фоловінг! 💛💙'],   // ⚡ швидкі відповіді в чат
+  flagWords: [],          // 🚩 слова, на які підсвічувати повідомлення модерам
+  modLog: [],             // 📜 журнал дій модерів з панелі
   countdownBar: true,     // ⏳ смужка відліку / прогресу на дропах
   qrLinks: true,          // 🔳 QR-код на статтях і відео з посилання
   alerts: { follow: true, sub: true, gift: true, raid: true, bits: true, mascot: true, modchat: true, volume: 70 },   // 🎉 реакції на події
@@ -266,6 +270,13 @@ function sanitizeConfig(input, base) {
     c.mascot = { enabled: m.enabled === true, corner: m.corner === 'br' ? 'br' : 'bl', size: ['s', 'm', 'l'].includes(m.size) ? m.size : 'm', drops: m.drops !== false, voice: m.voice !== false, modsToggle: m.modsToggle !== false }; }
   c.obsPassword = String(c.obsPassword || '').slice(0, 200);
   c.bcAuth = c.bcAuth && typeof c.bcAuth === 'object' && c.bcAuth.refresh ? { id: String(c.bcAuth.id || '').replace(/\D/g, ''), login: String(c.bcAuth.login || '').toLowerCase().replace(/[^a-z0-9_]/g, ''), refresh: String(c.bcAuth.refresh).slice(0, 300), ...(Array.isArray(c.bcAuth.scopes) ? { scopes: c.bcAuth.scopes.map(String).slice(0, 20) } : {}) } : null;
+  c.modNotes = Object.fromEntries(Object.entries(c.modNotes && typeof c.modNotes === 'object' ? c.modNotes : {}).slice(-800)
+    .map(([l, n]) => [String(l).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25), n])
+    .filter(([l, n]) => l && n && typeof n === 'object' && String(n.text || '').trim())
+    .map(([l, n]) => [l, { text: String(n.text).trim().slice(0, 400), by: String(n.by || '').slice(0, 25), at: Number(n.at) || Date.now() }]));
+  c.quickReplies = (Array.isArray(c.quickReplies) ? c.quickReplies : []).map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean).slice(0, 30);
+  c.flagWords = [...new Set((Array.isArray(c.flagWords) ? c.flagWords : []).map(t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40)).filter(t => t.length >= 2))].slice(0, 150);
+  c.modLog = (Array.isArray(c.modLog) ? c.modLog : []).filter(e => e && typeof e === 'object').slice(-150).map(e => ({ at: Number(e.at) || 0, by: String(e.by || '').slice(0, 25), byName: String(e.byName || '').slice(0, 40), action: String(e.action || '').slice(0, 12), login: String(e.login || '').slice(0, 25), uid: String(e.uid || '').replace(/\D/g, '').slice(0, 20), dur: Number(e.dur) || 0, reason: String(e.reason || '').slice(0, 300), text: String(e.text || '').slice(0, 200) }));
   c.templates = (Array.isArray(c.templates) ? c.templates : DEFAULT_TEMPLATES()).filter(t => t && typeof t === 'object')
     .map(t => ({ id: String(t.id || rand(6)).replace(/[^\w-]/g, '').slice(0, 20), title: clamp(t.title, 40), text: String(t.text || '').trim().slice(0, 300), by: String(t.by || '').replace(/[^a-z0-9_]/g, '').slice(0, 25) }))
     .filter(t => t.id && (t.title || t.text)).slice(0, 40);
@@ -1400,7 +1411,7 @@ app.get('/api/events', requireUser, (req, res) => {
 
 // ═════ 🌻 Власний чат Twitch у панелі + інструменти модератора ═════
 // Читаємо чат анонімно (lib/chat.js), а пишемо й модеруємо через Helix від імені самого модера (його дозвіл — cfg.chatAuth).
-const MOD_SCOPES = ['user:write:chat', 'moderator:manage:banned_users', 'moderator:manage:chat_messages', 'moderator:manage:chat_settings',
+const MOD_SCOPES = ['user:write:chat', 'moderator:read:followers', 'moderator:manage:banned_users', 'moderator:manage:chat_messages', 'moderator:manage:chat_settings',
   'moderator:manage:announcements', 'moderator:manage:shoutouts', 'moderator:manage:shield_mode', 'moderator:manage:warnings'];
 const tchat = { msgs: [], room: {}, shield: null };
 const BADGE_KEYS = ['broadcaster', 'moderator', 'vip', 'subscriber', 'founder', 'partner', 'staff', 'artist-badge', 'turbo', 'premium'];
@@ -1457,7 +1468,8 @@ async function modAuth(login) {
   }
   return { id: a.id, h: { 'Client-Id': cfg.twitchClientId, Authorization: `Bearer ${t.token}`, 'Content-Type': 'application/json' } };
 }
-const tchatMe = login => { const a = cfg.chatAuth[login]; return { can: !!a, missing: a ? MOD_SCOPES.filter(x => !a.scopes.includes(x)) : MOD_SCOPES }; };
+const OPTIONAL_SCOPES = ['moderator:read:followers'];   // без нього все працює, лише в картці глядача не видно, скільки він фоловить
+const tchatMe = login => { const a = cfg.chatAuth[login]; return { can: !!a, missing: a ? MOD_SCOPES.filter(x => !OPTIONAL_SCOPES.includes(x) && !a.scopes.includes(x)) : MOD_SCOPES }; };
 let chanIdCache = { login: '', id: '' };
 async function helixUserId(h, login) {
   login = String(login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '');
@@ -1499,7 +1511,18 @@ const tchatRoute = fn => async (req, res) => {
   catch (e) { if (!(e instanceof UserError)) console.error('tchat:', e.message); res.status(e instanceof UserError ? 400 : 502).json({ error: e instanceof UserError ? e.message : 'Не вдалося: ' + e.message }); }
 };
 const cleanReason = r => String(r || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-async function modAct(user, { action, msgId, uid, login, dur, reason }) {
+function logModAct(user, e) {
+  const entry = { at: Date.now(), by: user.login, byName: user.name || user.login, ...e };
+  cfg.modLog.push(entry); if (cfg.modLog.length > 150) cfg.modLog.splice(0, cfg.modLog.length - 150);
+  persistSoon(); tchatSend({ log: entry });
+}
+async function modAct(user, b) {
+  const r = await modActRaw(user, b);
+  const m = b.msgId ? tchat.msgs.find(x => x.id === b.msgId) : null;
+  logModAct(user, { action: r.done, login: String((m && m.login) || b.login || '').toLowerCase().replace(/^@/, '').slice(0, 25), uid: r.uid || (m && m.uid) || '', dur: r.dur || 0, reason: cleanReason(b.reason), text: m ? m.text.slice(0, 200) : '' });
+  return r;
+}
+async function modActRaw(user, { action, msgId, uid, login, dur, reason }) {
   const L = user.login;
   if (action === 'delete') {
     if (!/^[\w-]{6,80}$/.test(String(msgId || ''))) throw new UserError('Немає id повідомлення');
@@ -1509,14 +1532,58 @@ async function modAct(user, { action, msgId, uid, login, dur, reason }) {
   if (!['timeout', 'ban', 'unban', 'warn'].includes(action)) throw new UserError('Невідома дія');
   let id = String(uid || '').replace(/\D/g, '');
   if (!id) { const { h } = await modAuth(L); id = await helixUserId(h, login); }
-  if (action === 'unban') { await helixMod(L, 'DELETE', `moderation/bans?broadcaster_id={b}&moderator_id={m}&user_id=${id}`); return { done: 'unban' }; }
-  if (action === 'warn') { await helixMod(L, 'POST', 'moderation/warnings?broadcaster_id={b}&moderator_id={m}', { data: { user_id: id, reason: cleanReason(reason) || 'Будь ласка, дотримуйся правил чату' } }); return { done: 'warn' }; }
+  if (action === 'unban') { await helixMod(L, 'DELETE', `moderation/bans?broadcaster_id={b}&moderator_id={m}&user_id=${id}`); return { done: 'unban', uid: id }; }
+  if (action === 'warn') { await helixMod(L, 'POST', 'moderation/warnings?broadcaster_id={b}&moderator_id={m}', { data: { user_id: id, reason: cleanReason(reason) || 'Будь ласка, дотримуйся правил чату' } }); return { done: 'warn', uid: id }; }
   const d = action === 'timeout' ? Math.min(1209600, Math.max(1, Math.round(Number(dur) || 600))) : 0;
   await helixMod(L, 'POST', 'moderation/bans?broadcaster_id={b}&moderator_id={m}', { data: { user_id: id, ...(d ? { duration: d } : {}), ...(cleanReason(reason) ? { reason: cleanReason(reason) } : {}) } });
   return { done: action, uid: id, dur: d };
 }
 
-app.get('/api/tchat', requireUser, (req, res) => res.json({ msgs: tchat.msgs.slice(-150), room: tchat.room, shield: tchat.shield, me: tchatMe(req.user.login), status: chat.status, channel: cfg.channel }));
+app.get('/api/tchat', requireUser, (req, res) => res.json({ msgs: tchat.msgs.slice(-150), room: tchat.room, shield: tchat.shield, me: tchatMe(req.user.login), status: chat.status, channel: cfg.channel,
+  notes: cfg.modNotes, quick: cfg.quickReplies, flags: cfg.flagWords, log: cfg.modLog.slice(-60) }));
+// 👤 картка глядача: вік акаунта, скільки фоловить, що писав і що з ним робили
+app.get('/api/tchat/user', requireUser, async (req, res) => {
+  const login = String(req.query.login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 25);
+  if (!login) return res.status(400).json({ error: 'Немає ніка' });
+  const msgs = tchat.msgs.filter(m => !m.sys && m.login === login);
+  const out = { login, name: (msgs[msgs.length - 1] || {}).name || login, color: (msgs[msgs.length - 1] || {}).color || '', badges: (msgs[msgs.length - 1] || {}).badges || [],
+    session: { count: msgs.length, deleted: msgs.filter(m => m.del).length, last: msgs.slice(-6).map(m => ({ text: m.text, ts: m.ts, del: !!m.del })),
+      punish: tchat.msgs.filter(m => (m.sys === 'ban' || m.sys === 'timeout') && m.login === login).length },
+    history: cfg.modLog.filter(e => e.login === login).slice(-8), note: cfg.modNotes[login] || null };
+  if (cfg.chatAuth[req.user.login]) {
+    try {
+      const { h } = await modAuth(req.user.login);
+      const r = await fetch('https://api.twitch.tv/helix/users?login=' + login, { headers: h, signal: AbortSignal.timeout(6000) });
+      const u = ((await r.json().catch(() => ({}))).data || [])[0];
+      if (u) {
+        Object.assign(out, { id: u.id, name: u.display_name || out.name, avatar: u.profile_image_url || '', created: u.created_at || '', desc: String(u.description || '').slice(0, 200) });
+        try {
+          const f = await helixMod(req.user.login, 'GET', `channels/followers?broadcaster_id={b}&user_id=${u.id}`);
+          out.follow = ((f.data || [])[0] || {}).followed_at || null;
+        } catch { out.follow = undefined; }
+      }
+    } catch {}
+  }
+  res.json(out);
+});
+app.post('/api/tchat/note', requireUser, (req, res) => {
+  const login = String((req.body || {}).login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 25);
+  const text = String((req.body || {}).text || '').trim().slice(0, 400);
+  if (!login) return res.status(400).json({ error: 'Немає ніка' });
+  if (text) cfg.modNotes[login] = { text, by: req.user.login, at: Date.now() }; else delete cfg.modNotes[login];
+  persistSoon(); tchatSend({ note: { login, note: cfg.modNotes[login] || null } });
+  res.json({ ok: true });
+});
+app.post('/api/tchat/quick', requireUser, (req, res) => {
+  const list = Array.isArray((req.body || {}).list) ? req.body.list : [];
+  cfg.quickReplies = list.map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean).slice(0, 30);
+  persistSoon(); tchatSend({ quick: cfg.quickReplies }); res.json({ ok: true, quick: cfg.quickReplies });
+});
+app.post('/api/tchat/flags', requireUser, (req, res) => {
+  const list = Array.isArray((req.body || {}).list) ? req.body.list : [];
+  cfg.flagWords = [...new Set(list.map(t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40)).filter(t => t.length >= 2))].slice(0, 150);
+  persistSoon(); tchatSend({ flags: cfg.flagWords }); res.json({ ok: true, flags: cfg.flagWords });
+});
 app.post('/api/tchat/send', requireUser, tchatRoute(async (b, u) => {
   const text = String(b.text || '').replace(/\r?\n/g, ' ').trim().slice(0, 500);
   if (!text) throw new UserError('Порожнє повідомлення');
@@ -1537,9 +1604,10 @@ app.post('/api/tchat/mode', requireUser, tchatRoute(async (b, u) => {
   if ('unique' in b) body.unique_chat_mode = !!b.unique;
   if (!Object.keys(body).length) throw new UserError('Нічого не змінено');
   await helixMod(u.login, 'PATCH', 'chat/settings?broadcaster_id={b}&moderator_id={m}', body);
+  logModAct(u, { action: 'mode', text: Object.entries(b).filter(([k]) => ['slow', 'followers', 'subs', 'emote', 'unique'].includes(k)).map(([k, v]) => `${k}=${v}`).join(' ').slice(0, 200) });
   return {};
 }));
-app.post('/api/tchat/clear', requireUser, tchatRoute(async (b, u) => { await helixMod(u.login, 'DELETE', 'moderation/chat?broadcaster_id={b}&moderator_id={m}'); return {}; }));
+app.post('/api/tchat/clear', requireUser, tchatRoute(async (b, u) => { await helixMod(u.login, 'DELETE', 'moderation/chat?broadcaster_id={b}&moderator_id={m}'); logModAct(u, { action: 'clear' }); return {}; }));
 app.post('/api/tchat/announce', requireUser, tchatRoute(async (b, u) => {
   const message = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
   if (!message) throw new UserError('Напиши текст оголошення');
@@ -1551,12 +1619,23 @@ app.post('/api/tchat/shoutout', requireUser, tchatRoute(async (b, u) => {
   const { h } = await modAuth(u.login);
   const to = await helixUserId(h, b.login);
   await helixMod(u.login, 'POST', `chat/shoutouts?from_broadcaster_id={b}&to_broadcaster_id=${to}&moderator_id={m}`);
+  logModAct(u, { action: 'shoutout', login: String(b.login || '').toLowerCase().replace(/^@/, '').slice(0, 25) });
   return {};
 }));
 app.post('/api/tchat/shield', requireUser, tchatRoute(async (b, u) => {
   const r = await helixMod(u.login, 'PUT', 'moderation/shield_mode?broadcaster_id={b}&moderator_id={m}', { is_active: !!b.on });
   tchat.shield = !!((r.data || [])[0] || {}).is_active; tchatSend({ shield: tchat.shield });
+  logModAct(u, { action: tchat.shield ? 'shield-on' : 'shield-off' });
   return { shield: tchat.shield };
+}));
+// 🚨 «Рейд ненависті»: одним натиском — щит, тільки фоловери (1 тиждень), повільний режим 10 с; і назад
+app.post('/api/tchat/raidguard', requireUser, tchatRoute(async (b, u) => {
+  const on = !!b.on;
+  await helixMod(u.login, 'PATCH', 'chat/settings?broadcaster_id={b}&moderator_id={m}', on ? { follower_mode: true, follower_mode_duration: 10080, slow_mode: true, slow_mode_wait_time: 10 } : { follower_mode: false, slow_mode: false });
+  let shield = null;
+  try { const r = await helixMod(u.login, 'PUT', 'moderation/shield_mode?broadcaster_id={b}&moderator_id={m}', { is_active: on }); shield = !!((r.data || [])[0] || {}).is_active; tchat.shield = shield; tchatSend({ shield }); } catch {}
+  logModAct(u, { action: on ? 'raid-on' : 'raid-off' });
+  return { shield };
 }));
 app.post('/api/tchat/disconnect', requireUser, (req, res) => { delete cfg.chatAuth[req.user.login]; userTok.delete(req.user.login); persistSoon(); res.json({ ok: true, me: tchatMe(req.user.login) }); });
 
