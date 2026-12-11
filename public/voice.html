@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🎙 Mod Drop — голосовий помічник</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎙</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* Голосовий помічник стрімера. Відкривається в Chrome або Edge (там є розпізнавання мови) і лишається відкритою вкладкою.
+     Команди — тільки коли натиснеш кнопку / гарячу клавішу / Stream Deck. Субтитри — якщо ти їх увімкнув. */
+  :root { --sun: #ffc531; --red: #c8172b; --line: rgba(255,255,255,.1); --mute: #b3adc2; --dim: #857f95; --ok: #34d399; --bad: #f87171; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #0e0d14; color: #f3f0fa; font: 15px/1.45 "Manrope", "Segoe UI", system-ui, sans-serif; }
+  body { background: radial-gradient(circle at 50% -10%, #2a2140, #0e0d14 60%); }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .top h1 { font-size: 20px; margin: 0; flex: 1; }
+  .live { width: 10px; height: 10px; border-radius: 50%; background: #555; }
+  .live.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .stitch { height: 6px; margin: 12px 0 16px; background: repeating-linear-gradient(90deg, var(--red) 0 6px, transparent 6px 9px, #1b1b1b 9px 15px, transparent 15px 18px); opacity: .8; border-radius: 3px; }
+  .card { background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+  .warn { background: rgba(248,113,113,.12); border-color: rgba(248,113,113,.5); color: #ffd0d0; font-weight: 700; }
+  .mic { display: grid; place-items: center; gap: 10px; text-align: center; }
+  .mic button { width: 150px; height: 150px; border-radius: 50%; border: 0; cursor: pointer; font-size: 54px; background: radial-gradient(circle at 35% 30%, #ffe27a, var(--sun) 55%, #d99a00); color: #231700; box-shadow: 0 10px 30px rgba(255,197,49,.25); transition: transform .15s; }
+  .mic button:active { transform: scale(.96); }
+  .mic button.on { animation: pulse 1s ease-in-out infinite; background: radial-gradient(circle at 35% 30%, #ff9aa5, #e1262f 55%, #9e0f1d); color: #fff; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(225,38,47,.55); } 50% { box-shadow: 0 0 0 22px rgba(225,38,47,0); } }
+  .mic .st { font-weight: 800; font-size: 16px; min-height: 22px; }
+  .mic .heard { color: var(--mute); min-height: 22px; font-size: 15px; }
+  .mic .res { font-weight: 800; min-height: 22px; }
+  .mic .res.ok { color: var(--ok); } .mic .res.bad { color: var(--bad); }
+  .hint { color: var(--dim); font-size: 13px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .row .t { flex: 1; } .row .t b { display: block; } .row .t span { color: var(--dim); font-size: 13px; }
+  .sw { position: relative; width: 46px; height: 26px; flex: none; }
+  .sw input { opacity: 0; width: 0; height: 0; }
+  .sw span { position: absolute; inset: 0; border-radius: 99px; background: #3a3547; cursor: pointer; transition: .2s; }
+  .sw span::before { content: ''; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: .2s; }
+  .sw input:checked + span { background: var(--sun); } .sw input:checked + span::before { transform: translateX(20px); }
+  .subnow { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.35); min-height: 44px; font-size: 15px; }
+  .subnow i { color: var(--dim); font-style: normal; }
+  ul.log { list-style: none; margin: 0; padding: 0; }
+  ul.log li { padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; display: flex; gap: 8px; }
+  ul.log li:first-child { border-top: 0; }
+  ul.log .q { color: var(--mute); flex: 1; } ul.log .a { font-weight: 700; text-align: right; } ul.log .a.bad { color: var(--bad); }
+  ul.log time { color: var(--dim); font-size: 12px; flex: none; }
+  table.cmds { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.cmds td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+  table.cmds td:first-child { color: var(--sun); font-weight: 700; white-space: nowrap; padding-right: 14px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><span class="live" id="live" title="З'єднання з програмою"></span><h1>🎙 Голосовий помічник</h1></div>
+  <div class="stitch"></div>
+
+  <div class="card warn" id="noApi" hidden>Тут немає розпізнавання мови. Відкрий це посилання в <b>Google Chrome</b> або <b>Microsoft Edge</b> (не в доку OBS і не у Firefox) і залиш вкладку відкритою.</div>
+  <div class="card warn" id="micErr" hidden></div>
+
+  <div class="card mic">
+    <button id="btn" type="button" title="Натисни й скажи команду (або пробіл)">🎙</button>
+    <div class="st" id="st">Натисни й скажи команду</div>
+    <div class="heard" id="heard"></div>
+    <div class="res" id="res"></div>
+    <div class="hint">Те саме робить гаряча клавіша чи кнопка Stream Deck «🎙 Голосова команда» — навіть коли ти в грі. Вкладку просто не закривай.</div>
+  </div>
+
+  <div class="card">
+    <div class="row"><div class="t"><b>💬 Субтитри для модерів</b><span>Твоя мова текстом у панелі модерів — щоб розуміли стрім без звуку. На стрім не йде.</span></div><label class="sw"><input type="checkbox" id="subs"><span></span></label></div>
+    <div class="subnow" id="subNow" hidden><i>Говори — тут видно, що бачать модери</i></div>
+    <div class="row"><div class="t"><b>🔔 Звук «слухаю»</b><span>Тихий сигнал, коли помічник почав слухати і коли зрозумів</span></div><label class="sw"><input type="checkbox" id="beep"><span></span></label></div>
+  </div>
+
+  <div class="card"><h2>Що можна сказати</h2>
+    <table class="cmds">
+      <tr><td>«кліп»</td><td>Кліп останніх секунд, посилання — у чат модерів</td></tr>
+      <tr><td>«мітка»</td><td>Мітка в записі стріму</td></tr>
+      <tr><td>«повтор»</td><td>Миттєвий повтор з буфера OBS</td></tr>
+      <tr><td>«скрін»</td><td>Скрін моменту в чат модерів</td></tr>
+      <tr><td>«модери, …»</td><td>Запит модерам: «модери, знайдіть гайд на боса»</td></tr>
+      <tr><td>«в чат модерів …»</td><td>Повідомлення в чат модерів від тебе</td></tr>
+      <tr><td>«соняшник, скажи …»</td><td>Маскот промовить фразу на стрімі</td></tr>
+      <tr><td>«прибери» / «далі»</td><td>Прибрати поточний дроп</td></tr>
+      <tr><td>«сховай все»</td><td>Сховати все й поставити чергу на паузу</td></tr>
+      <tr><td>«пауза» / «продовжуй»</td><td>Черга дропів на паузу / далі</td></tr>
+      <tr><td>«вимкни прийом» / «увімкни прийом»</td><td>Прийом дропів від модерів</td></tr>
+      <tr><td>«стерти малюнки»</td><td>Прибрати малюнки модерів</td></tr>
+      <tr><td>«титри»</td><td>Показати / сховати титри</td></tr>
+      <tr><td>«паніка»</td><td>Очистити екран і зупинити все</td></tr>
+    </table>
+  </div>
+
+  <div class="card"><h2>Останні команди</h2><ul class="log" id="log"><li class="hint">Ще нічого</li></ul></div>
+  <div class="hint">Розпізнавання робить сам браузер: Chrome — через Google, Edge — через Microsoft. Звук іде туди лише поки помічник слухає (після кнопки) або поки ввімкнені субтитри.</div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEY = new URLSearchParams(location.search).get('key') || '';
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let conf = { subs: false, beep: true, cmds: true };
+  const post = (url, body) => fetch(url + '?key=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(r => r.json()).catch(() => ({ ok: false, error: 'Немає зв\'язку з програмою' }));
+
+  // ── тихі сигнали ──
+  let ac = null;
+  function tone(freqs, dur = .09, vol = .05) {
+    if (!conf.beep) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+      let t = ac.currentTime;
+      for (const f of freqs) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .02); t += dur * .9; }
+    } catch {}
+  }
+  const BEEP = { listen: [660, 880], ok: [880, 1175], bad: [330, 247] };
+
+  // ── журнал ──
+  const LOG = [];
+  function logAdd(q, a, ok) {
+    LOG.unshift({ q, a, ok, t: new Date() }); LOG.length = Math.min(LOG.length, 12);
+    $('log').innerHTML = '';
+    for (const x of LOG) {
+      const li = document.createElement('li');
+      const tm = document.createElement('time'); tm.textContent = x.t.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+      const q1 = document.createElement('span'); q1.className = 'q'; q1.textContent = '«' + x.q + '»';
+      const a1 = document.createElement('span'); a1.className = 'a' + (x.ok ? '' : ' bad'); a1.textContent = x.a;
+      li.append(tm, q1, a1); $('log').appendChild(li);
+    }
+  }
+  function status(t) { $('st').textContent = t; }
+
+  if (!Rec) { $('noApi').hidden = false; $('btn').disabled = true; status('Відкрий у Chrome або Edge'); }
+
+  // ── розпізнавання: один «рекордер» на все. Субтитри — безперервно; команда — наступна фраза після кнопки ──
+  let rec = null, running = false, wantSubs = false, cmdMode = false, cmdAt = 0, cmdT = 0, lastSend = 0, pendSub = null, restartT = 0;
+  function make(continuous) {
+    const r = new Rec(); r.lang = 'uk-UA'; r.interimResults = true; r.continuous = continuous; r.maxAlternatives = 1;
+    r.onresult = e => {
+      let interim = '', fin = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) fin += x[0].transcript; else interim += x[0].transcript; }
+      if (cmdMode) {
+        $('heard').textContent = (fin || interim).trim();
+        if (fin.trim() && Date.now() - cmdAt > 500) runCmd(fin.trim());   // фразу, почату ще до кнопки, не вважаємо командою
+        return;
+      }
+      if (wantSubs) sub((fin || interim).trim(), !!fin.trim());
+    };
+    r.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { micErr('Браузер не дав мікрофон. Клацни на значок 🔒 / 🎙 в адресному рядку → «Дозволити мікрофон» і онови сторінку.'); wantSubs = false; $('subs').checked = false; }
+      else if (e.error === 'network') micErr('Немає зв\'язку з сервісом розпізнавання. Перевір інтернет.');
+      else if (e.error === 'audio-capture') micErr('Мікрофон не знайдено. Перевір, що він підключений і вибраний у налаштуваннях браузера.');
+      if (cmdMode && e.error === 'no-speech') endCmd('Нічого не почув', false);
+    };
+    r.onend = () => {
+      running = false; rec = null;
+      if (cmdMode) { endCmd($('heard').textContent ? '' : 'Нічого не почув', false); }
+      if (wantSubs) { clearTimeout(restartT); restartT = setTimeout(startSubs, 250); }   // Chrome сам зупиняється раз на хвилину-дві — підхоплюємо
+      else updBtn();
+    };
+    return r;
+  }
+  function micErr(t) { $('micErr').textContent = '⚠️ ' + t; $('micErr').hidden = false; }
+  function startSubs() {
+    if (!Rec || !wantSubs || running) return;
+    try { rec = make(true); rec.start(); running = true; $('micErr').hidden = true; } catch { running = false; }
+    updBtn();
+  }
+  function stopAll() { wantSubs = false; try { rec && rec.abort(); } catch {} running = false; rec = null; }
+
+  // субтитри: проміжний текст — не частіше ніж раз на 350 мс, готова фраза — одразу
+  function sub(text, final) {
+    if (!text) return;
+    $('subNow').hidden = false; $('subNow').textContent = text;
+    const now = Date.now();
+    if (!final && now - lastSend < 350) { pendSub = text; return; }
+    lastSend = now; pendSub = null;
+    post('/voice/sub', { text, final });
+  }
+  setInterval(() => { if (pendSub && Date.now() - lastSend >= 350) { const t = pendSub; pendSub = null; lastSend = Date.now(); post('/voice/sub', { text: t, final: false }); } }, 200);
+
+  // команда: слухаємо одну фразу
+  function listen() {
+    if (!Rec) return;
+    if (cmdMode) { endCmd('Скасовано', false); return; }
+    cmdMode = true; cmdAt = Date.now(); $('heard').textContent = ''; $('res').textContent = ''; $('res').className = 'res';
+    status('Слухаю…'); tone(BEEP.listen); updBtn();
+    clearTimeout(cmdT); cmdT = setTimeout(() => endCmd('Нічого не почув', false), 8000);
+    if (!running) { try { rec = make(false); rec.start(); running = true; } catch (e) { endCmd('Мікрофон зайнятий — спробуй ще раз', false); } }
+  }
+  async function runCmd(text) {
+    clearTimeout(cmdT); cmdMode = false; status('Виконую…'); updBtn();
+    if (!wantSubs) { try { rec && rec.stop(); } catch {} }
+    const r = await post('/voice/cmd', { text });
+    endCmd(r.ok ? r.did : r.error, !!r.ok, text);
+  }
+  function endCmd(msg, ok, q) {
+    clearTimeout(cmdT);
+    const was = cmdMode; cmdMode = false;
+    if (msg) { $('res').textContent = msg; $('res').className = 'res ' + (ok ? 'ok' : 'bad'); if (q || was) logAdd(q || '…', msg, ok); tone(ok ? BEEP.ok : BEEP.bad); }
+    status('Натисни й скажи команду');
+    if (!wantSubs && running) { try { rec.abort(); } catch {} }
+    updBtn();
+  }
+  function updBtn() { $('btn').classList.toggle('on', cmdMode); $('btn').textContent = cmdMode ? '👂' : '🎙'; }
+
+  $('btn').onclick = listen;
+  document.addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat && e.target === document.body) { e.preventDefault(); listen(); } });
+  const save = b => post('/voice/settings', b);
+  $('subs').onchange = e => { save({ subs: e.target.checked }); };
+  $('beep').onchange = e => { save({ beep: e.target.checked }); conf.beep = e.target.checked; if (conf.beep) tone(BEEP.ok); };
+
+  function applyConf(c) {
+    conf = { ...conf, ...c };
+    $('subs').checked = !!conf.subs; $('beep').checked = !!conf.beep;
+    if (conf.subs && !wantSubs) { wantSubs = true; startSubs(); }
+    if (!conf.subs && wantSubs) { stopAll(); $('subNow').hidden = true; updBtn(); }
+  }
+
+  // ── зв'язок із програмою ──
+  function connect() {
+    const es = new EventSource('/voice/events?key=' + encodeURIComponent(KEY));
+    es.onopen = () => $('live').classList.add('on');
+    es.addEventListener('cfg', e => applyConf(JSON.parse(e.data)));
+    es.addEventListener('listen', () => listen());
+    es.onerror = () => { $('live').classList.remove('on'); es.close(); setTimeout(connect, 3000); };
+  }
+  connect();
+})();
+</script>
+</body>
+</html>

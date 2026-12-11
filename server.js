@@ -131,7 +131,7 @@ const DEFAULT_TEMPLATES = () => [
   ['💸 Донат!', 'Тобі задонатили, глянь сповіщення'],
   ['⏰ Час перерви?', 'Ти вже довго без перерви 🙂'],
 ].map(([title, text], i) => ({ id: 'd' + i, title, text, by: '' }));
-const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear', 'request', 'replay', 'clip', 'credits'];
+const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear', 'request', 'replay', 'clip', 'credits', 'voice'];
 const CONTROL_ACTIONS = [...HOTKEY_ACTIONS, 'resume', 'pauseon', 'on', 'off'];
 
 // ───────────────────────── Runtime-стан ─────────────────────────
@@ -283,6 +283,7 @@ function sanitizeConfig(input, base) {
         pin: T.pin === true, silent: T.silent === true, delay: Math.min(15, Math.max(0, Math.round(Number(T.delay ?? 2)) || 0)), button: String(T.button ?? '📺 Дивитись стрім').slice(0, 40),
         liveText: String(T.liveText || TG_DEF_LIVE).slice(0, 900), endText: String(T.endText || TG_DEF_END).slice(0, 900),
         last: T.last && typeof T.last === 'object' ? { since: Number(T.last.since) || 0, chat: T.last.chat, id: Number(T.last.id) || 0, kind: T.last.kind === 'photo' ? 'photo' : 'text', ended: !!T.last.ended, failed: !!T.last.failed } : null }; }
+    { const V = c.voice && typeof c.voice === 'object' ? c.voice : {}; c.voice = { subs: V.subs === true, cmds: V.cmds !== false, beep: V.beep !== false }; }
     c.inboxItems = Array.isArray(c.inboxItems) ? c.inboxItems.filter(x => x && x.id && x.status).slice(0, 80) : [];
     c.modDrops = c.modDrops && typeof c.modDrops === 'object' ? Object.fromEntries(Object.entries(c.modDrops).filter(([k, v]) => /^\w{1,40}$/.test(k) && Number.isFinite(v)).slice(0, 500)) : null;
     c.lookV = 1;
@@ -475,6 +476,7 @@ function lockService() {
   clearTimeout(hideTimer); clearTimeout(advanceTimer);
   hotkeys.stop(); chat.stop(); evs.stop(); dropLog.close(); modChat.close();
   for (const c of privateClients) { try { c.end(); } catch {} } privateClients.clear();
+  for (const c of voiceClients) { try { c.end(); } catch {} } voiceClients.clear();
   cfg = null; masterPassword = null; adminToken = null; sessionMw = null;
   tellLauncher({ type: 'lock' });
   state.current = null; state.queue = []; state.queuePaused = false; state.privateFeed = []; state.panic = false; clearDrawings();
@@ -501,6 +503,7 @@ function publicState() {
     requests: activeRequests(),
     inbox: inboxPublic(),
     tg: tgPublic(),
+    voice: voicePublic(),
     mascotOn: !!(cfg && cfg.mascot.enabled),
     mascotModsToggle: !!(cfg && cfg.mascot.modsToggle),
     canMark: !!(cfg && cfg.bcAuth), canSnap: obsOk,
@@ -747,6 +750,10 @@ function control(action, src) {
     case 'drawclear': clearDrawings(); break;                                   // стерти всі малюнки з екрана
     case 'replay': doReplay({ ...chanBy(), id: cfg.bcAuth ? cfg.bcAuth.id : '' }, false).then(r => { if (r.started) console.log('⏪ Буфер повтору запущено'); }, e => console.log('⏪', e.message)); break;   // ⏪ повтор з клавіші / Stream Deck
     case 'credits': showCredits(); break;   // 📜 титри з клавіші / Stream Deck
+    case 'voice':   // 🎙 слухати одну голосову команду (кнопка / клавіша / Stream Deck)
+      if (!voiceClients.size) { for (const [c, u] of panelClients) if (u.role === 'broadcaster') sse(c, 'voicecmd', { ok: false, error: 'Голосовий помічник не відкритий: відкрий його посилання в Chrome чи Edge' }); console.log('🎙 помічник не відкритий'); }
+      for (const c of voiceClients) sse(c, 'listen', { src: src || '' });
+      break;
     case 'clip': doClip(chanBy()).then(r => console.log('✂️ Кліп:', r.url), e => console.log('✂️', e.message)); break;   // ✂️ кліп з клавіші / Stream Deck
     case 'request': createRequest('', { login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '' }); break;   // 🙋 покликати модерів
     case 'toggle': case 'on': case 'off':
@@ -974,6 +981,64 @@ function tgPublic() {
     button: T.button, liveText: T.liveText, endText: T.endText, defLive: TG_DEF_LIVE, defEnd: TG_DEF_END,
     bot: tgInfo.bot, chatTitle: tgInfo.chatTitle, error: tgInfo.error, checking: tgInfo.checking,
     last: T.last && !T.last.failed ? { since: T.last.since, ended: !!T.last.ended } : null, live: liveSt.live };
+}
+
+// ═════ 🎙 Голосовий помічник стрімера: команди під кнопку + субтитри для модерів ═════
+// Розпізнає браузер (Chrome / Edge, сторінка /voice). Сервер лише розбирає фразу й виконує дію.
+const voiceClients = new Set();
+let voiceSub = { text: '', at: 0, final: true };
+const bcUser = () => ({ login: cfg.channel, name: (cfg.bcAuth && cfg.bcAuth.login) || cfg.channel, avatar: '', role: 'broadcaster' });
+function voicePublic() {
+  if (!cfg) return null;
+  return { page: voiceClients.size > 0, subs: cfg.voice.subs, subsLive: cfg.voice.subs && voiceClients.size > 0, beep: cfg.voice.beep, cmds: cfg.voice.cmds };
+}
+function voiceCfgPush() { for (const c of voiceClients) sse(c, 'cfg', { subs: cfg.voice.subs, cmds: cfg.voice.cmds, beep: cfg.voice.beep }); }
+// викликає наявний обробник API від імені стрімера — щоб голосом працювало рівно те саме, що й кнопкою
+function callAs(method, url, body) {
+  return new Promise(resolve => {
+    const layer = app._router.stack.find(l => l.route && l.route.path === url && l.route.methods[method]);
+    if (!layer) return resolve({ code: 500, error: 'no route' });
+    const h = layer.route.stack[layer.route.stack.length - 1].handle;
+    let code = 200;
+    const res = { status(c) { code = c; return this; }, json(o) { resolve({ code, ...(o || {}) }); return this; }, send(o) { resolve({ code, error: String(o) }); return this; }, set() { return this; } };
+    try { const p = h({ user: bcUser(), body: body || {}, query: {}, params: {}, headers: {}, session: { user: bcUser() }, get: () => '' }, res, () => resolve({ code })); if (p && p.catch) p.catch(e => resolve({ code: 500, error: e.message })); }
+    catch (e) { resolve({ code: 500, error: e.message }); }
+  });
+}
+const must = (r, ok) => { if (r.code !== 200) throw new UserError(r.error || 'Не вийшло'); return ok; };
+const vnorm = t => String(t || '').toLowerCase().replace(/ё/g, 'е').replace(/[’'`ʼ]/g, '').replace(/[.,!?;:«»"()…—–-]+/g, ' ').replace(/\s+/g, ' ').trim();
+// фраза → дія. Порядок важливий: спершу довші й конкретніші
+const VOICE_CMDS = [
+  { re: /^(?:покли\p{L}*\s+)?модер\p{L}*\s*(.*)$/u, run: async m => { createRequest(m[1], { login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '' }); return m[1] ? '🙋 Модерам: ' + m[1] : '🙋 Модерів покликано'; } },
+  { re: /^(?:в|у|до)?\s*чат\p{L}*\s+модер\p{L}*\s+(.+)$/u, run: async m => { return must(await callAs('post', '/api/modchat', { text: '🎙 ' + m[1] }), '💬 У чат модерів: ' + m[1]); } },
+  { re: /^соняшни\p{L}*\s*(?:скажи|кажи|промов\p{L}*)\s+(.+)$/u, run: async m => { return must(await callAs('post', '/api/mascot/say', { text: m[1] }), '🌻 Скаже: ' + m[1]); } },
+  { re: /(?<!\p{L})кліп/u, run: async () => { const r = await doClip(chanBy()); return '✂️ Кліп: ' + r.url; } },
+  { re: /(?<!\p{L})(мітк|познач|відміт)/u, run: async m => { const r = await callAs('post', '/api/marker', { desc: 'голосом' }); return must(r, '🔖 Мітка ' + r.at); } },
+  { re: /(?<!\p{L})повтор/u, run: async () => { control('replay', 'голос'); return '⏪ Повтор'; } },
+  { re: /(?<!\p{L})(скрін|скрин|знімок|сфоткай|фото моменту)/u, run: async () => { return must(await callAs('post', '/api/snap', {}), '📸 Скрін у чаті модерів'); } },
+  { re: /(?<!\p{L})титр/u, run: async () => { control('credits', 'голос'); return '📜 Титри'; } },
+  { re: /(?<!\p{L})панік/u, run: async () => { return must(await callAs('post', '/api/panic', {}), '🚨 Паніка: екран очищено'); } },
+  { re: /(?<!\p{L})(стер\p{L}*|прибер\p{L}*|сховай|очист\p{L}*)\s+(?:всі\s+|усі\s+)?малюн/u, run: async () => { control('drawclear', 'голос'); return '🧽 Малюнки стерто'; } },
+  { re: /(?<!\p{L})очист\p{L}*\s+черг/u, run: async () => { control('clear', 'голос'); return '🗑 Чергу очищено'; } },
+  { re: /(?<!\p{L})(вимкн\p{L}*|закрий|зупини)\s+прийом/u, run: async () => { control('off', 'голос'); return '⛔ Прийом вимкнено'; } },
+  { re: /(?<!\p{L})(увімкн\p{L}*|ввімкн\p{L}*|відкрий)\s+прийом/u, run: async () => { control('on', 'голос'); return '✅ Прийом увімкнено'; } },
+  { re: /(?<!\p{L})(сховай|прибер\p{L}*)\s+(все|усе|всьо)/u, run: async () => { control('hide', 'голос'); return '🙈 Сховано, черга на паузі'; } },
+  { re: /(?<!\p{L})(продовж\p{L}*|віднов\p{L}*|відпусти|поїхали)/u, run: async () => { control('resume', 'голос'); return '▶️ Черга далі'; } },
+  { re: /(?<!\p{L})(пауза|зупини|почекай|стоп)/u, run: async () => { control('pauseon', 'голос'); return '⏸ Черга на паузі'; } },
+  { re: /(?<!\p{L})(сховай|прибер\p{L}*|далі|наступн\p{L}*|скіп|пропусти)/u, run: async () => { control('skip', 'голос'); return '⏭ Прибрано з екрана'; } },
+];
+async function runVoice(text) {
+  let t = vnorm(text);
+  // «соняшнику, кліп» / «окей, мітка» — звертання на початку прибираємо (але «соняшник, скажи …» лишаємо — це команда маскоту)
+  if (!/^соняшни\p{L}*\s+(скажи|кажи|промов)/u.test(t)) t = t.replace(/^(соняшни\p{L}*|окей|ок|гей)\s+(?=\S)/u, '');
+  for (const c of VOICE_CMDS) {
+    const m = t.match(c.re);
+    if (m) {
+      try { const did = await c.run(m); console.log('🎙', JSON.stringify(text), '→', did); return { ok: true, did }; }
+      catch (e) { return { ok: false, error: e instanceof UserError ? e.message : 'Не вийшло: ' + e.message, heard: text }; }
+    }
+  }
+  return { ok: false, error: 'Не зрозумів: «' + String(text).slice(0, 80) + '»' };
 }
 
 // ───────────────────────── App ─────────────────────────
@@ -3626,6 +3691,43 @@ app.post('/private/request', checkKey, (req, res) => {
   const r = createRequest((req.body || {}).text, { login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '' });
   res.json({ ok: true, id: r.id });
 });
+// 🎙 сторінка голосового помічника (відкривається в Chrome / Edge за посиланням із ключем, як «Тільки для тебе»)
+app.get('/voice', (req, res) => res.sendFile(path.join(__dirname, 'public', 'voice.html')));
+app.get('/voice/events', checkKey, (req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  sse(res, 'cfg', { subs: cfg.voice.subs, cmds: cfg.voice.cmds, beep: cfg.voice.beep });
+  voiceClients.add(res); broadcastPanels();
+  req.on('close', () => { voiceClients.delete(res); broadcastPanels(); });
+});
+app.post('/voice/cmd', checkKey, async (req, res) => {
+  const text = String((req.body || {}).text || '').slice(0, 300);
+  if (!text.trim()) return res.json({ ok: false, error: 'Нічого не почув' });
+  const r = await runVoice(text);
+  for (const [c, u] of panelClients) if (u.role === 'broadcaster') sse(c, 'voicecmd', { text, ...r });
+  res.json(r);
+});
+let subSeq = 0;
+app.post('/voice/sub', checkKey, (req, res) => {
+  if (!cfg.voice.subs) return res.json({ ok: false, off: true });
+  const b = req.body || {};
+  voiceSub = { text: String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 400), final: b.final === true, at: Date.now(), seq: ++subSeq };
+  for (const [c] of panelClients) sse(c, 'sub', voiceSub);
+  res.json({ ok: true });
+});
+app.post('/voice/settings', checkKey, (req, res) => {
+  const b = req.body || {};
+  for (const k of ['subs', 'beep', 'cmds']) if (typeof b[k] === 'boolean') cfg.voice[k] = b[k];
+  if (!cfg.voice.subs) for (const [c] of panelClients) sse(c, 'sub', { text: '', final: true, at: Date.now(), off: true });
+  persistSoon(); voiceCfgPush(); broadcastPanels(); res.json({ ok: true, voice: voicePublic() });
+});
+app.post('/api/voice/settings', requireUser, requireBroadcaster, (req, res) => {
+  const b = req.body || {};
+  for (const k of ['subs', 'beep', 'cmds']) if (typeof b[k] === 'boolean') cfg.voice[k] = b[k];
+  if (!cfg.voice.subs) for (const [c] of panelClients) sse(c, 'sub', { text: '', final: true, at: Date.now(), off: true });
+  persistSoon(); voiceCfgPush(); broadcastPanels(); res.json({ ok: true, voice: voicePublic() });
+});
+app.post('/api/voice/listen', requireUser, requireBroadcaster, (req, res) => res.json(control('voice', 'панель')));
+app.post('/api/voice/try', requireUser, requireBroadcaster, async (req, res) => res.json(await runVoice(String((req.body || {}).text || '').slice(0, 300))));
 app.get('/private', (req, res) => res.sendFile(path.join(__dirname, 'public', 'private.html')));
 app.get('/private/events', checkKey, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
@@ -3640,7 +3742,7 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'panel.html'));
 });
 
-setInterval(() => { for (const c of [...overlayClients, ...privateClients, ...rehearsalClients, ...panelClients.keys()]) c.write(': ping\n\n'); }, 25000);
+setInterval(() => { for (const c of [...overlayClients, ...privateClients, ...voiceClients, ...rehearsalClients, ...panelClients.keys()]) c.write(': ping\n\n'); }, 25000);
 setInterval(() => {
   const all = [...state.history, ...state.queue, ...state.privateFeed, ...(cfg ? cfg.favorites : []), ...(state.current ? [state.current] : []), ...(rehearsal.current ? [rehearsal.current] : [])];
   const keep = new Set(all.map(i => i.local).filter(Boolean));
