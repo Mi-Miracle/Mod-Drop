@@ -1,0 +1,105 @@
+// 🧪 Автотест «все відкривається»: запускає програму на заглушках (без інтернету), заходить стрімером і модером,
+// відкриває панель, усі вкладки налаштувань, оверлей, «Тільки для тебе», голосового помічника й сторінку налаштувань,
+// і падає, якщо в браузері сталася хоч одна помилка JavaScript. Плюс кілька перевірок API.
+// Запуск: npm i --no-save playwright && npx playwright install chromium && node test/smoke.js
+// (свій Chrome: CHROME_PATH=/шлях/до/chrome node test/smoke.js)
+const { spawn } = require('child_process');
+const fs = require('fs'), path = require('path'), os = require('os');
+const ROOT = path.join(__dirname, '..');
+const PORT = +process.env.TEST_PORT || 3399, BASE = `http://localhost:${PORT}`, PW = 'test-pass-123';
+const DATA = path.join(ROOT, 'data');
+let bad = 0, srv = null;
+const fail = m => { bad++; console.log('❌ ' + m); };
+const ok = m => console.log('✅ ' + m);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function start(env = {}) {
+  srv = spawn(process.execPath, ['-r', path.join(__dirname, 'mock.js'), 'server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), NO_OPEN: '1', MODDROP_NO_AUTOUPDATE: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv.out = '';
+  srv.stdout.on('data', d => { srv.out += d; }); srv.stderr.on('data', d => { srv.out += d; });
+  return waitUp();
+}
+async function waitUp() {
+  for (let i = 0; i < 60; i++) { try { const r = await fetch(BASE + '/api/ping'); if (r.status < 500 || r.status === 503) return; } catch {} await sleep(250); }
+  throw new Error('сервер не запустився:\n' + (srv && srv.out));
+}
+async function stop() { if (!srv) return; const p = srv; srv = null; p.kill('SIGINT'); await new Promise(r => { p.on('exit', r); setTimeout(r, 4000); }); }
+const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE, ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body || {}) });
+
+(async () => {
+  if (fs.existsSync(path.join(DATA, 'config.enc')) && !process.env.TEST_KEEP_DATA) { console.log('⚠️  У data/ вже є налаштування — тест запускай у чистій копії проєкту'); process.exit(2); }
+  // 1) перший запуск і налаштування
+  await start();
+  const r = await post('/setup/api/init', { password: PW, config: { channel: 'test_channel', twitchClientId: 'cid12345', twitchClientSecret: 'secret12345', devLogin: true } });
+  if (!r.ok) throw new Error('init: ' + r.status + ' ' + await r.text());
+  ok('перший запуск і налаштування');
+  await stop();
+  // підключений Twitch стрімера (як після «Підключити Twitch») + модер
+  const { Store } = require(path.join(ROOT, 'lib', 'store.js'));
+  const st = new Store(path.join(DATA, 'config.enc')); const c = await st.load(PW);
+  c.bcAuth = { id: '123', login: 'test_channel', refresh: 'r1', scopes: ['channel:manage:broadcast', 'channel:manage:predictions', 'clips:edit', 'moderator:read:followers', 'channel:read:subscriptions', 'bits:read', 'moderator:manage:automod', 'moderator:manage:unban_requests', 'moderator:read:chatters', 'channel:manage:polls', 'channel:manage:redemptions'] };
+  c.extraUsers = 'test_mod'; await st.save(c, PW);
+  const KEY = c.overlayKey;
+  await start({ MASTER_PASSWORD: PW });
+  await sleep(1500);
+
+  // 2) API
+  const login = async who => { const r = await fetch(`${BASE}/auth/dev?login=${who}`, { redirect: 'manual' }); return (r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie')]).map(x => String(x).split(';')[0]).join('; '); };
+  const ck = await login('test_channel');
+  const vt = await (await post('/api/voice/try', { text: 'Модери, знайдіть гайд на боса' }, ck)).json();
+  vt.ok && /гайд/.test(vt.did) ? ok('голосова команда розбирається') : fail('голосова команда: ' + JSON.stringify(vt));
+  const ib = await (await post('/api/inbox/settings', { enabled: true, cost: 300 }, ck)).json();
+  ib.ok ? ok('скринька глядачів вмикається') : fail('скринька: ' + JSON.stringify(ib));
+  const tg = await (await post('/api/tg/settings', { token: '123456789:AAHfakefakefakefakefakefakefake12345', chat: '@test_chan', check: true }, ck)).json();
+  tg.tg && tg.tg.bot ? ok('Telegram-бот перевіряється') : fail('Telegram: ' + JSON.stringify(tg));
+  const bk = await (await post('/api/tg/backup', { find: true, now: true }, ck)).json();
+  bk.ok ? ok('автобекап у Telegram надсилається') : fail('автобекап: ' + JSON.stringify(bk));
+  const ce = await fetch(`${BASE}/api/clienterr?key=${encodeURIComponent(KEY)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE }, body: JSON.stringify({ page: 'test', kind: 'error', msg: 'перевірка' }) });
+  const cl = await (await fetch(BASE + '/api/clienterr', { headers: { Cookie: ck } })).json();
+  ce.status === 204 && cl.list.some(x => x.msg === 'перевірка') ? ok('помилки з браузерів доходять у діагностику') : fail('clienterr');
+  await fetch(BASE + '/api/clienterr', { method: 'DELETE', headers: { Cookie: ck, Origin: BASE } });
+
+  // 3) сторінки в справжньому браузері
+  let chromium;
+  try { ({ chromium } = require('playwright')); } catch { fail('немає playwright: npm i --no-save playwright && npx playwright install chromium'); return finish(); }
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+  const errs = [];
+  const watch = (pg, name) => {
+    pg.on('pageerror', e => errs.push(`${name}: ${e.message}\n      ${String(e.stack || '').split('\n').slice(1, 3).join(' | ')}`));
+    pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR|status of 4\d\d|status of 5\d\d|favicon|fonts\.g/i.test(m.text())) errs.push(`${name} (console): ${m.text()}`); });
+  };
+  const open = async (name, url, ctxOpts = {}) => { const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 }, ...ctxOpts });
+    // лише наша програма: сторонні сайти (плеєр Twitch, шрифти) не відкриваємо — їхні помилки не наші й залежать від інтернету
+    await ctx.route('**/*', r => (r.request().url().startsWith(BASE) || r.request().url().startsWith('data:') || r.request().url().startsWith('blob:') ? r.continue() : r.abort()));
+    const pg = await ctx.newPage(); watch(pg, name); await pg.goto(BASE + url); await pg.waitForTimeout(2500); return pg; };
+
+  const bc = await open('панель стрімера', '/auth/dev?login=test_channel');
+  await bc.evaluate(() => document.querySelector('#viewTabs [data-v=manage]') && document.querySelector('#viewTabs [data-v=manage]').click());
+  const groups = await bc.evaluate(() => [...document.querySelectorAll('#mTabs button')].map(b => b.dataset.g));
+  for (const g of groups) { await bc.evaluate(g => document.querySelector(`#mTabs [data-g="${g}"]`).click(), g); await bc.waitForTimeout(400); }
+  ok(`панель стрімера: ${groups.length} вкладок налаштувань`);
+  await bc.evaluate(() => document.querySelector('#viewTabs [data-v=stream]') && document.querySelector('#viewTabs [data-v=stream]').click()); await bc.waitForTimeout(800);
+  await bc.evaluate(() => document.querySelector('#viewTabs [data-v=drops]') && document.querySelector('#viewTabs [data-v=drops]').click()); await bc.waitForTimeout(300);
+  const types = await bc.evaluate(() => [...document.querySelectorAll('#tabs [data-t]')].map(b => b.dataset.t));
+  for (const t of types) { await bc.evaluate(t => { const b = document.querySelector(`#tabs [data-t="${t}"]`); b && b.click(); }, t); await bc.waitForTimeout(150); }
+  ok(`форма дропу: ${types.length} типів`);
+  await bc.setViewportSize({ width: 390, height: 844 }); await bc.waitForTimeout(800);
+  ok('панель на телефоні');
+  await open('панель модера', '/auth/dev?login=test_mod');
+  await open('оверлей', `/overlay?key=${encodeURIComponent(KEY)}`, { viewport: { width: 1920, height: 1080 } });
+  await open('Тільки для тебе', `/private?key=${encodeURIComponent(KEY)}`);
+  await open('голосовий помічник', `/voice?key=${encodeURIComponent(KEY)}`);
+  await open('сторінка налаштувань', '/setup');
+  await browser.close();
+  if (errs.length) for (const e of errs) fail('помилка в браузері — ' + e); else ok('у браузері жодної помилки JavaScript');
+  finish();
+})().catch(e => { fail(e.stack || e.message); finish(); });
+
+async function finish() {
+  const out = srv ? srv.out : '';
+  await stop();
+  if (/TypeError|ReferenceError|SyntaxError/.test(out)) fail('у журналі сервера є помилки коду:\n' + out.split('\n').filter(l => /Error/.test(l)).slice(0, 10).join('\n'));
+  if (bad) { console.log(`\n${bad} проблем(и)`); process.exit(1); }
+  console.log('\nВсе працює');
+  process.exit(0);
+}

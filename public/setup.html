@@ -2,6 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
+<script src="/assets/errlog.js" data-page="setup"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mod Drop — налаштування</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌻</text></svg>">
@@ -103,7 +104,7 @@
 
     <div class="status-grid">
       <div class="glass stat" id="stSvc"><div class="k">Сервіс</div><div class="v"><span class="dot"></span><span></span></div><div class="s"></div></div>
-      <div class="glass stat" id="stNgrok"><div class="k">Тунель ngrok</div><div class="v"><span class="dot"></span><span></span></div><div class="s"></div></div>
+      <div class="glass stat" id="stNgrok"><div class="k">Тунель</div><div class="v"><span class="dot"></span><span></span></div><div class="s"></div></div>
       <div class="glass stat" id="stTwitch"><div class="k">Вхід через Twitch</div><div class="v"><span class="dot"></span><span></span></div><div class="s"></div></div>
     </div>
 
@@ -195,10 +196,13 @@
       <!-- 3. ngrok -->
       <div class="glass card step">
         <div class="num" data-n>3</div>
-        <h2>Доступ з інтернету (ngrok)</h2>
-        <p>Щоб модери могли відкрити панель зі своїх ПК. Програма сама запускає ngrok, окремо качати нічого не треба.</p>
-        <div class="row-switch"><div class="t"><b>Використовувати ngrok</b><span>Рекомендовано. Вимкни, тільки якщо маєш свій сервер чи домен.</span></div><label class="switch"><input type="checkbox" id="ngrokEnabled" checked><span></span></label></div>
+        <h2>Доступ з інтернету</h2>
+        <p>Щоб модери могли відкрити панель зі своїх ПК і телефонів. Програма сама запускає тунель, окремо качати нічого не треба.</p>
+        <div class="row-switch"><div class="t"><b>Використовувати тунель</b><span>Рекомендовано. Вимкни, тільки якщо маєш свій сервер.</span></div><label class="switch"><input type="checkbox" id="ngrokEnabled" checked><span></span></label></div>
         <div id="ngrokFields">
+          <label class="lbl">Через що</label>
+          <select class="input" id="tunnelKind"><option value="ngrok">ngrok — найпростіше, без свого домену</option><option value="cloudflare">Cloudflare Tunnel — без лімітів, потрібен свій домен</option></select>
+          <div id="ngrokOnly">
           <label class="lbl">Authtoken</label>
           <div class="input-wrap"><input class="input" type="password" id="ngrokAuthtoken" data-secret placeholder="2abc…_xyz…"></div>
           <label class="lbl">Статичний домен</label>
@@ -214,6 +218,24 @@
               <li>Перший раз модери побачать сторінку-попередження ngrok. Це нормально, хай натиснуть <b>Visit Site</b>.</li>
             </ol>
           </details>
+          </div>
+          <div id="cfOnly" hidden>
+            <label class="lbl">Токен тунелю</label>
+            <div class="input-wrap"><input class="input" type="password" id="cfToken" data-secret placeholder="eyJhIjoi…"></div>
+            <label class="lbl">Адреса (Public Hostname)</label>
+            <input class="input" id="cfHost" data-secret placeholder="напр. mod.mydomain.com">
+            <details class="help">
+              <summary>Як налаштувати Cloudflare Tunnel</summary>
+              <ol>
+                <li>Потрібен <b>свій домен</b>, доданий у Cloudflare (сам Cloudflare безкоштовний; домен купується в будь-якого реєстратора, найдешевші — кілька доларів на рік).</li>
+                <li>Відкрий <a href="https://one.dash.cloudflare.com/" target="_blank">Cloudflare Zero Trust</a> → <b>Networks → Tunnels</b> → <b>Create a tunnel</b> → <b>Cloudflared</b>, дай назву (напр. <code>moddrop</code>).</li>
+                <li>На кроці встановлення нічого не став: просто скопіюй <b>токен</b> — довгий рядок, що починається з <code>eyJ</code> (можна скопіювати всю команду, програма сама вийме токен) — і встав сюди.</li>
+                <li>На кроці <b>Public Hostname</b>: піддомен, напр. <code>mod</code>, твій домен, <b>Service: HTTP</b>, <b>URL: <code>localhost:<span class="portTxt">3000</span></code></b>. Збережи.</li>
+                <li>Впиши сюди адресу, напр. <code>mod.mydomain.com</code>. Програма сама завантажить cloudflared і запустить тунель.</li>
+                <li>Онови Redirect URL у Twitch-додатку на нову адресу (див. крок нижче).</li>
+              </ol>
+            </details>
+          </div>
         </div>
         <div id="publicFields" hidden>
           <label class="lbl">Публічна адреса сервера</label>
@@ -319,7 +341,7 @@ MDSecret.enhance();
   const $ = id => document.getElementById(id);
   const $$ = s => [...document.querySelectorAll(s)];
   let S = null; // статус
-  const FIELDS = ['channel', 'defaultCooldown', 'giphyKey', 'ngrokEnabled', 'ngrokAuthtoken', 'ngrokDomain', 'publicUrl', 'twitchClientId', 'twitchClientSecret', 'maxUploadMb', 'defaultDuration', 'devLogin'];
+  const FIELDS = ['channel', 'defaultCooldown', 'giphyKey', 'ngrokEnabled', 'tunnelKind', 'ngrokAuthtoken', 'ngrokDomain', 'cfToken', 'cfHost', 'publicUrl', 'twitchClientId', 'twitchClientSecret', 'maxUploadMb', 'defaultDuration', 'devLogin'];
 
   function toast(m, err) { const t = $('toast'); t.textContent = m; t.className = 'glass toast show' + (err ? ' err' : ''); clearTimeout(t._h); t._h = setTimeout(() => t.className = 'glass toast', 3000); }
   async function api(path, body) {
@@ -378,7 +400,7 @@ MDSecret.enhance();
     setStat('stSvc', 'ok', 'Працює', `Порт ${S.port}${c.devLogin ? ' · ⚠️ тестовий вхід увімкнено' : ''}`);
     if (!c.ngrokEnabled) setStat('stNgrok', c.publicUrl ? 'ok' : 'warn', c.publicUrl ? 'Свій сервер' : 'Вимкнено', c.publicUrl ? '🔒 адреса прихована — див. «Посилання» нижче' : 'Панель доступна лише на цьому ПК');
     else if (t.status === 'on') setStat('stNgrok', 'ok', 'Онлайн', '🔒 адреса прихована — див. «Посилання» нижче');
-    else if (t.status === 'starting') setStat('stNgrok', 'warn', 'Запускається…', '');
+    else if (t.status === 'starting') setStat('stNgrok', 'warn', 'Запускається…', t.error || '');
     else setStat('stNgrok', 'err', 'Помилка', t.error || 'Не запущено');
     const tw = c.twitchClientId && c.twitchClientSecret && c.channel;
     setStat('stTwitch', tw ? 'ok' : 'err', tw ? 'Налаштовано' : 'Не заповнено', tw ? '#' + c.channel : 'Заповни крок 2 і 4');
@@ -400,6 +422,7 @@ MDSecret.enhance();
     const stEl = $('updState');
     if (u.installing) { stEl.className = 'upd-state new'; stEl.textContent = '⏳ ' + u.stage; }
     else if (u.error) { stEl.className = 'upd-state err'; stEl.textContent = '⚠️ ' + u.error; }
+    else if (u.note) { stEl.className = 'upd-state'; stEl.textContent = u.note; }
     else if (u.available) { stEl.className = 'upd-state new'; stEl.textContent = '✨ Доступна нова версія!'; }
     else { stEl.className = 'upd-state ok'; stEl.textContent = '✅ У тебе остання версія'; }
     $('updApply').disabled = !u.available || u.installing;
@@ -463,8 +486,9 @@ MDSecret.enhance();
   };
   $('tunnelBtn').onclick = async () => { $('tunnelBtn').disabled = true; try { await api('tunnel/restart', {}); await load(); toast('Тунель перезапущено'); } catch (e) { toast(e.message, true); } $('tunnelBtn').disabled = false; };
   $('regenBtn').onclick = async () => {
-    if (!confirm('Створити новий ключ? Старе посилання в OBS перестане працювати, і його треба буде замінити.')) return;
-    await api('regen-key', {}); await load(); toast('🔑 Новий ключ. Онови посилання в OBS!');
+    if (!confirm('Створити нове посилання оверлею? Старе одразу перестане працювати. Якщо OBS підключено, програма сама замінить посилання в джерелах-«Браузерах».')) return;
+    const r = await api('regen-key', {}); await load();
+    toast(r.obsChanged && r.obsChanged.length ? '🔑 Нове посилання. В OBS оновлено: ' + r.obsChanged.join(', ') : '🔑 Нове посилання. Встав його в OBS вручну (OBS не підключено або джерело не знайдено)');
   };
 
   // ── форма ──
@@ -485,12 +509,17 @@ MDSecret.enhance();
   function syncNgrok() {
     const on = $('ngrokEnabled').checked;
     $('ngrokFields').hidden = !on; $('publicFields').hidden = on;
+    const cf = $('tunnelKind').value === 'cloudflare';
+    $('ngrokOnly').hidden = cf; $('cfOnly').hidden = !cf;
+    document.querySelectorAll('.portTxt').forEach(x => x.textContent = S.port);
     let base = `http://localhost:${S.port}`;
-    if (on && $('ngrokDomain').value.trim()) base = 'https://' + $('ngrokDomain').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (on && cf && $('cfHost').value.trim()) base = 'https://' + $('cfHost').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    else if (on && !cf && $('ngrokDomain').value.trim()) base = 'https://' + $('ngrokDomain').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
     else if (!on && $('publicUrl').value.trim()) base = $('publicUrl').value.trim().replace(/\/+$/, '');
     $('redirectPreview').value = base + '/auth/callback';
   }
-  ['ngrokEnabled', 'ngrokDomain', 'publicUrl'].forEach(id => $(id).addEventListener('input', syncNgrok));
+  ['ngrokEnabled', 'ngrokDomain', 'publicUrl', 'cfHost'].forEach(id => $(id).addEventListener('input', syncNgrok));
+  $('tunnelKind').addEventListener('change', syncNgrok);
   $('pw1').addEventListener('input', () => {
     const v = $('pw1').value; let s = 0;
     if (v.length >= 8) s++; if (v.length >= 12) s++; if (/[A-ZА-ЯІЇЄҐ]/.test(v) && /[a-zа-яіїєґ]/.test(v)) s++; if (/\d/.test(v)) s++; if (/[^\w\sа-яіїєґ]/i.test(v)) s++;

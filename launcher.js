@@ -22,6 +22,11 @@ async function autoUpdate() {
     const local = updater.readLocal(__dirname);
     const remote = await withTimeout(updater.fetchRemote(), 12000, 'GitHub');
     if (!updater.isNewer(remote, local)) { console.log('✅ У тебе остання версія'); return; }
+    const failed = updater.readFailed(__dirname);
+    if (failed && failed.sha && failed.sha === remote.sha) { console.log(`⏭  Версія ${remote.sha.slice(0, 7)} уже не запустилась у тебе — чекаю на наступну`); return; }
+    const chk = await withTimeout(updater.fetchChecks(remote.sha), 12000, 'GitHub').catch(() => ({ state: 'none' }));
+    if (chk.state === 'failed') { console.log(`⏭  Нова версія ${remote.sha.slice(0, 7)} не пройшла автотест на GitHub — не ставлю, чекаю на виправлену`); return; }
+    if (chk.state === 'pending') { console.log(`⏳ Нова версія ${remote.sha.slice(0, 7)} ще проходить автотест — поставлю наступного разу`); return; }
     const when = remote.date ? new Date(remote.date).toLocaleString('uk-UA') : '';
     console.log(`⬇️  Знайдено нову версію ${remote.sha.slice(0, 7)} (${when}): ${remote.message || ''}`);
     fs.mkdirSync(DATA, { recursive: true });
@@ -32,6 +37,7 @@ async function autoUpdate() {
     fs.rmSync(zip, { force: true });
     if (depsChanged) { console.log('📚 Оновлюю залежності (npm install)…'); await updater.npmInstall(__dirname); }
     fs.writeFileSync(path.join(__dirname, 'version.json'), JSON.stringify({ date: remote.date, sha: remote.sha, branch: remote.branch }, null, 2));
+    try { const p = updater.readPending(__dirname); if (p) updater.markPending(__dirname, { ...p, to: remote.sha }); } catch {}
     console.log('✅ Оновлено до нової версії!\n');
   } catch (e) {
     // без інтернету чи при збої просто запускаємо поточну версію
@@ -51,7 +57,31 @@ function logCrash(msg) {
     fs.writeFileSync(CRASH_LOG, [...old.slice(-49), JSON.stringify({ at: Date.now(), kind: 'launcher', msg })].join('\n') + '\n');
   } catch {}
 }
+// ↩️ перша хвилина нової версії: якщо впаде — відкат
+const HEALTHY_MS = 90 * 1000;
+let probation = null;
+function startProbation() {
+  let up; try { up = require('./lib/updater'); } catch { return; }
+  const p = up.readPending(__dirname);
+  if (!p) return;
+  probation = { started: Date.now(), timer: setTimeout(() => { try { up.clearPending(__dirname); up.clearFailed(__dirname); } catch {} probation = null; console.log('✅ Нова версія працює стабільно'); }, HEALTHY_MS) };
+}
+async function tryRollback(reason) {
+  if (!probation || Date.now() - probation.started > HEALTHY_MS) return false;
+  clearTimeout(probation.timer); probation = null;
+  let up; try { up = require('./lib/updater'); } catch { return false; }
+  try {
+    const r = up.rollback(__dirname, reason);
+    if (!r) return false;
+    console.log('\n↩️  Нова версія впала одразу після оновлення — повертаю попередню…');
+    logCrash('нова версія не запустилась, повернуто попередню: ' + reason);
+    if (r.depsChanged) { console.log('📚 Повертаю залежності (npm install)…'); await up.npmInstall(__dirname).catch(e => console.log('   npm:', e.message)); }
+    console.log('✅ Попередню версію повернуто. Ця нова версія більше не ставитиметься сама — дочекайся наступної.\n');
+    return true;
+  } catch (e) { console.log('⚠️  Відкат не вдався:', e.message); return false; }
+}
 function run() {
+  startProbation();
   child = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
     stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
     env: { ...process.env, MODDROP_LAUNCHER: '1', MODDROP_RESTARTS: String(restarts), ...(restarted ? { NO_OPEN: '1' } : {}), ...(pw ? { MODDROP_RESUME: '1' } : {}) },
@@ -65,9 +95,19 @@ function run() {
   child.on('exit', (code, signal) => {
     child = null;
     if (stopping) return process.exit(0);
-    if (code === 42) { console.log('\n♻️  Оновлення встановлено — перезапускаю…\n'); restarted = true; return setTimeout(run, 800); }
+    if (code === 42) { console.log('\n♻️  Оновлення встановлено — перезапускаю…\n'); restarted = true; if (probation) { clearTimeout(probation.timer); probation = null; } return setTimeout(run, 800); }
     if (code === 0) return process.exit(0);   // звичайне закриття
     if (code === 3) return process.exit(3);   // порт зайнятий — перезапуск не допоможе
+    // збій одразу після оновлення — повертаємо попередню версію й запускаємо її
+    if (probation && Date.now() - probation.started < HEALTHY_MS) {
+      const why = signal ? 'сигнал ' + signal : 'код ' + code;
+      return tryRollback(why).then(ok => { if (ok) { restarted = true; setTimeout(run, 800); } else onCrash(code, signal); });
+    }
+    onCrash(code, signal);
+  });
+}
+function onCrash(code, signal) {
+  {
     // збій: перезапускаємо, але якщо падає знову й знову — зупиняємось, щоб не крутитися безкінечно
     const now = Date.now();
     crashes = crashes.filter(t => now - t < 120000); crashes.push(now);
@@ -81,7 +121,7 @@ function run() {
     const wait = 1000 * crashes.length;
     console.log(`\n🛡  Програма впала (${signal || 'код ' + code}) — перезапускаю через ${wait / 1000} с…\n`);
     setTimeout(run, wait);
-  });
+  }
 }
 const stop = () => { stopping = true; if (child) child.kill('SIGINT'); else process.exit(0); };
 process.on('SIGINT', stop);

@@ -2,6 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
+<script src="/assets/errlog.js" data-page="overlay"></script>
 <title>Mod Drop — overlay</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -70,12 +71,43 @@
     mascot.set({ quiet: false });
   }
 
+  // ⚡ легкий режим: якщо OBS почав пропускати кадри (гра навантажила ПК) — вимикаємо частинки, тіні й розмиття
+  let liteMode = 'auto', liteOn = false, liteWhy = '', liteUntil = 0;
+  function setLite(on, why) {
+    if (on === liteOn) return;
+    liteOn = on; liteWhy = on ? why || '' : '';
+    document.documentElement.classList.toggle('md-lite', on);
+    reportOv();
+  }
+  (() => {
+    let last = 0, hic = [], frames = [], best = 0;
+    const tick = t => {
+      if (last) {
+        const dt = t - last;
+        if (!document.hidden && ovActive !== false && dt < 2000) {
+          frames.push(t); while (frames.length && t - frames[0] > 5000) frames.shift();
+          if (dt > 120) hic.push(t);
+          while (hic.length && t - hic[0] > 10000) hic.shift();
+          const fps = frames.length / 5; if (frames.length > 20 && t - frames[0] > 4500) best = Math.max(best, fps);
+          if (liteMode === 'auto' && !liteOn && t > liteUntil) {
+            if (hic.length >= 5) setLite(true, `${hic.length} затримок за 10 с`);
+            else if (best >= 25 && fps < best * .55 && t - frames[0] > 4500) setLite(true, `${Math.round(fps)} кадр/с замість ${Math.round(best)}`);
+          }
+          // через 10 хв пробуємо повернути повний режим; якщо знову погано — увімкнеться сам
+          if (liteMode === 'auto' && liteOn && liteUntil && t > liteUntil) { liteUntil = 0; }
+        }
+      }
+      last = t; requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    setInterval(() => { if (liteMode === 'auto' && liteOn) { setLite(false); hic = []; frames = []; liteUntil = performance.now() + 15000; } }, 10 * 60 * 1000);
+  })();
   let ovCid = '', ovActive = null;
   const inObs = !!window.obsstudio;
   function reportOv() {
     if (!ovCid) return;
     fetch('/overlay/status?key=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cid: ovCid, obs: inObs, active: ovActive }) }).catch(() => {});
+      body: JSON.stringify({ cid: ovCid, obs: inObs, active: ovActive, lite: liteOn, liteWhy }) }).catch(() => {});
   }
   // OBS шле ці події, коли джерело з'являється в програмі / зникає з неї
   let obsAct = null, obsVis = null;
@@ -101,6 +133,7 @@
       es.addEventListener('credits', e => scene.credits(JSON.parse(e.data)));
       es.addEventListener('creditsoff', () => scene.creditsOff());
     }
+    es.addEventListener('lite', e => { liteMode = JSON.parse(e.data).mode || 'auto'; if (liteMode === 'on') setLite(true, 'увімкнено в налаштуваннях'); else if (liteMode === 'off') setLite(false); });
     es.addEventListener('mascotact', e => { const d = JSON.parse(e.data); mascot.act(d.act); });
     es.addEventListener('mascotsay', e => { const d = JSON.parse(e.data); mascot.say(d.text, { from: d.from, audio: d.audio }); });
     if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); } });

@@ -1,0 +1,351 @@
+// Панель Mod Drop — частина «07-settings». Усі частини склеюються по порядку в /assets/panel.js (одна спільна область видимості).
+  // ═════ гарячі клавіші, Stream Deck, команди в чаті ═════
+  const HK = [
+    ['skip', 'Прибрати з екрана', 'Поточне зникає, далі йде черга'],
+    ['hide', 'Сховати все', 'Прибрати з екрана й поставити чергу на паузу'],
+    ['pause', 'Пауза / продовжити чергу', 'Нове чекає, поки не продовжиш'],
+    ['toggle', 'Прийом від модерів', 'Увімкнути або вимкнути'],
+    ['clear', 'Очистити чергу', 'Прибрати все, що чекає'],
+    ['drawclear', 'Стерти малюнки', 'Прибрати всі малюнки модерів з екрана'],
+    ['request', '🙋 Покликати модерів', 'Запит «зазирни в чат» усім модерам зі сповіщенням'],
+    ['replay', '⏪ Повтор моменту', 'Останні секунди ефіру з буфера повтору OBS — одразу на стрім'],
+    ['clip', '✂️ Кліп', 'Кліп останніх секунд ефіру на Twitch, посилання — у чат модерів'],
+    ['credits', '📜 Титри', 'Показати / сховати вишиті титри стріму'],
+    ['voice', '🎙 Голосова команда', 'Помічник слухає одну фразу: «кліп», «мітка», «модери, …» (вкладка помічника має бути відкрита)'],
+  ];
+  const SD = [['skip', 'Прибрати з екрана'], ['hide', 'Сховати все'], ['pause', 'Пауза / продовжити'], ['pauseon', 'Пауза'], ['resume', 'Продовжити'], ['clear', 'Очистити чергу'], ['toggle', 'Прийом увімк./вимк.'], ['on', 'Прийом увімкнути'], ['off', 'Прийом вимкнути'], ['drawclear', 'Стерти малюнки'], ['request', '🙋 Покликати модерів'], ['replay', '⏪ Повтор моменту'], ['clip', '✂️ Кліп'], ['credits', '📜 Титри'], ['voice', '🎙 Голосова команда']];
+  let extras = null;
+  const KEYNAME = c => {
+    if (/^Key[A-Z]$/.test(c)) return c.slice(3);
+    if (/^Digit\d$/.test(c)) return c.slice(5);
+    if (/^F\d{1,2}$/.test(c)) return c;
+    if (/^Numpad\d$/.test(c)) return 'Num' + c.slice(6);
+    return ({ Space: 'Space', Enter: 'Enter', Tab: 'Tab', Escape: 'Esc', Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
+      ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Pause: 'Pause', ScrollLock: 'ScrollLock', NumpadMultiply: 'Num*', NumpadAdd: 'Num+', NumpadSubtract: 'Num-', NumpadDecimal: 'Num.', NumpadDivide: 'Num/',
+      Semicolon: ';', Equal: '=', Comma: ',', Minus: '-', Period: '.', Slash: '/', Backquote: '`', BracketLeft: '[', Backslash: '\\', BracketRight: ']', Quote: "'" })[c] || '';
+  };
+  async function loadExtras() {
+    try { extras = await api('/api/extras'); renderExtras(); } catch (e) { $('hkSt').className = 'hk-st err'; $('hkSt').textContent = '⚠️ ' + e.message; }
+  }
+  function initExtras() {
+    $('chatCmd').onchange = e => saveExtras({ chatCommands: e.target.checked }, e.target.checked ? '💬 Команди в чаті увімкнено' : 'Команди в чаті вимкнено');
+    if ($('sdRegen')) $('sdRegen').onclick = () => confirm('Зробити новий ключ? Старі посилання в Stream Deck перестануть працювати, їх треба буде вставити знову.') && saveExtras({ regenControlKey: true }, '🔑 Новий ключ готовий');
+    loadExtras();
+    setInterval(() => { if (!document.hidden && extras && (extras.chatStatus.status !== 'on' || extras.hotkeyStatus.state === 'starting')) loadExtras(); }, 8000);
+  }
+  async function saveExtras(body, okMsg) {
+    try { await api('/api/extras', { json: body }); if (okMsg) toast(okMsg); }
+    catch (e) { toast(e.message, true); }
+    loadExtras();
+  }
+  function renderExtras() {
+    const x = extras;
+    // статус чату
+    const cs = x.chatStatus;
+    $('chatSt').textContent = !x.chatCommands ? 'вимкнено' : cs.status === 'on' ? `✅ ${tr('слухаю')} #${cs.channel}` : cs.status === 'connecting' ? '⏳ підключаюсь до чату…' : cs.status === 'error' ? `⚠️ ${tr("немає зв'язку з чатом")} (${cs.error}), ${tr('пробую ще')}` : '—';
+    // гарячі клавіші
+    const box = $('hkList'); box.innerHTML = '';
+    for (const [a, name, desc] of HK) {
+      const t = document.createElement('div'); t.className = 't'; t.innerHTML = '<b></b><span></span>';
+      t.querySelector('b').textContent = name; t.querySelector('span').textContent = desc;
+      const k = document.createElement('div'); k.className = 'hk-key';
+      const rec = document.createElement('button'); rec.type = 'button'; rec.className = 'rec' + (x.hotkeys[a] ? '' : ' empty');
+      rec.textContent = x.hotkeys[a] || 'не задано';
+      rec.disabled = !x.hotkeysSupported;
+      rec.onclick = () => listenKey(rec, a);
+      const clr = document.createElement('button'); clr.type = 'button'; clr.className = 'clr'; clr.textContent = '✕'; clr.title = 'Вимкнути';
+      clr.disabled = !x.hotkeysSupported || !x.hotkeys[a];
+      clr.onclick = () => saveExtras({ hotkeys: { [a]: '' } });
+      k.append(rec, clr);
+      box.append(t, k);
+    }
+    const hs = x.hotkeyStatus, st2 = $('hkSt');
+    const failed = (hs.failed || []).map(a => (HK.find(h => h[0] === a) || [, a])[1]);
+    if (!x.hotkeysSupported) { st2.className = 'hk-st warn'; st2.textContent = 'Глобальні гарячі клавіші працюють лише на Windows. Посилання для Stream Deck нижче працюють усюди.'; }
+    else if (hs.state === 'on' && !failed.length) { st2.className = 'hk-st ok'; st2.textContent = '✅ Гарячі клавіші працюють'; }
+    else if (hs.state === 'on') { st2.className = 'hk-st err'; st2.textContent = `⚠️ Зайняті іншою програмою, вибери іншу комбінацію: ${failed.join(', ')}`; }
+    else if (hs.state === 'starting') { st2.className = 'hk-st warn'; st2.textContent = '⏳ Вмикаю…'; }
+    else if (hs.state === 'error') { st2.className = 'hk-st err'; st2.textContent = '⚠️ Не вдалося ввімкнути: ' + hs.error; }
+    else { st2.className = 'hk-st'; st2.textContent = 'Жодної комбінації не задано'; }
+    // Stream Deck (ключ бачить лише стрімер)
+    if (!x.controlUrls) { const b = $('sdBox'); if (b) b.hidden = true; return; }
+    const sd = $('sdList'); sd.innerHTML = '';
+    for (const [a, name] of SD) {
+      const l = document.createElement('div'); l.className = 'lbl2'; l.textContent = name;
+      const c = document.createElement('div'); c.className = 'copyline';
+      const i = document.createElement('input'); i.className = 'input'; i.readOnly = true; i.value = x.controlUrls[a]; i.setAttribute('data-secret', '');
+      c.append(i); sd.append(l, c);
+    }
+    MDSecret.enhance(sd);
+  }
+  let listening = null;
+  function listenKey(rec, action) {
+    if (listening) listening.stop();
+    rec.classList.add('listening'); rec.textContent = 'натисни комбінацію…';
+    const onKey = e => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) return stop(true);
+      if (['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(e.key)) {
+        rec.textContent = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win'].filter(Boolean).join('+') + '+…';
+        return;
+      }
+      const k = KEYNAME(e.code);
+      if (!k) { toast('Цю клавішу не можна використати', true); return stop(true); }
+      const combo = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win', k].filter(Boolean).join('+');
+      stop(false);
+      saveExtras({ hotkeys: { [action]: combo } }, `⌨️ ${combo} збережено`);
+    };
+    const stop = redraw => {
+      document.removeEventListener('keydown', onKey, true); rec.removeEventListener('blur', blur);
+      rec.classList.remove('listening'); listening = null;
+      if (redraw) renderExtras();
+    };
+    const blur = () => stop(true);
+    document.addEventListener('keydown', onKey, true);
+    rec.addEventListener('blur', blur);
+    listening = { stop: () => stop(true) };
+  }
+
+  // ═════ журнал і статистика ═════
+  const VIA = { panel: '', chat: 'чат', fav: '⭐', reshow: '↻', log: 'журнал', template: 'шаблон' };
+  let logT = null, logSeq = 0, lastHistTop = null;
+  const logSoon = () => { clearTimeout(logT); logT = setTimeout(loadLog, 700); };
+  // ═════ 🧵 вигляд самої панелі: полотно, живий соняшник, монограма, вишиті іконки, час доби, звуки ═════
+  const ICON_BY_ID = { credBtn: 'scroll', reqBtn: 'hand', markBtn: 'bookmark', clipBtn: 'scissors', snapBtn: 'camera', rpBtn: 'rewind', predBtn: 'die', mascotTgl: 'sunflower', mascotBtn: 'bubble', pttBtn: 'radio', rehearseBtn: 'masks', panicBtn: 'siren' };
+  const ICON_BY_G = { main: 'gear', mods: 'people', links: 'chain', voice: 'sunflower', scene: 'field', zones: 'diamond', keys: 'keyboard', log: 'bars', diag: 'heart' };
+  const ICON_BY_V = { drops: 'drops', stream: 'tv', manage: 'sliders' };
+  function stitchButton(b, name) {
+    if (!b || !name || b.querySelector('svg.xi')) return;
+    const tn = [...b.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+    const t = document.createElement('template'); t.innerHTML = MDStitch.icon(name);
+    if (tn) { tn.textContent = tn.textContent.replace(/^\s*\S+\s*/u, ' '); b.insertBefore(t.content.firstChild, tn); }
+    else b.insertBefore(t.content.firstChild, b.firstChild);
+  }
+  function brandLogos() {
+    for (const l of $$('.logo')) {
+      if (l.querySelector('.live-sf')) continue;
+      const f = l.querySelector('.flower'); if (f) { f.className = 'flower live-sf'; f.innerHTML = '<i class="stem"></i><i class="hd"></i>'; }
+      const sm = l.querySelector('small');
+      const b = document.createElement('div'); b.className = 'brand';
+      b.innerHTML = MDStitch.monogram();
+      const s2 = document.createElement('small'); s2.textContent = 'Mod Drop' + (sm ? ' · ' + sm.textContent : ''); s2.dataset.base = sm ? sm.textContent : '';
+      b.appendChild(s2);
+      [...l.childNodes].forEach(n => { if (n !== f) n.remove(); });
+      l.appendChild(b);
+    }
+  }
+  function initStitch() {
+    if (!window.MDStitch) return;
+    brandLogos();
+    for (const [id, n] of Object.entries(ICON_BY_ID)) stitchButton($(id), n);
+    $$('#mTabs button').forEach(b => stitchButton(b, ICON_BY_G[b.dataset.g]));
+    $$('#viewTabs button').forEach(b => stitchButton(b, ICON_BY_V[b.dataset.v]));
+    $$('.ill-slot').forEach(i => { i.outerHTML = MDStitch[i.dataset.ill] ? MDStitch[i.dataset.ill]() : ''; });
+    const thB = $('themeBtn'), sB = $('uiSndBtn');
+    const drawBtns = () => {
+      const lin = document.body.classList.contains('th-linen');
+      thB.textContent = lin ? '🌙' : '🧵'; thB.title = tr(lin ? 'Темна тема' : 'Тема «полотно»');
+      sB.textContent = MDStitch.sound ? '🔈' : '🔇'; sB.title = tr(MDStitch.sound ? 'Вимкнути звуки інтерфейсу' : 'Увімкнути звуки інтерфейсу');
+      const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = lin ? '#f1e7d1' : '#0b0a10';
+    };
+    thB.onclick = () => { const lin = !document.body.classList.contains('th-linen'); document.body.classList.toggle('th-linen', lin); try { localStorage.setItem('md_theme', lin ? 'linen' : 'dark'); } catch {} MDStitch.play('click'); drawBtns(); };
+    sB.onclick = () => { MDStitch.setSound(!MDStitch.sound); MDStitch.play('click'); drawBtns(); };
+    drawBtns();
+    // тихе клацання на перемикачах і вкладках
+    document.addEventListener('change', e => { if (e.target.closest && e.target.closest('.switch')) MDStitch.play('click'); }, true);
+    document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.seg button, #tabs button, #viewTabs button, #mTabs button, .lk-fonts button, .posgrid button')) MDStitch.play('tick'); }, true);
+    // 🌅 час доби
+    const tod = () => { const h = new Date().getHours(), k = h >= 5 && h < 10 ? 'morning' : h >= 10 && h < 17 ? 'day' : h >= 17 && h < 21 ? 'evening' : 'night'; ['morning', 'day', 'evening', 'night'].forEach(x => document.body.classList.toggle('tod-' + x, x === k)); };
+    tod(); setInterval(tod, 5 * 60 * 1000);
+  }
+  // 🌻 соняшник у шапці: в ефірі — тягнеться до сонця, офлайн — похилився, пауза — зовсім сумний; кивне, коли твій дроп на екрані
+  let sfLastCur = '';
+  function drawSunflower(s) {
+    const live = s.live && s.live.known ? s.live.live : null;
+    const pause = !s.enabled || s.queuePaused || s.panic;
+    for (const sf of $$('.live-sf')) {
+      sf.classList.toggle('s-live', !pause && live === true);
+      sf.classList.toggle('s-off', !pause && live === false);
+      sf.classList.toggle('s-pause', !!pause);
+    }
+    const c = s.current;
+    if (c && c.id !== sfLastCur) {
+      sfLastCur = c.id;
+      if (me && c.by && c.by.login === me.login) for (const sf of $$('.live-sf')) { sf.classList.remove('nod'); void sf.offsetWidth; sf.classList.add('nod'); setTimeout(() => sf.classList.remove('nod'), 2000); }
+    } else if (!c) sfLastCur = '';
+  }
+  function flyFlower() {
+    const b = [$('sendBtn'), $('mSend')].find(x => x && x.offsetParent);
+    if (!b) return;
+    const r = b.getBoundingClientRect(), f = document.createElement('i');
+    f.className = 'flyflower'; f.style.left = (r.left + r.width / 2) + 'px'; f.style.top = (r.top + r.height / 2) + 'px';
+    f.style.setProperty('--fx', (Math.random() * 140 - 70) + 'px');
+    document.body.appendChild(f); setTimeout(() => f.remove(), 1300);
+    if (window.MDStitch) MDStitch.play('rustle');
+  }
+  initStitch();
+
+  // ═════ 🌾 сцена: поле, титри, ціль, ніч, погода, друзі ═════
+  function initScene() {
+    const set = b => api('/api/settings', { json: b }).then(() => toast(tr('Збережено'))).catch(e => toast(e.message, true));
+    $('fdOn').onchange = e => set({ field: { enabled: e.target.checked } });
+    $('fdDrops').onchange = e => set({ field: { drops: e.target.checked } });
+    $('fdSize').onclick = e => { const b = e.target.closest('button'); if (b) set({ field: { size: b.dataset.v } }); };
+    $('fdReset').onclick = () => confirm(tr('Почати нове поле? Квіти й список для титрів обнуляться.')) && set({ resetField: true });
+    $('crShow').onclick = () => api('/api/credits', { json: { on: true } }).then(() => toast(tr('📜 Титри на стрімі'))).catch(e => toast(e.message, true));
+    $('crHide').onclick = () => api('/api/credits', { json: { on: false } }).catch(e => toast(e.message, true));
+    $('glOn').onchange = e => set({ goal: { enabled: e.target.checked } });
+    $('glType').onchange = e => set({ goal: { type: e.target.value } });
+    $('glTarget').onchange = e => set({ goal: { target: +e.target.value } });
+    $('glTitle').onchange = e => set({ goal: { title: e.target.value } });
+    $('glCount').onchange = e => set({ goal: { count: +e.target.value } });
+    $('glPlus').onclick = () => set({ goal: { add: 1 } }); $('glMinus').onclick = () => set({ goal: { add: -1 } }); $('glZero').onclick = () => set({ goal: { count: 0 } });
+    $('glPos').onclick = e => { const b = e.target.closest('button'); if (b) set({ goal: { pos: b.dataset.v } }); };
+    $('glReset').onchange = e => set({ goal: { resetOnLive: e.target.checked } });
+    const hrs = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
+    $('ntFrom').innerHTML = hrs; $('ntTo').innerHTML = hrs;
+    $('ntOn').onchange = e => set({ night: { enabled: e.target.checked } });
+    $('ntFrom').onchange = e => set({ night: { from: +e.target.value } }); $('ntTo').onchange = e => set({ night: { to: +e.target.value } });
+    $('wxOn').onchange = e => set({ weather: { enabled: e.target.checked } });
+    $('wxSave').onclick = () => api('/api/weather', { json: { city: $('wxCity').value } }).then(r => toast(`🌦 ${r.name}${r.temp != null ? ' · ' + Math.round(r.temp) + '°' : ''}`)).catch(e => toast(e.message, true));
+    $('bdOn').onchange = e => set({ buddiesOn: e.target.checked });
+    $('bdGrid').innerHTML = MDBuddies.list.map(([k, n]) => `<div>${MDBuddies.svg(k)}${tr(n)}</div>`).join('');
+  }
+  const WXN = { clear: '☀️ ясно', clouds: '☁️ хмарно', rain: '🌧 дощ', snow: '❄️ сніг', storm: '⛈ гроза', fog: '🌫 туман' };
+  function drawScene(s) {
+    const c = s.scene; if (!c || !$('fieldBox')) return;
+    const act = document.activeElement;
+    $('fdOn').checked = c.field.enabled; $('fdDrops').checked = c.field.drops;
+    $('fdSize').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === c.field.size));
+    $('fdSt').textContent = `🌼 ${c.flowers} · ${tr('фоловерів')} ${c.session.follows} · ${tr('дропів')} ${c.session.drops}`;
+    $('crShow').hidden = c.credits; $('crHide').hidden = !c.credits;
+    const g = c.goal;
+    $('glOn').checked = g.enabled; $('glType').value = g.type; $('glReset').checked = g.resetOnLive;
+    if (act !== $('glTarget')) $('glTarget').value = g.target; if (act !== $('glTitle')) $('glTitle').value = g.title; if (act !== $('glCount')) $('glCount').value = g.count;
+    $('glPos').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === g.pos));
+    $('ntOn').checked = c.night.enabled; $('ntFrom').value = c.night.from; $('ntTo').value = c.night.to;
+    const w = c.weather; $('wxOn').checked = w.enabled; if (act !== $('wxCity') && !$('wxCity').value) $('wxCity').value = w.city || '';
+    $('wxSt').textContent = w.name ? `${w.name}: ${WXN[w.kind] ? tr(WXN[w.kind]) : '…'}${w.temp != null ? ' · ' + Math.round(w.temp) + '°' : ''}${w.error ? ' · ⚠️ ' + w.error : ''}` : tr('Дощ, сніг, гроза чи туман над маскотом — як надворі у твоєму місті');
+    $('bdOn').checked = c.buddiesOn;
+  }
+  // 🌺 моя квіточка (для модерів)
+  async function initBuddy() {
+    if (!me || me.role === 'broadcaster') return;
+    const sel = $('myBuddy'), ic = $('buddyIc');
+    sel.innerHTML = MDBuddies.list.map(([k, n, e]) => `<option value="${k}">${e} ${tr(n)}</option>`).join('');
+    const draw = k => { sel.value = k; ic.innerHTML = MDBuddies.svg(k); };
+    try { const r = await api('/api/buddy'); if (!r.on) return; draw(r.kind); $('buddyBox').hidden = false; } catch { return; }
+    sel.onchange = () => api('/api/buddy', { json: { kind: sel.value } }).then(r => { draw(r.kind); toast('🌺 ' + tr('Твоя квіточка') + ': ' + sel.selectedOptions[0].textContent); }).catch(e => toast(e.message, true));
+  }
+  // ═════ 🎙 Голосовий помічник ═════
+  function initRegenKey() {
+    $('regenKey').onclick = async () => {
+      if (!confirm(tr('Створити нове посилання оверлею? Старе одразу перестане працювати. Якщо OBS підключено, програма сама замінить посилання в джерелах-«Браузерах».'))) return;
+      $('regenKey').disabled = true;
+      try {
+        const r = await api('/api/regen-key', { json: {} });
+        toast(r.obsChanged && r.obsChanged.length ? tr('🔑 Нове посилання. В OBS оновлено') + ': ' + r.obsChanged.join(', ') : tr('🔑 Нове посилання — встав його в OBS вручну') + (r.obsError ? ' (' + r.obsError + ')' : ''), !(r.obsChanged && r.obsChanged.length));
+        setTimeout(() => location.reload(), 2500);
+      } catch (e) { toast(e.message, true); $('regenKey').disabled = false; }
+    };
+  }
+  function initVoiceHelper() {
+    if (!$('voiceBox')) return;
+    const key = new URL(cfg.urls.overlayLocal).searchParams.get('key');
+    $('vcUrl').value = cfg.urls.overlayLocal.replace(/\/overlay\?.*$/, '/voice?key=' + encodeURIComponent(key));
+    $('vcOpen').onclick = () => window.open('/voice?key=' + encodeURIComponent(key), 'md_voice');
+    const save = b => api('/api/voice/settings', { json: b }).then(() => toast(tr('Збережено'))).catch(e => toast(e.message, true));
+    $('vcSubs').onchange = e => save({ subs: e.target.checked });
+    $('vcBeep').onchange = e => save({ beep: e.target.checked });
+    const tryIt = () => { const t = $('vcTry').value.trim(); if (!t) return; api('/api/voice/try', { json: { text: t } }).then(r => toast(r.ok ? '🎙 ' + r.did : r.error, !r.ok)).catch(e => toast(e.message, true)); };
+    $('vcTryBtn').onclick = tryIt; $('vcTry').onkeydown = e => { if (e.key === 'Enter') tryIt(); };
+    $('vcBtn').hidden = false;
+    $('vcBtn').onclick = () => api('/api/voice/listen', { json: {} }).catch(e => toast(e.message, true));
+  }
+  function drawVoiceHelper(s) {
+    const v = s.voice; if (!v || !$('voiceBox')) return;
+    $('vcSubs').checked = v.subs; $('vcBeep').checked = v.beep;
+    $('vcSt').textContent = v.page ? '🟢 ' + tr('помічник відкритий') : '⚪ ' + tr('помічник не відкритий');
+    $('vcBtn').classList.toggle('dim', !v.page); $('vcBtn').title = v.page ? tr('Голосова команда: натисни й скажи, напр. «кліп» або «модери, знайдіть гайд»') : tr('Спершу відкрий голосового помічника (Маскот і голос → 🎙)');
+  }
+  function onVoiceCmd(d) { toast((d.ok ? '🎙 ' + (d.text ? '«' + d.text + '» → ' : '') + d.did : '🎙 ' + d.error), !d.ok); }
+  // 💬 субтитри стрімера — у всіх, хто має доступ до панелі
+  let subT = 0, subHide = (() => { try { return localStorage.getItem('md_subs_hide') === '1'; } catch { return false; } })();
+  function onSub(d) {
+    const bar = $('subBar'); if (!bar) return;
+    if (d.off || !d.text) { bar.hidden = true; $('subPill').hidden = true; return; }
+    if (subHide) { $('subPill').hidden = false; return; }
+    $('subTxt').textContent = d.text; $('subTxt').classList.toggle('interim', !d.final);
+    bar.hidden = false; clearTimeout(subT); subT = setTimeout(() => { bar.hidden = true; }, d.final ? 7000 : 9000);
+  }
+  function initSubs() {
+    $('subX').onclick = () => { subHide = true; try { localStorage.setItem('md_subs_hide', '1'); } catch {} $('subBar').hidden = true; $('subPill').hidden = false; };
+    $('subPill').onclick = () => { subHide = false; try { localStorage.removeItem('md_subs_hide'); } catch {} $('subPill').hidden = true; toast(tr('💬 Субтитри стрімера знову показуються')); };
+  }
+  // 📜 кнопка титрів у рядку швидких дій
+  function initCredBtn() {
+    const can = me && (me.role === 'broadcaster' || me.super);
+    $('credBtn').hidden = !can; if (!can) return;
+    $('credBtn').onclick = () => api('/api/credits', { json: {} }).then(r => toast(r.on ? tr('📜 Титри на стрімі') : tr('Титри сховано'))).catch(e => toast(e.message, true));
+  }
+
+  // ═════ 📺 Стрім і чат ═════
+  let svInit = false, svChatTab = 'our', chatHome = null, svSize = 'm';
+  const svHost = () => location.hostname;
+  function svUrls() {
+    const ch = encodeURIComponent((cfg && cfg.channel) || ''), h = encodeURIComponent(svHost()), dark = !document.body.classList.contains('th-linen');
+    return { player: `https://player.twitch.tv/?channel=${ch}&parent=${h}&muted=true&autoplay=true`, chat: `https://www.twitch.tv/embed/${ch}/chat?parent=${h}${dark ? '&darkpopout' : ''}` };
+  }
+  function openStreamView() {
+    if (!svInit) {
+      svInit = true;
+      const u = svUrls();
+      $('svPlayer').src = u.player; $('svChat').dataset.src = u.chat;   // Twitch-чат вантажимо лише, коли відкриють його вкладку
+      $('svFull').onclick = () => svFull();
+      tcInit();
+      $('svPlayer').onload = () => { $('svPh').hidden = true; };
+      $('svReload').onclick = () => { $('svPh').hidden = false; $('svPlayer').src = svUrls().player; };
+      $('svTabs').onclick = e => { const b = e.target.closest('button'); if (b) svTab(b.dataset.c); };
+      $('svSize').onclick = e => { const b = e.target.closest('button'); if (!b) return; svSize = b.dataset.v; $$('#svSize button').forEach(x => x.classList.toggle('on', x === b)); };
+      const send = async () => {
+        const t = $('svText').value.trim(); if (!t) return;
+        $('svSend').disabled = true;
+        try {
+          const r = await api('/api/quickdrop', { json: { text: t, size: svSize, private: $('svPriv').checked } });
+          toast(sentMsg(r)); $('svText').value = ''; flyFlower();
+        } catch (e) { toast(e.message, true); } finally { $('svSend').disabled = false; }
+      };
+      $('svSend').onclick = send;
+      $('svText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+      $('svTpl').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { $('svText').value = b.dataset.t; $('svText').focus(); } };
+    }
+    svTab(svChatTab); drawStreamView();
+  }
+  function svTab(c) {
+    svChatTab = c;
+    $$('#svTabs button').forEach(b => b.classList.toggle('on', b.dataset.c === c));
+    $('svChatWrap').hidden = c !== 'tw'; $('svModSlot').hidden = c !== 'mod'; $('svOur').hidden = c !== 'our'; $('svTools').hidden = c !== 'tools'; $('svPeople').hidden = c !== 'people'; $('svHint').hidden = c !== 'tw';
+    clearInterval(TC.unbanT); clearInterval(TC.pplT);
+    if (c === 'tools' && TC.loaded) { tcUnbans(); TC.unbanT = setInterval(tcUnbans, 45000); tcDrawPoll(); }
+    if (c === 'people' && TC.loaded) { tcPeople(); TC.pplT = setInterval(tcPeople, 60000); }
+    if (c === 'tw' && !$('svChat').src && $('svChat').dataset.src) $('svChat').src = $('svChat').dataset.src;
+    if (c === 'our' && TC.loaded) setTimeout(() => { if (!TC.newN) tcScroll(); }, 30);
+    const box = $('chatBox');
+    if (c === 'mod' && box && box.parentNode !== $('svModSlot')) { if (!chatHome) { chatHome = document.createComment('chat'); box.parentNode.insertBefore(chatHome, box); } $('svModSlot').appendChild(box); }
+    if (c !== 'mod') putChatBack();
+  }
+  function putChatBack() { const box = $('chatBox'); if (chatHome && box && box.parentNode === $('svModSlot')) chatHome.parentNode.insertBefore(box, chatHome); }
+  function closeStreamView() { putChatBack(); if (svInit) svFull(false); }
+  function drawStreamView() {
+    if (view !== 'stream' || !st) return;
+    const l = st.live || {};
+    $('svLive').textContent = l.known ? (l.live ? '🔴 ' + tr('В ефірі') + (l.game ? ' · ' + l.game : '') : '⚫ ' + tr('Офлайн')) : '';
+    const tk = JSON.stringify((st.templates || []).map(t => t.id));
+    if ($('svTpl')._k !== tk) { $('svTpl')._k = tk; $('svTpl').innerHTML = ''; for (const t of (st.templates || []).slice(0, 12)) { const b = document.createElement('button'); b.type = 'button'; b.dataset.t = t.text || ''; b.textContent = t.title || (t.text || '').slice(0, 28); $('svTpl').appendChild(b); } }
+    const n = $('svNow'); n.innerHTML = '';
+    const cur = st.current;
+    const a = document.createElement('span'); a.innerHTML = cur ? '🖼 <b></b>' : '🌙 ' + tr('На екрані нічого'); if (cur) a.querySelector('b').textContent = `${cur.by ? cur.by.name + ': ' : ''}${(cur.title || cur.text || cur.type || '').slice(0, 60)}`; n.appendChild(a);
+    if (st.queue && st.queue.length) { const q = document.createElement('span'); q.textContent = `📋 ${tr('у черзі')}: ${st.queue.length}`; n.appendChild(q); }
+    if (cur) { const b = document.createElement('button'); b.className = 'btn ghost'; b.type = 'button'; b.textContent = '✕ ' + tr('Прибрати'); b.onclick = () => api('/api/hide', { method: 'POST' }).catch(e => toast(e.message, true)); n.appendChild(b); }
+  }
+

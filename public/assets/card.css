@@ -373,3 +373,10 @@
 /* 🌙 вечірній режим: картки м'якші й тепліші */
 .md-night .md-card { filter: saturate(.86) brightness(.93) sepia(.07); }
 .md-night .md-card::after { opacity: .5; }
+
+/* ⚡ легкий режим оверлею: OBS пропускає кадри — прибираємо найважче для відеокарти */
+.md-lite .md-season, .md-lite .mdm-fx, .md-lite .pn-season { display: none !important; }
+.md-lite .md-card { box-shadow: 0 6px 18px rgba(0,0,0,.45) !important; }
+.md-lite *, .md-lite *::before, .md-lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.md-lite .md-card img, .md-lite .md-card video { filter: none !important; }
+.md-lite .mdm-petals, .md-lite .mdm .acc-rib path { animation: none !important; }
