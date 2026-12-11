@@ -91,6 +91,7 @@
       <button class="btn qb" type="button" id="credBtn" hidden title="Вишиті титри: усі фоловери, підписники, рейдери й модери цього стріму">📜 <span>Титри</span></button>
       <button class="btn qb" type="button" id="snapBtn" title="Скрін того, що зараз на стрімі → у чат модерів">📸 <span>Скрін</span></button>
       <button class="btn qb" type="button" id="rpBtn" title="Показати повтор останніх секунд ефіру">⏪ <span>Повтор</span></button>
+      <button class="btn qb" type="button" id="duelBtn" hidden title="Дуель глядачів унизу стріму">⚔️ <span>Дуель</span></button>
       <button class="btn qb" type="button" id="predBtn" hidden title="Прогноз Twitch на бали каналу">🎲 <span>Прогноз</span></button>
       <button class="btn qb" type="button" id="mascotTgl" hidden title="Показати / сховати маскота-соняшника на стрімі">🌻 <span>Маскот</span></button>
       <button class="btn qb" type="button" id="mascotBtn" hidden title="Маскот-соняшник скаже твій текст на стрімі">💬 <span>Сказати</span></button>
@@ -117,6 +118,16 @@
       <button class="btn primary" type="button" data-rp="stream">На стрім</button>
       <button class="btn" type="button" data-rp="private">🔒 Тільки стрімеру</button>
       <button class="btn ghost icon" type="button" data-rp="x">✕</button>
+    </div>
+    <div class="glass predbox duelbox" id="duelBox" hidden>
+      <div class="pred-h">⚔️ <b>Дуель</b><span class="dim" id="duelSub"></span><span class="sp"></span><button class="btn ghost" type="button" id="duelStop" hidden>⏹ Зупинити</button><button class="btn ghost icon" type="button" id="duelX" title="Сховати">✕</button></div>
+      <form id="duelForm" autocomplete="off" class="duel-form">
+        <datalist id="duelDl"></datalist>
+        <div class="duel-side"><input class="input" id="duelA" list="duelDl" placeholder="нік першого" maxlength="25" required><select class="input" id="duelCa"></select></div>
+        <div class="duel-vs">VS</div>
+        <div class="duel-side"><input class="input" id="duelB" list="duelDl" placeholder="нік другого" maxlength="25" required><select class="input" id="duelCb"></select></div>
+        <div class="btns"><button class="btn ghost" type="button" id="duelRand" title="Двоє випадкових із тих, хто писав у чат за пів години">🎲 Випадкові з чату</button><button class="btn primary" type="submit">⚔️ У бій!</button></div>
+      </form>
     </div>
     <div class="glass predbox" id="predBox" hidden>
       <div class="pred-h">🎲 <b id="predTitle">Прогноз</b><span class="dim" id="predSub"></span><span class="sp"></span><button class="btn ghost icon" type="button" id="predX" title="Сховати">✕</button></div>
@@ -341,6 +352,7 @@
           </div>
           <progress id="prog" value="0" max="100" hidden></progress>
           <label class="privopt" id="privOpt" title="Не піде на стрім: стрімер побачить і почує це тільки у своєму вікні «Тільки для тебе»"><input type="checkbox" id="privChk"><span>🔒 Тільки для стрімера (не на стрім)</span></label>
+          <label class="privopt coopopt" id="coopOpt" hidden><input type="checkbox" id="coopChk"><span id="coopTxt">🤝 Також на стрім партнера</span></label>
           <label class="nowopt" id="nowOpt" hidden title="Покаже одразу, замінивши те, що зараз на екрані, і не чекатиме черги"><input type="checkbox" id="nowChk"><span>⚡ Одразу, повз чергу</span></label>
           <div class="hint" style="text-align:center" id="sendHint">Ctrl + Enter — швидко надіслати</div>
         </div>
@@ -420,6 +432,8 @@
       <button type="button" data-g="scene">🌾 <span>Сцена</span></button>
       <button type="button" data-g="fans">📥 <span>Скринька глядачів</span></button>
       <button type="button" data-g="tg">✈️ <span>Telegram</span></button>
+      <button type="button" data-g="duels">⚔️ <span>Дуелі</span></button>
+      <button type="button" data-g="coop">🤝 <span>Спільний стрім</span></button>
       <button type="button" data-g="zones">🎨 <span>Вигляд</span></button>
       <button type="button" data-g="keys">⌨️ <span>Кнопки й клавіші</span></button>
       <button type="button" data-g="log">📊 <span>Журнал</span></button>
@@ -795,6 +809,42 @@
         <div class="row-switch" id="tgBakRow" hidden><div class="t"><b>Щодня надсилати копію</b><span id="tgBakSt">…</span></div><label class="switch"><input type="checkbox" id="tgBakOn"><span></span></label></div>
         <div class="btns" id="tgBakNowRow" hidden style="margin-top:8px"><button class="btn" type="button" id="tgBakNow">🗄 Надіслати копію зараз</button></div>
         <div class="ib-err" id="tgBakErr" hidden></div>
+      </div>
+
+      <div class="glass card" id="coopBox" data-group="coop">
+        <div class="card-title">🤝 Спільний стрім <span class="sub">дропи на два стріми одразу</span></div>
+        <div class="hint" style="margin:0 0 12px">Граєш разом з іншим стрімером, у якого теж Mod Drop? З'єднайте програми, і модери будь-кого з вас зможуть кидати дроп одразу на обидва стріми: під кнопкою «Показати на стрімі» з'явиться галочка «🤝 Також на стрім партнера». Кожен стрімер може будь-коли перестати приймати дропи партнера або завершити спільний стрім. Максимум 3 партнери.</div>
+        <div class="ib-err" id="coopNoHost" hidden>⚠️ Потрібна публічна адреса: увімкни ngrok або Cloudflare Tunnel на сторінці налаштувань. Так само й у партнера.</div>
+        <div class="section-h">Партнери</div>
+        <div id="coopPeers"></div>
+        <div class="section-h" style="margin-top:14px">1. Запросити партнера</div>
+        <div class="btns"><button class="btn primary" type="button" id="coopInvite">➕ Створити запрошення</button></div>
+        <div id="coopInvRow" hidden style="margin-top:8px">
+          <div class="copyline"><input class="input" id="coopLink" readonly><button class="btn" type="button" data-copy="coopLink">Копіювати</button></div>
+          <div class="hint" id="coopInvExp" style="margin-top:4px"></div>
+          <div class="hint">Надішли це посилання стрімеру-партнеру (в Discord чи Telegram). Він вставить його у своїй панелі, у полі нижче.</div>
+        </div>
+        <div class="section-h" style="margin-top:14px">2. Або приєднатися до партнера</div>
+        <form class="copyline" id="coopJoin" autocomplete="off"><input class="input" id="coopJoinLink" placeholder="https://…/coop/join#…"><button class="btn primary" type="submit">🤝 Приєднатися</button></form>
+      </div>
+
+      <div class="glass card" id="duelCfgBox" data-group="duels">
+        <div class="card-title">⚔️ Дуелі глядачів <span class="sub">бій унизу стріму</span></div>
+        <div class="hint" style="margin:0 0 12px">Глядач пише в чат <code>!дуель @нік</code>, суперник відповідає <code>!так</code>, і внизу стріму двоє бійців б'ються: смужки життя, удари, блоки, ухиляння, крити, а переможець отримує рейтинг. Модери можуть звести будь-кого кнопкою «⚔️ Дуель» у панелі. Гру це не закриває: смужка внизу, а сама дуель триває 15–20 секунд.</div>
+        <div class="row-switch"><div class="t"><b>Увімкнути дуелі</b><span>Команди в чаті й кнопка «⚔️ Дуель» у модерів</span></div><label class="switch"><input type="checkbox" id="dcOn"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>⏳ Пауза між викликами</b><span>Скільки чекати одному глядачеві до наступного виклику</span></div><select class="input" id="dcCd" style="width:auto"></select></div>
+        <div class="row-switch"><div class="t"><b>⌛ Час на відповідь</b><span>Скільки суперник має, щоб написати !так</span></div><select class="input" id="dcAcc" style="width:auto"></select></div>
+        <div class="row-switch"><div class="t"><b>💬 Відповідати в чат</b><span id="dcChatSt"></span></div><label class="switch"><input type="checkbox" id="dcChat"><span></span></label></div>
+        <div class="section-h" style="margin-top:14px">Команди для глядачів</div>
+        <table class="duel-cmds">
+          <tr><td>!дуель @нік [клас]</td><td>кинути виклик (клас — за бажанням)</td></tr>
+          <tr><td>!так [клас] · !ні</td><td>прийняти чи відмовитись</td></tr>
+          <tr><td>!рейтинг · !мій</td><td>топ-3 і своя статистика</td></tr>
+          <tr><td>!дуелі</td><td>підказка й список класів</td></tr>
+        </table>
+        <div class="hint" style="margin:8px 0 0">Класи: ⚔️ козак (шабля), 🏹 лучник, 🔮 характерник (чари приголомшують), 🥊 монах (кастети, б'є двічі), 🛡 богатир (щит і булава). Сили врівноважені: кожен виграє приблизно половину боїв.</div>
+        <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">🏆 Рейтинг <span class="dim" id="dcTotal" style="font-weight:600"></span><span style="flex:1"></span><button class="btn ghost" type="button" id="dcTest" style="padding:6px 10px;font-size:12px">⚔️ Тестова дуель</button><button class="btn ghost" type="button" id="dcReset" style="padding:6px 10px;font-size:12px">Обнулити</button></div>
+        <table class="duel-top"><thead><tr><th></th><th>Боєць</th><th>Рейтинг</th><th>Перемоги / поразки</th><th>Серія</th></tr></thead><tbody id="dcTop"></tbody></table>
       </div>
 
       <div class="glass card diagbox" id="diagBox" data-group="diag">

@@ -17,6 +17,7 @@
     fd.append('fx', $('fx').value);
     if (nowBody().now) fd.append('now', '1');
     if ($('privChk').checked) fd.append('private', '1');
+    if (coopWanted()) fd.append('coop', '1');
     if (rehearseOn) fd.append('rehearsal', '1');
     if (type === 'text' && tplSel && tplSelMatches()) fd.append('via', 'template');
     if (type === 'text' && $('ttsChk').checked) fd.append('tts', $('ttsVoice').value);
@@ -69,7 +70,7 @@
       let j = {}; try { j = JSON.parse(xhr.responseText); } catch {}
       if (xhr.status === 401) return location.reload();
       if (xhr.status !== 200) return toast(j.error || 'Помилка', true);
-      toast(sentMsg(j));
+      toast(sentMsg(j)); coopResultToast(j);
       flyFlower();
       setTimeout(loadRanks, 400);
       tplSel = null; renderTemplates();

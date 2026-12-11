@@ -904,3 +904,15 @@
     .topbar .logo > div { display: none; }
     .sres { grid-template-columns: 1fr 1fr; }
   }
+
+  /* ⚔️ дуелі */
+  .duelbox { border-color: rgba(200,23,43,.5); }
+  .duel-form { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; margin-top: 8px; }
+  .duel-form .btns { grid-column: 1 / -1; justify-content: flex-end; }
+  .duel-side { display: grid; gap: 6px; } .duel-vs { font: 900 20px "Manrope", sans-serif; color: var(--red, #c8172b); }
+  @media (max-width: 640px) { .duel-form { grid-template-columns: 1fr; } .duel-vs { text-align: center; } }
+  .duel-cmds, .duel-top { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .duel-cmds td, .duel-top td, .duel-top th { padding: 6px 4px; border-top: 1px solid var(--line, rgba(0,0,0,.1)); text-align: left; }
+  .duel-cmds td:first-child { font-weight: 800; white-space: nowrap; padding-right: 14px; font-family: ui-monospace, monospace; }
+  .duel-top th { font-size: 12px; opacity: .7; border-top: 0; }
+  .duel-top td:nth-child(3) { font-weight: 800; }

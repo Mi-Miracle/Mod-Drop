@@ -69,8 +69,9 @@
   // супер-модератор: ті самі налаштування, що в стрімера, але без ключів, людей і особистого вікна
   function initSuperMod() {
     initViews();
+    try { initDuelCfg(); } catch (e) { console.warn(e); }
     MDSecret.enhance($('manage'));
-    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
+    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox', 'coopBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
     $('setupLink').hidden = true; $('setupTop').hidden = true;
     const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = '⭐ супер-модератор';
     const note = document.createElement('div'); note.className = 'hint'; note.style.margin = '0 0 10px';

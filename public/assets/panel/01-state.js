@@ -68,6 +68,8 @@
       initMascotCfg();
       initInboxCfg();
       initVoiceHelper();
+      initDuelCfg();
+      initCoopCfg();
       initRegenKey();
       initTg();
       $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
@@ -249,6 +251,8 @@
     try { if (me && me.role === 'broadcaster') drawInboxCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (me && me.role === 'broadcaster') drawTg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (me && me.role === 'broadcaster') drawVoiceHelper(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
+    try { if (me && me.role === 'broadcaster') drawCoopCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
+    try { if (me && (me.role === 'broadcaster' || me.super)) drawDuelCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (s.voice && !s.voice.subsLive) { $('subBar').hidden = true; $('subPill').hidden = true; } } catch {}
     $('mascotBtn').hidden = !s.mascotOn;
     // кнопка показати / сховати: стрімеру завжди, модерам — якщо дозволено

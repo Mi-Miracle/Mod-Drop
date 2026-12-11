@@ -297,6 +297,12 @@ function sanitizeConfig(input, base) {
         backup: (B => ({ on: B.on === true, chat: String(B.chat || '').replace(/[^\d-]/g, '').slice(0, 20), chatName: String(B.chatName || '').slice(0, 80), last: Number(B.last) || 0, error: String(B.error || '').slice(0, 200) }))(T.backup && typeof T.backup === 'object' ? T.backup : {}),
         last: T.last && typeof T.last === 'object' ? { since: Number(T.last.since) || 0, chat: T.last.chat, id: Number(T.last.id) || 0, kind: T.last.kind === 'photo' ? 'photo' : 'text', ended: !!T.last.ended, failed: !!T.last.failed } : null }; }
     { const V = c.voice && typeof c.voice === 'object' ? c.voice : {}; c.voice = { subs: V.subs === true, cmds: V.cmds !== false, beep: V.beep !== false }; }
+    { const D = c.duels && typeof c.duels === 'object' ? c.duels : {};
+      const st = D.stats && typeof D.stats === 'object' ? D.stats : {};
+      c.duels = { enabled: D.enabled === true, cooldown: Math.min(3600, Math.max(0, Math.round(Number(D.cooldown ?? 120)) || 0)), accept: Math.min(300, Math.max(15, Math.round(Number(D.accept) || 60))), chat: D.chat !== false,
+        stats: Object.fromEntries(Object.entries(st).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), w: +v.w || 0, l: +v.l || 0, streak: +v.streak || 0, best: +v.best || 0, r: Math.round(+v.r || 1000), at: +v.at || 0 }])) }; }
+    { const C = c.coop && typeof c.coop === 'object' ? c.coop : {};
+      c.coop = { peers: (Array.isArray(C.peers) ? C.peers : []).filter(p => p && p.id && p.url && p.myToken && p.theirToken).slice(0, 3).map(p => ({ id: String(p.id), url: String(p.url).slice(0, 300), name: String(p.name || '').slice(0, 25), myToken: String(p.myToken), theirToken: String(p.theirToken), accept: p.accept !== false, since: +p.since || Date.now() })) }; }
     c.inboxItems = Array.isArray(c.inboxItems) ? c.inboxItems.filter(x => x && x.id && x.status).slice(0, 80) : [];
     c.modDrops = c.modDrops && typeof c.modDrops === 'object' ? Object.fromEntries(Object.entries(c.modDrops).filter(([k, v]) => /^\w{1,40}$/.test(k) && Number.isFinite(v)).slice(0, 500)) : null;
     c.lookV = 1;
@@ -580,6 +586,8 @@ function publicState() {
     panic: state.panic, shiftNote: cfg ? cfg.shiftNote : null,
     requests: activeRequests(),
     inbox: inboxPublic(),
+    duels: duelPublic(),
+    coop: coopPublic(),
     tg: tgPublic(),
     voice: voicePublic(),
     mascotOn: !!(cfg && cfg.mascot.enabled),
@@ -1121,6 +1129,185 @@ async function runVoice(text) {
   }
   return { ok: false, error: 'Не зрозумів: «' + String(text).slice(0, 80) + '»' };
 }
+
+// ═════ ⚔️ Дуелі глядачів: !дуель @нік → !так → бій унизу стріму ═════
+const duelLib = require('./lib/duel');
+const duel = { pending: [], queue: [], live: null, timer: null, lastBy: new Map() };
+const DUEL_RE = {
+  challenge: /^!(?:дуель|дуэль|duel|виклик)\s+@?([a-z0-9_]{3,25})(?:\s+(\S+))?\s*$/i,
+  accept: /^!(?:так|прийняти|приймаю|accept|yes|ок)(?:\s+(\S+))?\s*$/i,
+  decline: /^!(?:ні|відмова|no|decline)\s*$/i,
+  top: /^!(?:рейтинг|топ|top|лідери)\s*$/i,
+  me: /^!(?:мій|я|стата|stats)\s*$/i,
+  help: /^!(?:дуелі|класи|duels)\s*$/i,
+};
+// хто писав у чат недавно (щоб не викликати випадкових людей) — і як він виглядає в чаті
+function chatterInfo(login, mins = 20) {
+  login = String(login || '').toLowerCase();
+  for (let i = tchat.msgs.length - 1; i >= 0; i--) { const m = tchat.msgs[i]; if (m.login === login && Date.now() - m.ts < mins * 60000) return { login, name: m.name || login, color: m.color || '' }; }
+  if (login === cfg.channel) return { login, name: (cfg.bcAuth && cfg.bcAuth.login) || login, color: cfg.broadcasterColor || '' };
+  return null;
+}
+function recentChatters(mins = 30) {
+  const seen = new Map();
+  for (let i = tchat.msgs.length - 1; i >= 0; i--) { const m = tchat.msgs[i]; if (!m.login || m.sys || Date.now() - m.ts > mins * 60000) continue; if (!seen.has(m.login)) seen.set(m.login, { login: m.login, name: m.name, color: m.color || '' }); }
+  return [...seen.values()].slice(0, 80);
+}
+const duelStats = () => cfg.duels.stats;
+function duelTop(n = 10) {
+  return Object.entries(duelStats()).map(([login, s]) => ({ login, ...s })).sort((a, b) => b.r - a.r || b.w - a.w).slice(0, n);
+}
+function duelPublic() {
+  if (!cfg) return null;
+  const D = cfg.duels, L = duel.live;
+  return { enabled: D.enabled, cooldown: D.cooldown, accept: D.accept, chat: D.chat, canChat: duelCanChat(),
+    live: L ? { a: L.fighters[0].name, b: L.fighters[1].name, until: L.until } : null,
+    pending: duel.pending.map(p => ({ from: p.a.name, to: p.b.name, at: p.at })), queue: duel.queue.map(q => ({ a: q.a.name, b: q.b.name })),
+    top: duelTop(10), total: Object.keys(duelStats()).length };
+}
+function duelCanChat() { const a = cfg && cfg.chatAuth[cfg.channel]; return !!(a && a.scopes.includes('user:write:chat')); }
+// пише в чат Twitch від імені стрімера — якщо стрімер дав доступ до чату й не вимкнув відповіді
+async function duelSay(text) {
+  if (!cfg.duels.chat || !duelCanChat()) return;
+  try { const { id, h } = await modAuth(cfg.channel); await helixMod(cfg.channel, 'POST', 'chat/messages', { broadcaster_id: await channelId(h), sender_id: id, message: String(text).slice(0, 480) }); }
+  catch (e) { console.warn('⚔️ чат:', e.message); }
+}
+const clsTxt = k => { const c = duelLib.CLASSES[k]; return c ? `${c.icon} ${c.name}` : ''; };
+function duelChallenge(a, bLogin, clsWord) {
+  const D = cfg.duels;
+  const now = Date.now();
+  if (bLogin === a.login) return duelSay(`@${a.name}, з собою не можна 🙂`);
+  const last = duel.lastBy.get(a.login) || 0;
+  if (now - last < D.cooldown * 1000) return;   // кулдаун — мовчки, щоб не спамити
+  const b = chatterInfo(bLogin);
+  if (!b) return duelSay(`@${a.name}, ${bLogin} давно не писав у чат — виклик можна кинути тому, хто тут`);
+  if (duel.pending.some(p => p.b.login === b.login || p.a.login === a.login)) return duelSay(`@${a.name}, хтось уже чекає на відповідь — зачекай хвилинку`);
+  if (duel.pending.length >= 5) return;
+  duel.lastBy.set(a.login, now);
+  const p = { a: { ...a, cls: duelLib.classOf(clsWord) }, b, at: now };
+  p.timer = setTimeout(() => { duel.pending = duel.pending.filter(x => x !== p); broadcastPanels(); duelSay(`⌛ @${b.name} не прийняв виклик від @${a.name}`); }, D.accept * 1000);
+  duel.pending.push(p); broadcastPanels();
+  broadcastOverlay('duelcall', { a: a.name, b: b.name, ac: a.color || '', bc: b.color || '', sec: D.accept });
+  duelSay(`⚔️ @${a.name}${p.a.cls ? ' (' + clsTxt(p.a.cls) + ')' : ''} викликає @${b.name} на дуель! Пиши !так (можна з класом: !так лучник) або !ні — ${D.accept} с`);
+}
+function duelAccept(b, clsWord) {
+  const p = duel.pending.find(x => x.b.login === b.login);
+  if (!p) return;
+  clearTimeout(p.timer); duel.pending = duel.pending.filter(x => x !== p);
+  duelStart({ ...p.a, cls: p.a.cls || duelLib.randomClass(Math.random) }, { ...p.b, name: b.name || p.b.name, color: b.color || p.b.color, cls: duelLib.classOf(clsWord) || duelLib.randomClass(Math.random) }, 'chat');
+}
+function duelStart(a, b, via) {
+  if (duel.live || duel.queue.length) {
+    if (duel.queue.length >= 5) return { queued: false, full: true };
+    duel.queue.push({ a, b, via }); broadcastPanels();
+    duelSay(`⏳ Дуель @${a.name} проти @${b.name} — у черзі (${duel.queue.length})`);
+    return { queued: true };
+  }
+  const r = duelLib.fight(a, b, (Date.now() ^ (Math.random() * 1e9)) >>> 0);
+  const ms = duelLib.showMs(r);
+  duel.live = { ...r, via, until: Date.now() + ms };
+  broadcastOverlay('duel', { ...r, classes: duelLib.CLASSES, timing: { intro: duelLib.INTRO_MS, turn: duelLib.TURN_MS, outro: duelLib.OUTRO_MS } });
+  duelSay(`⚔️ Дуель! ${clsTxt(r.fighters[0].cls)} @${r.fighters[0].name} проти ${clsTxt(r.fighters[1].cls)} @${r.fighters[1].name} — дивіться внизу стріму`);
+  duel.timer = setTimeout(() => duelFinish(r), ms - duelLib.OUTRO_MS + 600);
+  broadcastPanels();
+  return { started: true };
+}
+function duelFinish(r) {
+  const S = duelStats(), W = r.fighters[r.winner], L = r.fighters[1 - r.winner];
+  const sw = S[W.login] || (S[W.login] = { name: W.name, w: 0, l: 0, streak: 0, best: 0, r: 1000 });
+  const sl = S[L.login] || (S[L.login] = { name: L.name, w: 0, l: 0, streak: 0, best: 0, r: 1000 });
+  const [rw, rl, d] = duelLib.elo(sw.r, sl.r, true);
+  Object.assign(sw, { name: W.name, w: sw.w + 1, streak: sw.streak + 1, r: rw, at: Date.now() }); sw.best = Math.max(sw.best, sw.streak);
+  Object.assign(sl, { name: L.name, l: sl.l + 1, streak: 0, r: rl, at: Date.now() });
+  // не більше 2000 бійців у таблиці: прибираємо найдавніших
+  const keys = Object.keys(S); if (keys.length > 2000) keys.sort((a, b) => (S[a].at || 0) - (S[b].at || 0)).slice(0, keys.length - 2000).forEach(k => delete S[k]);
+  persistSoon();
+  const hpLeft = r.turns.length ? r.turns[r.turns.length - 1].hp[r.winner] : 0;
+  duelSay(`🏆 @${W.name} перемагає @${L.name}${hpLeft ? ` (лишилось ${hpLeft} HP)` : ''}! Рейтинг ${sw.r} (+${d})${sw.streak >= 3 ? ` · серія ${sw.streak} 🔥` : ''}`);
+  chatSystem({ ...chanBy() }, `⚔️ ${W.name} переміг ${L.name} у дуелі`, { kind: 'alert' });
+  setTimeout(() => {
+    duel.live = null; broadcastPanels();
+    const next = duel.queue.shift();
+    if (next) setTimeout(() => duelStart(next.a, next.b, next.via), 1500);
+  }, duelLib.OUTRO_MS - 600);
+}
+function duelStop() {
+  clearTimeout(duel.timer); duel.live = null; duel.queue = [];
+  for (const p of duel.pending) clearTimeout(p.timer); duel.pending = [];
+  broadcastOverlay('duelstop', {}); broadcastPanels();
+}
+// команди в чаті Twitch. true — це була команда дуелей
+function onDuelChat(msg) {
+  if (!cfg || !cfg.duels || !cfg.duels.enabled) return false;
+  const t = msg.text.trim(), who = { login: msg.login, name: msg.tags['display-name'] || msg.login, color: hexColor(msg.tags.color) || '' };
+  let m;
+  if ((m = t.match(DUEL_RE.challenge))) { duelChallenge(who, m[1].toLowerCase(), m[2]); return true; }
+  if ((m = t.match(DUEL_RE.accept))) { duelAccept(who, m[1]); return true; }
+  if (DUEL_RE.decline.test(t)) { const p = duel.pending.find(x => x.b.login === who.login); if (p) { clearTimeout(p.timer); duel.pending = duel.pending.filter(x => x !== p); broadcastPanels(); duelSay(`🏳️ @${who.name} відмовився від дуелі з @${p.a.name}`); } return true; }
+  if (DUEL_RE.top.test(t)) { if (Date.now() - (duel.topAt || 0) > 30000) { duel.topAt = Date.now(); const top = duelTop(3); duelSay(top.length ? '🏆 ' + top.map((x, i) => `${i + 1}. ${x.name} — ${x.r} (${x.w}/${x.l})`).join(' · ') : '🏆 Ще ніхто не бився — !дуель @нік'); } return true; }
+  if (DUEL_RE.me.test(t)) { const s = duelStats()[who.login]; duelSay(s ? `@${who.name}: рейтинг ${s.r}, перемог ${s.w}, поразок ${s.l}, найдовша серія ${s.best}` : `@${who.name}, ти ще не бився — !дуель @нік`); return true; }
+  if (DUEL_RE.help.test(t)) { if (Date.now() - (duel.helpAt || 0) > 60000) { duel.helpAt = Date.now(); duelSay('⚔️ !дуель @нік [клас] → !так [клас] / !ні. Класи: ' + Object.values(duelLib.CLASSES).map(c => c.icon + ' ' + c.name.toLowerCase()).join(', ') + '. !рейтинг, !мій'); } return true; }
+  return false;
+}
+
+// ═════ 🤝 Спільний стрім: дропи модерів летять одразу на стріми обох (кожен стрімер — зі своєю програмою) ═════
+// Стрімер A створює запрошення → B вставляє його у своїй панелі → сервери обмінюються ключами й далі говорять напряму.
+const coopInvites = new Map();   // code → { exp }
+const coopStatus = new Map();    // peer.id → { ok, at, error }
+const COOP_H = { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1', 'User-Agent': 'ModDrop-Coop' };
+const coopPeers = () => cfg.coop.peers;
+function coopPublic() {
+  if (!cfg) return null;
+  return { peers: coopPeers().map(p => ({ id: p.id, name: p.name, accept: p.accept, since: p.since, ok: (coopStatus.get(p.id) || {}).ok !== false, error: (coopStatus.get(p.id) || {}).error || '' })),
+    canHost: !/localhost|127\.0\.0\.1/.test(publicUrl()) };
+}
+function coopAuth(req) {
+  const t = String(req.headers['x-coop-token'] || '');
+  return t.length >= 20 ? coopPeers().find(p => p.myToken.length === t.length && crypto.timingSafeEqual(Buffer.from(p.myToken), Buffer.from(t))) || null : null;
+}
+async function coopCall(peer, pathq, body, ms = 10000) {
+  let r;
+  try { r = await fetch(peer.url + pathq, { method: 'POST', headers: { ...COOP_H, 'X-Coop-Token': peer.theirToken }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(ms) }); }
+  catch { throw new UserError(`Немає зв'язку з програмою ${peer.name}`); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) throw Object.assign(new UserError(`${peer.name} завершив спільний стрім`), { gone: true });
+  if (!r.ok) throw new UserError(j.error || `${peer.name}: помилка ${r.status}`);
+  return j;
+}
+function coopMark(peer, ok, error) { const was = (coopStatus.get(peer.id) || {}).ok; coopStatus.set(peer.id, { ok, at: Date.now(), error: error || '' }); if (was !== ok) broadcastPanels(); }
+// дроп іде й партнерам: медіа з нашого сервера вони заберуть самі за публічною адресою
+async function coopForward(item, user) {
+  const base = publicUrl();
+  const abs = v => (typeof v === 'string' && v.startsWith('/media/') ? base + v : v);
+  const { shownAt, notify: _n, qid, queuedAt, fid, savedBy, savedAt, lid, local, private: _p, rehearsal, ...clean } = item;
+  const out = { ...clean, src: abs(clean.src), shot: abs(clean.shot), image: abs(clean.image), poster: abs(clean.poster), ...(clean.tts ? { tts: { ...clean.tts, src: abs(clean.tts.src) } } : {}) };
+  const results = [];
+  for (const p of coopPeers()) {
+    try { await coopCall(p, '/coop/drop', { item: out, from: { channel: cfg.channel, by: item.by && item.by.name } }, 20000); coopMark(p, true); results.push({ name: p.name, ok: true }); }
+    catch (e) { coopMark(p, false, e.message); if (e.gone) coopRemove(p.id, false); results.push({ name: p.name, ok: false, error: e.message }); }
+  }
+  return results;
+}
+function coopRemove(id, tell = true) {
+  const p = coopPeers().find(x => x.id === id); if (!p) return;
+  cfg.coop.peers = coopPeers().filter(x => x.id !== id); coopStatus.delete(id); persistSoon(); broadcastPanels();
+  console.log('🤝 Спільний стрім з', p.name, 'завершено');
+  if (tell) coopCall(p, '/coop/leave', {}).catch(() => {});
+}
+// забираємо картинку / відео партнера до себе, щоб оверлей грав локально
+async function coopFetchMedia(url) {
+  if (!safeHttpUrl(url)) return '';
+  const r = await fetch(url, { headers: { 'ngrok-skip-browser-warning': '1', 'User-Agent': 'ModDrop-Coop' }, signal: AbortSignal.timeout(60000) });
+  if (!r.ok) throw new UserError('Не вдалося забрати файл у партнера');
+  const max = (cfg.maxUploadMb || 200) * 1048576;
+  const len = +r.headers.get('content-length') || 0; if (len > max) throw new UserError('Файл партнера завеликий');
+  const buf = Buffer.from(await r.arrayBuffer()); if (buf.length > max) throw new UserError('Файл партнера завеликий');
+  const ext = (path.extname(new URL(url).pathname).toLowerCase().match(/^\.[a-z0-9]{2,5}$/) || [''])[0];
+  const name = crypto.randomBytes(12).toString('hex') + ext;
+  await fs.promises.writeFile(path.join(UPLOAD_DIR, name), buf);
+  return name;
+}
+setInterval(() => { if (!cfg) return; for (const p of coopPeers()) coopCall(p, '/coop/ping', {}, 8000).then(() => coopMark(p, true)).catch(e => { coopMark(p, false, e.message); if (e.gone) coopRemove(p.id, false); }); }, 2 * 60 * 1000);
 
 // ───────────────────────── App ─────────────────────────
 const app = express();
@@ -1737,7 +1924,9 @@ function chatNotify(user, payload) {
 }
 const CHAT_LOOK = { pos: 'tr', size: 's' };   // усе з чату — у правому верхньому куті, розмір S
 async function onChatMessage(msg) {
-  if (!cfg || !cfg.chatCommands) return;
+  if (!cfg) return;
+  if (onDuelChat(msg)) return;   // ⚔️ !дуель, !так, !рейтинг…
+  if (!cfg.chatCommands) return;
   const m = msg.text.trim().match(/^!(drop|dropskip)(?:\s+([\s\S]+))?$/i);
   if (!m) return;
   const badges = msg.tags.badges || '';
@@ -2460,7 +2649,9 @@ app.post('/api/show', requireUser, (req, res) => {
       const via = (req.body || {}).via === 'template' ? 'template' : 'panel';
       if (isReh(req)) { rehearsalShow(item); const out = { ok: true, item, rehearsal: true }; resolveOnce(out); return res.json(out); }
       const queued = submit(item, req.user, via, nowFlag(req));
-      const out = { ok: true, item, queued, private: !!item.private };
+      // 🤝 «також на стрім партнера»
+      const coop = (req.body || {}).coop === '1' && !item.private && coopPeers().length ? await coopForward(item, req.user) : null;
+      const out = { ok: true, item, queued, private: !!item.private, ...(coop ? { coop } : {}) };
       resolveOnce(out);
       res.json(out);
     } catch (e) {
@@ -2739,6 +2930,7 @@ app.post('/api/panic', requireUser, (req, res) => {
   state.current = null; state.queue = [];
   broadcastOverlay('hide', { reason: 'panic' });
   clearDrawings();                       // стирає малюнки + шле overlay drawclear
+  duelStop();
   broadcastOverlay('panic', { on: true });
   mascotSync(true);                      // маскот сховається (panic у mascotState)
   const by = byOf(req.user);
@@ -2873,6 +3065,119 @@ app.post('/api/tg/post', requireUser, requireBroadcaster, async (req, res) => {
   persistSoon(); broadcastPanels();
   res.json({ ok: true });
 });
+// ⚔️ дуелі: налаштування (стрімер), запуск і зупинка з панелі (модери)
+app.post('/api/duels/settings', requireUser, (req, res) => {
+  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  const b = req.body || {}, D = cfg.duels;
+  if (typeof b.enabled === 'boolean') { D.enabled = b.enabled; if (!b.enabled) duelStop(); }
+  if (b.cooldown != null) D.cooldown = Math.min(3600, Math.max(0, Math.round(+b.cooldown || 0)));
+  if (b.accept != null) D.accept = Math.min(300, Math.max(15, Math.round(+b.accept || 60)));
+  if (typeof b.chat === 'boolean') D.chat = b.chat;
+  if (b.reset === true) { D.stats = {}; }
+  persistSoon(); broadcastPanels(); res.json({ ok: true, duels: duelPublic() });
+});
+app.get('/api/duels/chatters', requireUser, (req, res) => res.json({ list: recentChatters(), classes: Object.fromEntries(Object.entries(duelLib.CLASSES).map(([k, c]) => [k, c.icon + ' ' + c.name])) }));
+app.post('/api/duels/start', requireUser, (req, res) => {
+  if (!cfg.duels.enabled) return res.status(400).json({ error: 'Дуелі вимкнені (Налаштування дропу → ⚔️ Дуелі)' });
+  const b = req.body || {}, pick = (login, cls) => {
+    login = String(login || '').toLowerCase().replace(/^@/, '').trim();
+    if (!/^[a-z0-9_]{3,25}$/.test(login)) throw new UserError('Нік Twitch: латиниця, цифри й _ (3–25 символів)');
+    const i = chatterInfo(login, 600) || { login, name: login, color: '' };
+    return { ...i, cls: duelLib.CLASSES[cls] ? cls : duelLib.randomClass(Math.random) };
+  };
+  try {
+    const A = pick(b.a, b.ca), B = pick(b.b, b.cb);
+    if (A.login === B.login) throw new UserError('Потрібні двоє різних бійців');
+    const r = duelStart(A, B, 'panel');
+    if (r.full) throw new UserError('Черга дуелей повна (5) — зачекай');
+    chatSystem({ ...byOf(req.user), role: req.user.role }, `⚔️ ${byOf(req.user).name} запускає дуель: ${A.name} проти ${B.name}`, { kind: 'alert' });
+    res.json({ ok: true, ...r });
+  } catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
+});
+app.post('/api/duels/stop', requireUser, (req, res) => { duelStop(); res.json({ ok: true }); });
+// 🤝 спільний стрім — запити від програми партнера (ключ у заголовку) і з панелі стрімера
+let coopTries = { t: 0, n: 0 };
+app.post('/coop/accept', async (req, res) => {
+  if (!cfg) return res.status(503).json({ error: 'Програма партнера ще не запущена' });
+  if (Date.now() - coopTries.t > 60000) coopTries = { t: Date.now(), n: 0 };
+  if (++coopTries.n > 10) return res.status(429).json({ error: 'Забагато спроб' });
+  const b = req.body || {}, inv = coopInvites.get(String(b.code || ''));
+  if (!inv || inv.exp < Date.now()) return res.status(400).json({ error: 'Запрошення застаріло — попроси нове' });
+  const url = String(b.url || '').replace(/\/+$/, '');
+  if (!safeHttpUrl(url) || /localhost|127\.0\.0\.1/.test(url)) return res.status(400).json({ error: 'У партнера немає публічної адреси (увімкни ngrok чи Cloudflare Tunnel)' });
+  if (coopPeers().length >= 3) return res.status(400).json({ error: 'Уже 3 партнери — це максимум' });
+  coopInvites.delete(String(b.code));
+  const peer = { id: rand(8), url, name: String(b.name || 'партнер').replace(/[^\w]/g, '').slice(0, 25) || 'партнер', theirToken: String(b.token || '').slice(0, 80), myToken: rand(24), accept: true, since: Date.now() };
+  if (peer.theirToken.length < 20) return res.status(400).json({ error: 'Неправильний ключ' });
+  coopPeers().push(peer); coopMark(peer, true); persistSoon(); broadcastPanels();
+  console.log('🤝 Спільний стрім з', peer.name);
+  chatSystem({ ...chanBy() }, `🤝 Спільний стрім з ${peer.name}: дропи можна кидати на обидва стріми`, { kind: 'alert' });
+  res.json({ ok: true, name: cfg.channel, token: peer.myToken });
+});
+app.post('/coop/ping', (req, res) => { const p = coopAuth(req); if (!p) return res.status(401).json({ error: 'no' }); res.json({ ok: true, name: cfg.channel }); });
+app.post('/coop/leave', (req, res) => { const p = coopAuth(req); if (!p) return res.status(401).json({ error: 'no' }); coopRemove(p.id, false); chatSystem({ ...chanBy() }, `🤝 ${p.name} завершив спільний стрім`, { kind: 'alert' }); res.json({ ok: true }); });
+app.post('/coop/drop', express.json({ limit: '256kb' }), async (req, res) => {
+  const p = coopAuth(req); if (!p) return res.status(401).json({ error: 'no' });
+  if (!p.accept) return res.status(400).json({ error: `${cfg.channel} зараз не приймає дропи партнерів` });
+  if (state.panic) return res.status(400).json({ error: `${cfg.channel}: паніка, показ зупинено` });
+  if (!state.enabled) return res.status(400).json({ error: `${cfg.channel} тимчасово вимкнув показ` });
+  try {
+    const src = (req.body || {}).item || {}, from = (req.body || {}).from || {};
+    const TYPES = ['image', 'gif', 'video', 'audio', 'text', 'article'];
+    if (!TYPES.includes(src.type)) throw new UserError('Невідомий тип дропу');
+    const item = JSON.parse(JSON.stringify(src));
+    delete item.private; delete item.rehearsal; delete item.notify; delete item.local;
+    for (const k of ['src', 'shot', 'image', 'poster']) if (item[k] != null && !safeHttpUrl(String(item[k]))) delete item[k];
+    // файли з сервера партнера — забираємо собі
+    const partnerMedia = u => typeof u === 'string' && u.startsWith(p.url + '/media/');
+    if (partnerMedia(item.src)) { const n = await coopFetchMedia(item.src); item.src = '/media/' + n; item.local = n; }
+    for (const k of ['shot', 'image', 'poster']) if (partnerMedia(item[k])) { item[k] = '/media/' + await coopFetchMedia(item[k]); }
+    if (item.tts && partnerMedia(item.tts.src)) item.tts = { ...item.tts, src: '/media/' + await coopFetchMedia(item.tts.src) };
+    const by = item.by || {};
+    item.by = { login: 'coop_' + p.name, name: `${String(by.name || from.by || 'модер').slice(0, 30)} · ${p.name}`, avatar: '', color: by.color || '' };
+    item.coop = { from: p.name };
+    item.id = crypto.randomBytes(6).toString('hex'); item.createdAt = Date.now();
+    const queued = submit(item, { login: 'coop_' + p.name, name: item.by.name, role: 'mod' }, 'coop', false);
+    coopMark(p, true);
+    res.json({ ok: true, queued });
+  } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося прийняти дроп' }); }
+});
+app.post('/api/coop/invite', requireUser, requireBroadcaster, (req, res) => {
+  if (/localhost|127\.0\.0\.1/.test(publicUrl())) return res.status(400).json({ error: 'Потрібна публічна адреса: увімкни ngrok чи Cloudflare Tunnel на сторінці налаштувань' });
+  const code = rand(20), exp = Date.now() + 30 * 60000;
+  for (const [k, v] of coopInvites) if (v.exp < Date.now()) coopInvites.delete(k);
+  coopInvites.set(code, { exp });
+  res.json({ ok: true, link: `${publicUrl()}/coop/join#${code}`, exp });
+});
+app.post('/api/coop/join', requireUser, requireBroadcaster, async (req, res) => {
+  const link = String((req.body || {}).link || '').trim();
+  const m = link.match(/^(https?:\/\/[^/#?\s]+)\/coop\/join#([\w-]{10,40})$/);
+  if (!m) return res.status(400).json({ error: 'Це не схоже на запрошення Mod Drop (…/coop/join#…)' });
+  if (/localhost|127\.0\.0\.1/.test(publicUrl())) return res.status(400).json({ error: 'Твоя програма без публічної адреси — партнер не зможе слати тобі дропи. Увімкни ngrok чи Cloudflare Tunnel' });
+  if (m[1] === publicUrl()) return res.status(400).json({ error: 'Це твоє власне запрошення 🙂 Відправ його партнеру' });
+  if (coopPeers().length >= 3) return res.status(400).json({ error: 'Уже 3 партнери — це максимум' });
+  const myToken = rand(24);
+  let r, j;
+  try { r = await fetch(m[1] + '/coop/accept', { method: 'POST', headers: COOP_H, body: JSON.stringify({ code: m[2], url: publicUrl(), name: cfg.channel, token: myToken }), signal: AbortSignal.timeout(12000) }); j = await r.json().catch(() => ({})); }
+  catch { return res.status(400).json({ error: 'Програма партнера не відповідає — перевір, що вона запущена й тунель працює' }); }
+  if (!r.ok || !j.token) return res.status(400).json({ error: j.error || 'Партнер не прийняв запрошення' });
+  const peer = { id: rand(8), url: m[1], name: String(j.name || 'партнер').replace(/[^\w]/g, '').slice(0, 25), theirToken: String(j.token), myToken, accept: true, since: Date.now() };
+  coopPeers().push(peer); coopMark(peer, true); persistSoon(); broadcastPanels();
+  chatSystem({ ...chanBy() }, `🤝 Спільний стрім з ${peer.name}: дропи можна кидати на обидва стріми`, { kind: 'alert' });
+  res.json({ ok: true, name: peer.name });
+});
+app.post('/api/coop/peer', requireUser, requireBroadcaster, (req, res) => {
+  const b = req.body || {}, p = coopPeers().find(x => x.id === b.id);
+  if (!p) return res.status(404).json({ error: 'Партнера не знайдено' });
+  if (typeof b.accept === 'boolean') p.accept = b.accept;
+  if (b.leave) coopRemove(p.id, true);
+  persistSoon(); broadcastPanels(); res.json({ ok: true });
+});
+// сторінка-запрошення: якщо відкрити посилання в браузері — підказка, що з ним робити
+app.get('/coop/join', (req, res) => res.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>🤝 Mod Drop — запрошення</title>
+<body style="font:16px/1.5 system-ui,sans-serif;background:#16121d;color:#f3f0fa;display:grid;place-items:center;min-height:100vh;margin:0"><div style="max-width:520px;padding:24px">
+<h2>🤝 Запрошення на спільний стрім</h2><p>Це запрошення для <b>стрімера-партнера</b>. Скопіюй це посилання повністю й встав у своїй панелі Mod Drop: <b>Налаштування дропу → 🤝 Спільний стрім → Приєднатися</b>.</p>
+<p style="opacity:.7">Запрошення діє 30 хвилин і спрацьовує один раз.</p></div>`));
 app.post('/api/request', requireUser, (req, res) => {
   if (req.user.role !== 'broadcaster') return res.status(403).json({ error: 'Запит може надіслати тільки стрімер' });
   if (Date.now() - lastReqAt < 3000) return res.status(429).json({ error: 'Зачекай пару секунд' });

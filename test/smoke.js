@@ -54,6 +54,14 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
   tg.tg && tg.tg.bot ? ok('Telegram-бот перевіряється') : fail('Telegram: ' + JSON.stringify(tg));
   const bk = await (await post('/api/tg/backup', { find: true, now: true }, ck)).json();
   bk.ok ? ok('автобекап у Telegram надсилається') : fail('автобекап: ' + JSON.stringify(bk));
+  await post('/api/duels/settings', { enabled: true }, ck);
+  const du = await (await post('/api/duels/start', { a: 'test_kozak', b: 'test_monah', ca: 'kozak', cb: 'monk' }, ck)).json();
+  du.ok && du.started ? ok('дуель запускається') : fail('дуель: ' + JSON.stringify(du));
+  const D = require(path.join(ROOT, 'lib', 'duel.js'));
+  const cls = Object.keys(D.CLASSES); let wins = Object.fromEntries(cls.map(k => [k, 0]));
+  for (const a of cls) for (const b of cls) for (let i = 0; i < 400; i++) if (D.fight({ login: 'a', cls: a }, { login: 'b', cls: b }, i * 7919 + 1).winner === 0) wins[a]++;
+  const pct = cls.map(k => wins[k] / (400 * cls.length));
+  pct.every(x => x > .4 && x < .6) ? ok('класи дуелей врівноважені (' + cls.map((k, i) => k + ' ' + Math.round(pct[i] * 100) + '%').join(', ') + ')') : fail('дисбаланс класів: ' + cls.map((k, i) => k + ' ' + Math.round(pct[i] * 100) + '%').join(', '));
   const ce = await fetch(`${BASE}/api/clienterr?key=${encodeURIComponent(KEY)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE }, body: JSON.stringify({ page: 'test', kind: 'error', msg: 'перевірка' }) });
   const cl = await (await fetch(BASE + '/api/clienterr', { headers: { Cookie: ck } })).json();
   ce.status === 204 && cl.list.some(x => x.msg === 'перевірка') ? ok('помилки з браузерів доходять у діагностику') : fail('clienterr');

@@ -5,8 +5,10 @@ const log = (...a) => fs.appendFileSync(LOG, a.map(x => typeof x === 'string' ? 
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
 let msgId = 100;
 const liveFile = require('path').join(require('os').tmpdir(), 'md-test-live.json');
+const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, opt = {}) => {
   const u = String(url), m = (opt.method || 'GET').toUpperCase();
+  if (/^https?:\/\/(localhost|127\.\d+\.\d+\.\d+)(:\d+)?\//.test(u)) return realFetch(url, opt);   // інші копії програми (спільний стрім) і сама програма
   let body = null; try { body = opt.body && typeof opt.body === 'string' ? JSON.parse(opt.body) : null; } catch {}
   if (u.includes('id.twitch.tv/oauth2/token')) return J({ access_token: 'tok', expires_in: 3600, refresh_token: 'r1' });
   if (u.includes('/helix/streams')) { const l = fs.existsSync(liveFile) ? JSON.parse(fs.readFileSync(liveFile, 'utf8')) : null; return J({ data: l ? [l] : [] }); }
