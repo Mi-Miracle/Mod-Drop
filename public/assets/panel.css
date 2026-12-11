@@ -916,3 +916,11 @@
   .duel-cmds td:first-child { font-weight: 800; white-space: nowrap; padding-right: 14px; font-family: ui-monospace, monospace; }
   .duel-top th { font-size: 12px; opacity: .7; border-top: 0; }
   .duel-top td:nth-child(3) { font-weight: 800; }
+/* 🔤 Слово дня */
+.word-ans { font-size: 13px; margin: 2px 0 8px; }
+.word-hid { cursor: pointer; letter-spacing: 3px; padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,.08); text-transform: uppercase; }
+.word-rows { display: grid; gap: 4px; margin-bottom: 8px; }
+.word-row { display: flex; gap: 3px; align-items: center; font-size: 12px; }
+.word-row i { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; font-style: normal; font-weight: 800; text-transform: uppercase; background: #3a3542; color: #fff; }
+.word-row i.s1 { background: #d9a400; } .word-row i.s2 { background: #2f9e57; }
+.word-row span { margin-left: 6px; opacity: .8; }

@@ -22,6 +22,7 @@
 <script src="/assets/buddies.js"></script>
 <script src="/assets/scene.js"></script>
 <script src="/assets/duel.js"></script>
+<script src="/assets/words.js"></script>
 <script>
 (() => {
   const qs = new URLSearchParams(location.search);
@@ -142,8 +143,15 @@
       es.addEventListener('duelcall', e => MDDuel.call(JSON.parse(e.data)));
       es.addEventListener('duel', e => MDDuel.play(JSON.parse(e.data), () => { if (mascotCfg.enabled) mascot.react('cheer', 2500); }));
       es.addEventListener('duelstop', () => MDDuel.stop());
+      // 🔤 слово дня
+      es.addEventListener('wordstart', e => MDWords.start(JSON.parse(e.data)));
+      es.addEventListener('wordsync', e => MDWords.start(JSON.parse(e.data)));
+      es.addEventListener('wordguess', e => MDWords.guess(JSON.parse(e.data)));
+      es.addEventListener('wordhint', e => MDWords.hint(JSON.parse(e.data)));
+      es.addEventListener('wordend', e => MDWords.end(JSON.parse(e.data), () => { if (mascotCfg.enabled) mascot.react('cheer', 2500); }));
+      es.addEventListener('wordpos', e => MDWords.setPos(JSON.parse(e.data).pos));
     }
-    if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); MDDuel.stop(); } });
+    if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); MDDuel.stop(); MDWords.hide(); } });
     es.addEventListener('drawremove', e => draw.remove(JSON.parse(e.data).id));
     es.addEventListener('drawclear', e => draw.clear(JSON.parse(e.data).login));
     es.addEventListener('drawsync', e => {

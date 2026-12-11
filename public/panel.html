@@ -92,6 +92,7 @@
       <button class="btn qb" type="button" id="snapBtn" title="Скрін того, що зараз на стрімі → у чат модерів">📸 <span>Скрін</span></button>
       <button class="btn qb" type="button" id="rpBtn" title="Показати повтор останніх секунд ефіру">⏪ <span>Повтор</span></button>
       <button class="btn qb" type="button" id="duelBtn" hidden title="Дуель глядачів унизу стріму">⚔️ <span>Дуель</span></button>
+      <button class="btn qb" type="button" id="wordBtn" hidden title="Слово дня: чат разом вгадує слово з 5 літер">🔤 <span>Слово</span></button>
       <button class="btn qb" type="button" id="predBtn" hidden title="Прогноз Twitch на бали каналу">🎲 <span>Прогноз</span></button>
       <button class="btn qb" type="button" id="mascotTgl" hidden title="Показати / сховати маскота-соняшника на стрімі">🌻 <span>Маскот</span></button>
       <button class="btn qb" type="button" id="mascotBtn" hidden title="Маскот-соняшник скаже твій текст на стрімі">💬 <span>Сказати</span></button>
@@ -127,6 +128,18 @@
         <div class="duel-vs">VS</div>
         <div class="duel-side"><input class="input" id="duelB" list="duelDl" placeholder="нік другого" maxlength="25" required><select class="input" id="duelCb"></select></div>
         <div class="btns"><button class="btn ghost" type="button" id="duelRand" title="Двоє випадкових із тих, хто писав у чат за пів години">🎲 Випадкові з чату</button><button class="btn primary" type="submit">⚔️ У бій!</button></div>
+      </form>
+    </div>
+    <div class="glass predbox" id="wordBox" hidden>
+      <div class="pred-h">🔤 <b>Слово дня</b><span class="dim" id="wordSub"></span><span class="sp"></span><button class="btn ghost icon" type="button" id="wordX" title="Сховати">✕</button></div>
+      <div id="wordLive" hidden>
+        <div class="word-ans">Слово: <b id="wordAns" class="word-hid" title="Натисни, щоб побачити">•••••</b> <span class="dim">(натисни, щоб підглянути, глядачі не бачать)</span></div>
+        <div class="word-rows" id="wordRows"></div>
+        <div class="btns"><button class="btn ghost" type="button" id="wordHint">💡 Відкрити літеру</button><button class="btn ghost" type="button" id="wordStop">⏹ Зупинити</button></div>
+      </div>
+      <form id="wordForm" autocomplete="off" class="pred-row">
+        <input class="input" id="wordOwn" maxlength="5" placeholder="своє слово (необов'язково)" style="flex:1;min-width:160px">
+        <button class="btn primary" type="submit">🔤 Почати раунд</button>
       </form>
     </div>
     <div class="glass predbox" id="predBox" hidden>
@@ -432,7 +445,7 @@
       <button type="button" data-g="scene">🌾 <span>Сцена</span></button>
       <button type="button" data-g="fans">📥 <span>Скринька глядачів</span></button>
       <button type="button" data-g="tg">✈️ <span>Telegram</span></button>
-      <button type="button" data-g="duels">⚔️ <span>Дуелі</span></button>
+      <button type="button" data-g="duels">🎮 <span>Ігри чату</span></button>
       <button type="button" data-g="coop">🤝 <span>Спільний стрім</span></button>
       <button type="button" data-g="zones">🎨 <span>Вигляд</span></button>
       <button type="button" data-g="keys">⌨️ <span>Кнопки й клавіші</span></button>
@@ -845,6 +858,23 @@
         <div class="hint" style="margin:8px 0 0">Класи: ⚔️ козак (шабля), 🏹 лучник, 🔮 характерник (чари приголомшують), 🥊 монах (кастети, б'є двічі), 🛡 богатир (щит і булава). Сили врівноважені: кожен виграє приблизно половину боїв.</div>
         <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">🏆 Рейтинг <span class="dim" id="dcTotal" style="font-weight:600"></span><span style="flex:1"></span><button class="btn ghost" type="button" id="dcTest" style="padding:6px 10px;font-size:12px">⚔️ Тестова дуель</button><button class="btn ghost" type="button" id="dcReset" style="padding:6px 10px;font-size:12px">Обнулити</button></div>
         <table class="duel-top"><thead><tr><th></th><th>Боєць</th><th>Рейтинг</th><th>Перемоги / поразки</th><th>Серія</th></tr></thead><tbody id="dcTop"></tbody></table>
+      </div>
+
+      <div class="glass card" id="wordCfgBox" data-group="duels">
+        <div class="card-title">🔤 Слово дня <span class="sub">чат разом вгадує слово</span></div>
+        <div class="hint" style="margin:0 0 12px">Як Wordle, тільки українською і всім чатом. Модер запускає раунд кнопкою «🔤 Слово», глядачі пишуть у чат слова з 5 літер, а збоку стріму видно спроби: 🟩 літера на своєму місці, 🟨 є в слові, але не тут, ⬛ немає. Хто перший вгадає — переможець. Звичайні повідомлення в чаті не заважають: спробою вважається тільки повідомлення з одного слова з 5 літер (або <code>!с слово</code>).</div>
+        <div class="row-switch"><div class="t"><b>Увімкнути гру</b><span>Кнопка «🔤 Слово» у модерів</span></div><label class="switch"><input type="checkbox" id="wcOn"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>⏱ Тривалість раунду</b><span>Після цього слово розкривається</span></div><select class="input" id="wcMin" style="width:auto"></select></div>
+        <div class="row-switch"><div class="t"><b>⏳ Пауза між спробами</b><span>Скільки чекати одному глядачеві до наступного слова</span></div><select class="input" id="wcCd" style="width:auto"></select></div>
+        <div class="row-switch"><div class="t"><b>📍 Де показувати</b><span>Колонка збоку стріму</span></div><select class="input" id="wcPos" style="width:auto"><option value="right">справа</option><option value="left">зліва</option></select></div>
+        <div class="row-switch"><div class="t"><b>💡 Автопідказка</b><span>Посередині раунду відкрити одну літеру, якщо ніхто не підібрався</span></div><label class="switch"><input type="checkbox" id="wcAuto"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>💬 Писати в чат</b><span>Старт, підказки, переможець і відповідь на <code>!слова</code> (потрібен доступ до чату, як для дуелей)</span></div><label class="switch"><input type="checkbox" id="wcChat"><span></span></label></div>
+        <div class="section-h" style="margin-top:14px">Свої слова</div>
+        <div class="hint" style="margin:0 0 6px"><span id="wcDict"></span>. Свої слова випадають приблизно в кожному третьому раунді.</div>
+        <textarea class="input" id="wcExtra" rows="2" placeholder="через пробіл: мемні слова каналу, назви з ігор… лише 5 українських літер"></textarea>
+        <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="wcExtraSave">💾 Зберегти слова</button></div>
+        <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">🏆 Найкращі відгадувачі<span style="flex:1"></span><button class="btn ghost" type="button" id="wcReset" style="padding:6px 10px;font-size:12px">Обнулити</button></div>
+        <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Вгадав</th><th>Спроб</th></tr></thead><tbody id="wcTop"></tbody></table>
       </div>
 
       <div class="glass card diagbox" id="diagBox" data-group="diag">

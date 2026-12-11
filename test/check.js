@@ -43,5 +43,13 @@ ok('вбудовані скрипти сторінок');
 const pv = require(path.join(ROOT, 'package.json')).version, vv = (JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8')).version) || pv;
 if (pv !== vv) fail(`версія: package.json ${pv} ≠ version.json ${vv}`); else ok('версія ' + pv);
 
+// 6) кожен розділ, який нормалізує sanitizeConfig, має ключ у DEFAULTS — інакше він губиться після перезапуску
+{ const s = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  const fn = s.slice(s.indexOf('function sanitizeConfig'), s.indexOf('\nfunction sanitizeUsers'));
+  const def = s.slice(s.indexOf('const DEFAULTS'), s.indexOf('const SAFE_FIELDS'));
+  const keys = [...new Set([...fn.matchAll(/\bc\.([a-zA-Z]+)\s*=[^=]/g)].map(m => m[1]))];
+  const miss = keys.filter(k => !new RegExp('[{,\\s]' + k + '\\s*:').test(def));
+  if (miss.length) fail('налаштування не переживуть перезапуск (немає в DEFAULTS): ' + miss.join(', ')); else ok(`налаштування: ${keys.length} розділів зберігаються між запусками`); }
+
 if (bad) { console.log(`\n${bad} проблем(и)`); process.exit(1); }
 console.log('\nВсе добре');

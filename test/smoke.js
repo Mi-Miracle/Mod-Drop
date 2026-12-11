@@ -62,6 +62,25 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
   for (const a of cls) for (const b of cls) for (let i = 0; i < 400; i++) if (D.fight({ login: 'a', cls: a }, { login: 'b', cls: b }, i * 7919 + 1).winner === 0) wins[a]++;
   const pct = cls.map(k => wins[k] / (400 * cls.length));
   pct.every(x => x > .4 && x < .6) ? ok('класи дуелей врівноважені (' + cls.map((k, i) => k + ' ' + Math.round(pct[i] * 100) + '%').join(', ') + ')') : fail('дисбаланс класів: ' + cls.map((k, i) => k + ' ' + Math.round(pct[i] * 100) + '%').join(', '));
+  // 🔤 слово дня: раунд, спроби з чату, кулдаун, переможець
+  const W = require(path.join(ROOT, 'lib', 'words.js'));
+  W.WORDS.every(W.isWord) && W.score('кішка', 'книга').join('') === '20002' && W.score('аааав', 'вабва').join('') === '12001' ? ok(`словник «Слова дня»: ${W.WORDS.length} слів, підрахунок кольорів правильний`) : fail('словник / підрахунок слів');
+  await post('/api/words/settings', { enabled: true, cooldown: 15 }, ck);
+  const ws = await (await post('/api/words/start', { word: 'КНИГА' }, ck)).json();
+  ws.ok ? ok('раунд «Слова дня» запускається') : fail('слово дня: ' + JSON.stringify(ws));
+  const say = (login, text) => post('/dev/chat', { login, text });
+  await say('v1', 'привіт усім, як справи'); await say('v1', 'кішка'); await say('v1', 'лампа'); await say('v2', 'кішка'); await say('v3', '!с ГРУША');
+  const ws1 = (await (await fetch(BASE + '/api/state', { headers: { Cookie: ck } })).json()).words.live;
+  ws1 && ws1.count === 2 && ws1.guesses[0].res.join('') === '20002' ? ok('спроби з чату рахуються (звичайні фрази, кулдаун і повтори відсіюються)') : fail('спроби: ' + JSON.stringify(ws1 && ws1.guesses));
+  await say('v2', 'книга'); await sleep(2000);
+  const ws2 = (await (await fetch(BASE + '/api/state', { headers: { Cookie: ck } })).json()).words;
+  !ws2.live && ws2.top[0] && ws2.top[0].login === 'v2' && ws2.top[0].w === 1 ? ok('переможець визначається і потрапляє в таблицю') : fail('переможець: ' + JSON.stringify(ws2.top));
+  // перезапуск: налаштування ігор, скриньки й Telegram мають зберегтися
+  await sleep(800); await stop(); await start({ MASTER_PASSWORD: PW }); await sleep(1000);
+  const ck2 = await login('test_channel');
+  const rs = await (await fetch(BASE + '/api/state', { headers: { Cookie: ck2 } })).json();
+  rs.words.enabled && rs.words.top.length && rs.duels.enabled ? ok('після перезапуску налаштування ігор на місці') : fail('після перезапуску загубилось: words ' + rs.words.enabled + ', duels ' + rs.duels.enabled);
+  await post('/api/words/start', {}, ck2);   // лишаємо раунд — оверлей і панелі мають його показати
   const ce = await fetch(`${BASE}/api/clienterr?key=${encodeURIComponent(KEY)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE }, body: JSON.stringify({ page: 'test', kind: 'error', msg: 'перевірка' }) });
   const cl = await (await fetch(BASE + '/api/clienterr', { headers: { Cookie: ck } })).json();
   ce.status === 204 && cl.list.some(x => x.msg === 'перевірка') ? ok('помилки з браузерів доходять у діагностику') : fail('clienterr');
