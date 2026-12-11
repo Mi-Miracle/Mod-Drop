@@ -130,6 +130,7 @@ const DEFAULTS = () => ({
   duels: null,            // ⚔️ дуелі глядачів
   coop: null,             // 🤝 спільні дропи з партнерами
   words: null,            // 🔤 слово дня
+  pet: null,              // 🐣 тамагочі каналу
   lookV: 0,               // версія одноразових міграцій вигляду
   liteMode: 'auto',       // ⚡ легкий режим оверлею: auto — сам, коли OBS пропускає кадри; on — завжди; off — ніколи
   channelBirthday: '',    // 🎂 'MM-DD'
@@ -317,6 +318,12 @@ function sanitizeConfig(input, base) {
       c.words = { enabled: W.enabled === true, minutes: Math.min(15, Math.max(1, Math.round(Number(W.minutes) || 5))), cooldown: Math.min(120, Math.max(0, Math.round(Number(W.cooldown ?? 15)) || 0)),
         pos: W.pos === 'left' ? 'left' : 'right', chat: W.chat !== false, autoHint: W.autoHint !== false, extra: Array.isArray(W.extra) ? W.extra.map(String).filter(x => /^[\u0400-\u04ff]{5}$/.test(x)).slice(0, 500) : [],
         stats: Object.fromEntries(Object.entries(st).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), w: +v.w || 0, g: +v.g || 0, at: +v.at || 0 }])) }; }
+    { const P = c.pet && typeof c.pet === 'object' ? c.pet : {};
+      const st = P.stats && typeof P.stats === 'object' ? P.stats : {}, bar = (v, d) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.max(0, Math.min(100, +v)) : d);
+      c.pet = { enabled: P.enabled === true, speed: ['slow', 'normal', 'fast'].includes(P.speed) ? P.speed : 'normal', cooldown: Math.min(600, Math.max(0, Math.round(Number(P.cooldown ?? 60)) || 0)),
+        show: ['care', 'always', 'off'].includes(P.show) ? P.show : 'care', liveOnly: P.liveOnly !== false, chat: P.chat !== false, chatFun: P.chatFun !== false,
+        food: bar(P.food, 80), fun: bar(P.fun, 80), rest: bar(P.rest, 80), sulk: P.sulk === true, at: Number(P.at) || 0, born: Number(P.born) || 0,
+        stats: Object.fromEntries(Object.entries(st).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), f: +v.f || 0, p: +v.p || 0, s: +v.s || 0, at: +v.at || 0 }])) }; }
     c.inboxItems = Array.isArray(c.inboxItems) ? c.inboxItems.filter(x => x && x.id && x.status).slice(0, 80) : [];
     c.modDrops = c.modDrops && typeof c.modDrops === 'object' ? Object.fromEntries(Object.entries(c.modDrops).filter(([k, v]) => /^\w{1,40}$/.test(k) && Number.isFinite(v)).slice(0, 500)) : null;
     c.lookV = 1;
@@ -602,6 +609,7 @@ function publicState() {
     inbox: inboxPublic(),
     duels: duelPublic(),
     words: wordsPublic(),
+    pet: petPublic(),
     coop: coopPublic(),
     tg: tgPublic(),
     voice: voicePublic(),
@@ -748,7 +756,7 @@ function cleanZones(z) {
 const screenFlags = () => ({ style: cfg.cardStyle, font: cfg.cardFont, ...(cfg.cardFont === 'custom' && cfg.customFont ? { fontV: cfg.customFont.v } : {}), season: seasonNow(), ...(cfg.countdownBar ? {} : { noBar: true }), ...(cfg.qrLinks ? {} : { noQr: true }), ...(cfg.avoidZones.length ? { zones: cfg.avoidZones } : {}) });
 // стрімерські дані (Telegram, голосовий помічник) модерам не надсилаємо
 const forMods = s => ({ ...s, tg: null, voice: s.voice ? { subsLive: s.voice.subsLive } : null });
-function broadcastPanels() { const s = publicState(), m = forMods(s); for (const [c, u] of panelClients) sse(c, 'state', u && u.role === 'broadcaster' ? s : m); mascotSync(); preloadSync(); }
+function broadcastPanels() { const s = publicState(), m = forMods(s); for (const [c, u] of panelClients) sse(c, 'state', u && u.role === 'broadcaster' ? s : m); mascotSync(); petSync(); preloadSync(); }
 // ⚡ оверлей заздалегідь вантажить те, що стоїть першим у черзі, щоб воно з'явилось без затримки
 const preloadOf = i => ({ id: i.id, type: i.type, src: i.src || '', shot: i.shot || '', image: i.image || '', embed: i.embed ? { kind: i.embed.kind, id: i.embed.id } : null, direct: !!i.direct, local: !!i.local });
 const preloadList = () => (state.enabled ? state.queue.slice(0, 2).map(preloadOf) : []);
@@ -760,7 +768,7 @@ function preloadSync(res) {
   lastPreload = k; broadcastOverlay('preload', { list });
 }
 // 🌻 стан маскота для оверлею: налаштування + чи «спить» (прийом вимкнено або черга на паузі)
-const mascotState = () => (cfg ? { ...cfg.mascot, enabled: cfg.mascot.enabled && !state.panic, sleep: !state.enabled || state.queuePaused, night: cfg.night, buddies: cfg.buddiesOn, season: seasonNow(), weather: { enabled: cfg.weather.enabled, kind: wx.kind, isDay: wx.isDay } } : { enabled: false });
+const mascotState = () => (cfg ? { ...cfg.mascot, enabled: cfg.mascot.enabled && !state.panic && !(cfg.pet.enabled && cfg.pet.sulk), sleep: !state.enabled || state.queuePaused || petNapping(), night: cfg.night, buddies: cfg.buddiesOn, season: seasonNow(), weather: { enabled: cfg.weather.enabled, kind: wx.kind, isDay: wx.isDay } } : { enabled: false });
 let lastMascot = '';
 function mascotSync(force) {
   const m = mascotState(), k = JSON.stringify(m);
@@ -1431,6 +1439,131 @@ function onWordChat(msg) {
   return true;
 }
 
+// ═════ 🐣 Тамагочі каналу: соняшник голодніє, нудьгує й втомлюється, а чат доглядає за ним командами ═════
+const petLib = require('./lib/pet');
+let petNapUntil = 0, petNapT = null, petLastTick = Date.now(), petComplainAt = 0, petChatAt = 0, petFunAt = 0, petFunGot = 0, petSentKey = '';
+const petLast = new Map();   // login → коли востаннє доглядав (кулдаун)
+const petNapping = () => Date.now() < petNapUntil;
+const petSay = text => (cfg.pet.chat ? botSay(text) : Promise.resolve());
+// чи тануть шкали зараз: за замовчуванням лише під час стріму (якщо статус стріму невідомий — коли прийом дропів увімкнено)
+const petTicking = () => cfg.pet.enabled && (!cfg.pet.liveOnly || (liveSt.checkedAt ? liveSt.live : state.enabled));
+function petTop(n = 10) {
+  return Object.entries(cfg.pet.stats).map(([login, s]) => ({ login, ...s, n: s.f + s.p + s.s })).filter(x => x.n > 0).sort((a, b) => b.n - a.n || b.at - a.at).slice(0, n);
+}
+function petView() {
+  if (!cfg) return null;
+  const P = cfg.pet, top = petTop(1)[0];
+  return { enabled: P.enabled, show: P.show, food: Math.round(P.food), fun: Math.round(P.fun), rest: Math.round(P.rest), sulk: P.sulk, nap: petNapping(), napUntil: petNapUntil,
+    mood: petLib.mood(P), need: petLib.need(P), ticking: petTicking(), corner: cfg.mascot.corner, size: cfg.mascot.size, mascot: cfg.mascot.enabled, gardener: top ? top.name : '' };
+}
+function petPublic() {
+  if (!cfg) return null;
+  const P = cfg.pet;
+  return { ...petView(), speed: P.speed, cooldown: P.cooldown, liveOnly: P.liveOnly, chat: P.chat, chatFun: P.chatFun, canChat: duelCanChat(), top: petTop(10), born: P.born };
+}
+// оверлею — лише коли щось помітно змінилось (шкали округлено до 1%)
+function petSync(force) {
+  const v = petView(), k = JSON.stringify([v.enabled, v.show, v.food, v.fun, v.rest, v.sulk, v.nap, v.corner, v.size, v.mascot]);
+  if (!force && k === petSentKey) return;
+  petSentKey = k; broadcastOverlay('pet', v);
+}
+function petSulk(on) {
+  const P = cfg.pet;
+  if (P.sulk === on) return;
+  P.sulk = on; persistSoon();
+  mascotSync(true);
+  const nm = petLib.need(P);
+  if (on) {
+    broadcastOverlay('petevent', { kind: 'sulk', line: 'Мене всі покинули… 😢' });
+    petSay(`🥺 Соняшник образився й сховався. Поверніть його: !нагодувати, !погратись, !колискова`);
+    chatSystem({ ...chanBy() }, `🥺 Соняшник образився (${nm === 'food' ? 'голодний' : nm === 'fun' ? 'нудьгує' : 'не виспався'}) і сховався з екрана`, { kind: 'alert' });
+  } else {
+    broadcastOverlay('petevent', { kind: 'back', line: 'Я повернувся! Дякую, чате 💛' });
+    petSay('🌻 Соняшник повернувся! Дякую, що доглянули 💛');
+  }
+  broadcastPanels();
+}
+function petTick() {
+  if (!cfg) return;
+  const now = Date.now(), min = Math.min(10, (now - petLastTick) / 60000);   // після сну ПК — не більше 10 хв за раз
+  petLastTick = now;
+  const P = cfg.pet;
+  if (!petTicking()) return petSync();
+  petLib.decay(P, petNapping() ? min * .2 : min, P.speed);
+  if (petNapping()) P.rest = petLib.clamp(P.rest + min * 6);   // поки спить — відпочиває
+  P.at = now;
+  if (!P.sulk && petLib.shouldSulk(P)) petSulk(true);
+  // скаржиться, коли щось на межі (не частіше ніж раз на 8 хв)
+  const nd = petLib.need(P);
+  if (!P.sulk && nd && now - petComplainAt > 8 * 60000) {
+    petComplainAt = now;
+    const line = { food: 'Їсти хочу… напишіть !нагодувати 🥺', fun: 'Нудно… хтось !погратись? 🥺', rest: 'Очі злипаються… заспівайте !колискова 🥱' }[nd];
+    broadcastOverlay('petevent', { kind: 'need', need: nd, line });
+  }
+  petSync(); petPanelsSoon();
+}
+let petPanelT = null, petPanelKey = '';
+function petPanelsSoon() {   // панелям — не частіше, ніж змінюється кожні 5 %
+  const P = cfg.pet, k = [P.food, P.fun, P.rest].map(v => Math.floor(v / 5)).join(',') + P.sulk;
+  if (k === petPanelKey) return; petPanelKey = k;
+  clearTimeout(petPanelT); petPanelT = setTimeout(broadcastPanels, 400);
+}
+setInterval(() => { try { petTick(); } catch (e) { console.error('🐣', e.message); } }, 20000);
+setInterval(() => { if (cfg && cfg.pet.enabled && petTicking()) persistSoon(); }, 5 * 60000);
+
+// догляд: from — глядач з чату або модер з панелі
+function petCare(kind, who) {
+  const P = cfg.pet;
+  if (!P.enabled) throw new UserError('Тамагочі вимкнено (Налаштування дропу → 🎮 Ігри чату)');
+  if (petNapping() && kind !== 'sleep') return { ok: false, why: 'nap' };
+  const r = petLib.care(P, kind);
+  if (!r.ok) {
+    if (r.why === 'full' || r.why === 'awake' || r.why === 'tired' || (kind === 'sleep' && petNapping())) {
+      const line = { full: kind === 'feed' ? 'Я вже наївся! 🫃' : 'Я вже награвся, дякую!', awake: 'Я зовсім не хочу спати!', tired: 'Я такий втомлений… краще !колискова' }[r.why] || 'Я вже сплю… ш-ш';
+      broadcastOverlay('petevent', { kind: 'no', line, name: who.name, color: who.color || '' });
+    }
+    return r;
+  }
+  P.at = Date.now();
+  if (kind === 'sleep') {
+    petNapUntil = Date.now() + 30000; clearTimeout(petNapT);
+    petNapT = setTimeout(() => { petNapUntil = 0; mascotSync(); petSync(true); broadcastOverlay('petevent', { kind: 'wake', line: 'Виспався! 🌞' }); broadcastPanels(); }, 30000);
+    mascotSync();
+  }
+  if (who.login) {
+    const S = P.stats, s = S[who.login] || (S[who.login] = { name: who.name, f: 0, p: 0, s: 0, at: 0 });
+    s.name = who.name; s[kind === 'feed' ? 'f' : kind === 'play' ? 'p' : 's']++; s.at = Date.now();
+    const keys = Object.keys(S); if (keys.length > 2000) keys.sort((a, b) => S[a].at - S[b].at).slice(0, keys.length - 2000).forEach(k => delete S[k]);
+  }
+  broadcastOverlay('petevent', { kind, icon: r.icon, item: r.item, act: r.act || '', line: `${r.line}${kind === 'sleep' ? '' : ', ' + who.name}!`, name: who.name, color: who.color || '' });
+  if (P.sulk && petLib.canReturn(P)) petSulk(false);
+  petSync(true); persistSoon(); broadcastPanels();
+  return { ok: true, ...r };
+}
+function onPetChat(msg) {
+  if (!cfg || !cfg.pet.enabled) return false;
+  const k = petLib.parse(msg.text);
+  const login = msg.login, name = msg.tags['display-name'] || login, now = Date.now();
+  if (!k) {
+    // живий чат теж тішить соняшник: трохи настрою від звичайних повідомлень (до +3 % за хвилину)
+    if (cfg.pet.chatFun && petTicking() && !msg.text.startsWith('!')) {
+      if (now - petFunAt > 60000) { petFunAt = now; petFunGot = 0; }
+      if (petFunGot < 3) { petFunGot += .25; cfg.pet.fun = petLib.clamp(cfg.pet.fun + .25); }
+    }
+    return false;
+  }
+  if (k === 'status') {
+    if (now - petChatAt < 20000) return true; petChatAt = now;
+    const P = cfg.pet, m = petLib.mood(P), top = petTop(3);
+    petSay(`🌻 ${m.face} Ситість ${Math.round(P.food)}% · Настрій ${Math.round(P.fun)}% · Сон ${Math.round(P.rest)}%${P.sulk ? ' · образився й сховався 🥺' : ''}${top.length ? ` · Найкращі садівники: ${top.map((x, i) => `${['🥇', '🥈', '🥉'][i]} ${x.name}`).join(' ')}` : ''} · Догляд: !нагодувати !погратись !колискова`);
+    return true;
+  }
+  if (now - (petLast.get(login) || 0) < cfg.pet.cooldown * 1000) return true;   // кулдаун на глядача — мовчки
+  petLast.set(login, now); if (petLast.size > 3000) petLast.delete(petLast.keys().next().value);
+  try { petCare(k, { login, name, color: hexColor(msg.tags.color) || '' }); } catch {}
+  return true;
+}
+
 // ───────────────────────── App ─────────────────────────
 const app = express();
 app.disable('x-powered-by');
@@ -2056,6 +2189,7 @@ async function onChatMessage(msg) {
   if (!cfg) return;
   if (onDuelChat(msg)) return;   // ⚔️ !дуель, !так, !рейтинг…
   if (onWordChat(msg)) return;   // 🔤 спроба в «Слові дня»
+  if (onPetChat(msg)) return;    // 🐣 !нагодувати, !погратись, !колискова, !маскот
   if (!cfg.chatCommands) return;
   const m = msg.text.trim().match(/^!(drop|dropskip)(?:\s+([\s\S]+))?$/i);
   if (!m) return;
@@ -3328,6 +3462,26 @@ app.post('/api/words/settings', requireUser, (req, res) => {
   if (b.reset === true) W.stats = {};
   persistSoon(); broadcastPanels(); res.json({ ok: true, words: wordsPublic() });
 });
+// 🐣 Тамагочі: догляд з панелі (стрімер і модери), налаштування (стрімер / супер-модер)
+app.post('/api/pet/care', requireUser, (req, res) => {
+  const kind = String((req.body || {}).kind || '');
+  if (!['feed', 'play', 'sleep'].includes(kind)) return res.status(400).json({ error: 'Невідома дія' });
+  try { res.json(petCare(kind, { login: '', name: req.user.name || req.user.login, color: req.user.role === 'broadcaster' ? (cfg.broadcasterColor || '') : userColor(req.user.login) })); }
+  catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
+});
+app.post('/api/pet/settings', requireUser, (req, res) => {
+  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  const b = req.body || {}, P = cfg.pet;
+  if (typeof b.enabled === 'boolean') { P.enabled = b.enabled; if (b.enabled && !P.born) { P.born = Date.now(); Object.assign(P, petLib.fresh()); } if (!b.enabled && P.sulk) { P.sulk = false; } petLastTick = Date.now(); mascotSync(true); }
+  if (['slow', 'normal', 'fast'].includes(b.speed)) P.speed = b.speed;
+  if (b.cooldown != null) P.cooldown = Math.min(600, Math.max(0, Math.round(+b.cooldown || 0)));
+  if (['care', 'always', 'off'].includes(b.show)) P.show = b.show;
+  for (const k of ['liveOnly', 'chat', 'chatFun']) if (typeof b[k] === 'boolean') P[k] = b[k];
+  if (b.refill === true) { Object.assign(P, petLib.fresh(), { food: 100, fun: 100, rest: 100 }); if (P.sulk) petSulk(false); }
+  if (b.reset === true) P.stats = {};
+  if (b.test === true) broadcastOverlay('petevent', { kind: 'show', line: 'Привіт! Я ваш соняшник 🌻' });
+  persistSoon(); petSync(true); broadcastPanels(); res.json({ ok: true, pet: petPublic() });
+});
 app.post('/api/request', requireUser, (req, res) => {
   if (req.user.role !== 'broadcaster') return res.status(403).json({ error: 'Запит може надіслати тільки стрімер' });
   if (Date.now() - lastReqAt < 3000) return res.status(429).json({ error: 'Зачекай пару секунд' });
@@ -4321,6 +4475,7 @@ app.get('/overlay/events', checkKey, (req, res) => {
   sse(res, 'mascot', mascotState());
   sse(res, 'lite', { mode: cfg.liteMode });
   if (wg) sse(res, 'wordsync', wgView()); else sse(res, 'wordpos', { pos: cfg.words.pos });
+  sse(res, 'pet', petView());
   sse(res, 'field', fieldState());
   sse(res, 'goal', goalState());
   preloadSync(res);

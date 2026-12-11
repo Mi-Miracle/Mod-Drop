@@ -23,6 +23,7 @@
 <script src="/assets/scene.js"></script>
 <script src="/assets/duel.js"></script>
 <script src="/assets/words.js"></script>
+<script src="/assets/pet.js"></script>
 <script>
 (() => {
   const qs = new URLSearchParams(location.search);
@@ -49,6 +50,8 @@
   // 🌾 поле стріму, 🧶 ціль-вишивка, 📜 титри
   const scene = MDScene.create(document.getElementById('drawRoot'));
   let mascotCfg = { enabled: false };
+  // 🐣 тамагочі: шкали поруч із маскотом
+  const pet = MDPet.create(document.getElementById('drawRoot'), { mascot: () => (mascotCfg.enabled ? mascot : null) });
   // 🎉 фоловери, підписки, рейди, бітси — тематичні анімації; маскот теж радіє
   const alerts = MDAlerts.layer(document.getElementById('drawRoot'), { mascot: a => { if (mascotCfg.enabled && a.mascot !== false) mascot.react(a.kind, a.kind === 'raid' ? 5000 : 2600); } });
   let current = null, currentKey = null;
@@ -150,8 +153,11 @@
       es.addEventListener('wordhint', e => MDWords.hint(JSON.parse(e.data)));
       es.addEventListener('wordend', e => MDWords.end(JSON.parse(e.data), () => { if (mascotCfg.enabled) mascot.react('cheer', 2500); }));
       es.addEventListener('wordpos', e => MDWords.setPos(JSON.parse(e.data).pos));
+      // 🐣 тамагочі
+      es.addEventListener('pet', e => pet.set(JSON.parse(e.data)));
+      es.addEventListener('petevent', e => pet.event(JSON.parse(e.data)));
     }
-    if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); MDDuel.stop(); MDWords.hide(); } });
+    if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); MDDuel.stop(); MDWords.hide(); pet.hide(); } });
     es.addEventListener('drawremove', e => draw.remove(JSON.parse(e.data).id));
     es.addEventListener('drawclear', e => draw.clear(JSON.parse(e.data).login));
     es.addEventListener('drawsync', e => {

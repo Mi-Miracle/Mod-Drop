@@ -877,6 +877,37 @@
         <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Вгадав</th><th>Спроб</th></tr></thead><tbody id="wcTop"></tbody></table>
       </div>
 
+      <div class="glass card" id="petCfgBox" data-group="duels">
+        <div class="card-title">🐣 Тамагочі каналу <span class="sub">чат доглядає за соняшником</span></div>
+        <div class="hint" style="margin:0 0 12px">У соняшника є три шкали: 🍯 ситість, ⚽ настрій і 🌙 сон. Вони потроху тануть, а глядачі доглядають за ним командами в чаті. Коли щось на межі, маскот скаржиться. Якщо котрась шкала впаде до нуля, соняшник образиться й сховається з екрана, доки чат його не догляне. Працює і з вимкненим маскотом: тоді на стрімі видно тільки картку зі шкалами.</div>
+        <div class="row-switch"><div class="t"><b>Увімкнути тамагочі</b><span>Команди в чаті й картка зі шкалами на оверлеї</span></div><label class="switch"><input type="checkbox" id="pcOn"><span></span></label></div>
+        <div class="pet-live" id="pcLive" hidden>
+          <div class="pet-face" id="pcFace">🙂</div>
+          <div class="pet-bars">
+            <div class="pet-bar" data-k="food"><span>🍯</span><div><i></i></div><b></b></div>
+            <div class="pet-bar" data-k="fun"><span>⚽</span><div><i></i></div><b></b></div>
+            <div class="pet-bar" data-k="rest"><span>🌙</span><div><i></i></div><b></b></div>
+          </div>
+          <div class="pet-st" id="pcSt"></div>
+          <div class="btns pet-btns"><button class="btn ghost" type="button" data-pet="feed">🍯 Нагодувати</button><button class="btn ghost" type="button" data-pet="play">⚽ Погратись</button><button class="btn ghost" type="button" data-pet="sleep">🌙 Вкласти спати</button><button class="btn ghost" type="button" id="pcRefill" title="Заповнити всі шкали до 100 %">✨ Усе на 100 %</button><button class="btn ghost" type="button" id="pcTest" title="Показати картку на оверлеї на кілька секунд">👁 Показати на стрімі</button></div>
+        </div>
+        <div class="row-switch"><div class="t"><b>⏳ Як швидко голодніє</b><span>На «звичайно» без догляду повна шкала спорожніє за 2–4 години</span></div><select class="input" id="pcSpeed" style="width:auto"><option value="slow">повільно</option><option value="normal">звичайно</option><option value="fast">швидко</option></select></div>
+        <div class="row-switch"><div class="t"><b>📺 Тільки під час стріму</b><span>Поза ефіром шкали завмирають, і соняшник не голодує вночі</span></div><label class="switch"><input type="checkbox" id="pcLiveOnly"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🙋 Пауза для глядача</b><span>Як часто один глядач може доглядати</span></div><select class="input" id="pcCd" style="width:auto"></select></div>
+        <div class="row-switch"><div class="t"><b>👁 Картка зі шкалами</b><span>Поруч із маскотом</span></div><select class="input" id="pcShow" style="width:auto"><option value="care">коли доглядають</option><option value="always">завжди</option><option value="off">не показувати</option></select></div>
+        <div class="row-switch"><div class="t"><b>💬 Живий чат тішить</b><span>Звичайні повідомлення в чаті трохи піднімають настрій</span></div><label class="switch"><input type="checkbox" id="pcChatFun"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>✉️ Писати в чат</b><span>Відповідь на <code>!маскот</code>, «образився» і «повернувся» (потрібен доступ до чату, як для дуелей)</span></div><label class="switch"><input type="checkbox" id="pcChat"><span></span></label></div>
+        <div class="section-h" style="margin-top:14px">Команди для глядачів</div>
+        <table class="duel-cmds">
+          <tr><td>!нагодувати</td><td>🍯 ситість (мед, вареник, кавун…)</td></tr>
+          <tr><td>!погратись</td><td>⚽ настрій (трохи втомлює)</td></tr>
+          <tr><td>!колискова</td><td>🌙 сон: соняшник дрімає 30 с</td></tr>
+          <tr><td>!маскот</td><td>стан і найкращі садівники</td></tr>
+        </table>
+        <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">🌻 Найкращі садівники<span style="flex:1"></span><button class="btn ghost" type="button" id="pcReset" style="padding:6px 10px;font-size:12px">Обнулити</button></div>
+        <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Разів</th><th>🍯 / ⚽ / 🌙</th></tr></thead><tbody id="pcTop"></tbody></table>
+      </div>
+
       <div class="glass card diagbox" id="diagBox" data-group="diag">
         <div class="card-title">🩺 Діагностика <span class="sub" id="diagWhen"></span>
           <button class="btn ghost" id="diagRun" style="margin-left:auto;padding:6px 10px;font-size:12px">↻ Перевірити ще раз</button>

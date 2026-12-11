@@ -924,3 +924,17 @@
 .word-row i { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; font-style: normal; font-weight: 800; text-transform: uppercase; background: #3a3542; color: #fff; }
 .word-row i.s1 { background: #d9a400; } .word-row i.s2 { background: #2f9e57; }
 .word-row span { margin-left: 6px; opacity: .8; }
+
+/* 🐣 тамагочі */
+.pet-live { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; padding: 12px 14px; margin: 4px 0 10px; border-radius: 16px; background: rgba(255,197,49,.08); box-shadow: inset 0 0 0 1.5px rgba(255,197,49,.22); }
+.pet-face { font-size: 44px; line-height: 1; grid-row: span 2; }
+.pet-bars { display: grid; gap: 5px; }
+.pet-bar { display: grid; grid-template-columns: 22px 1fr 38px; gap: 6px; align-items: center; font-size: 14px; }
+.pet-bar div { height: 11px; border-radius: 6px; background: rgba(0,0,0,.12); overflow: hidden; }
+.pet-bar i { display: block; height: 100%; border-radius: 6px; transition: width .8s; }
+.pet-bar[data-k=food] i { background: linear-gradient(90deg, #e98d12, #ffc531); } .pet-bar[data-k=fun] i { background: linear-gradient(90deg, #e2456b, #ff8fb0); } .pet-bar[data-k=rest] i { background: linear-gradient(90deg, #3d6fe0, #8ab8ff); }
+.pet-bar.low div { box-shadow: 0 0 0 2px #e0453f; }
+.pet-bar b { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.pet-st { font-size: 12.5px; opacity: .8; }
+.pet-btns { grid-column: 1 / -1; margin-top: 4px; }
+.pet-btns .btn { padding: 7px 10px; font-size: 13px; }

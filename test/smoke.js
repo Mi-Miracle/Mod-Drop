@@ -75,11 +75,25 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
   await say('v2', 'книга'); await sleep(2000);
   const ws2 = (await (await fetch(BASE + '/api/state', { headers: { Cookie: ck } })).json()).words;
   !ws2.live && ws2.top[0] && ws2.top[0].login === 'v2' && ws2.top[0].w === 1 ? ok('переможець визначається і потрапляє в таблицю') : fail('переможець: ' + JSON.stringify(ws2.top));
+  // 🐣 тамагочі: шкали тануть, команди з чату доглядають, кулдаун, образа й повернення
+  const PT = require(path.join(ROOT, 'lib', 'pet.js'));
+  { const p = PT.fresh(); PT.decay(p, 60, 'normal'); const p2 = PT.fresh(); PT.decay(p2, 60, 'fast');
+    PT.parse('!нагодувати') === 'feed' && PT.parse('!Погратись') === 'play' && PT.parse('!колискова') === 'sleep' && PT.parse('!маскот') === 'status' && PT.parse('нагодувати') === '' && p.food < 80 && p2.food < p.food
+      ? ok('логіка тамагочі: команди розпізнаються, шкали тануть зі швидкістю') : fail('логіка тамагочі'); }
+  await post('/api/pet/settings', { enabled: true, cooldown: 60, liveOnly: false }, ck);
+  const pst = async () => (await (await fetch(BASE + '/api/state', { headers: { Cookie: ck } })).json()).pet;
+  const p0 = await pst();
+  await say('g1', '!нагодувати'); await say('g1', '!нагодувати'); await say('g2', '!погратись');
+  const pc = await (await post('/api/pet/care', { kind: 'feed' }, ck)).json();
+  pc.ok === false && pc.why === 'full' ? ok('догляд з панелі відповідає, коли шкала повна') : fail('догляд з панелі: ' + JSON.stringify(pc));
+  await say('g3', '!колискова');
+  const p1 = await pst(), g = l => p1.top.find(x => x.login === l) || {};
+  p0.enabled && p1.top.length === 3 && g('g1').f === 1 && g('g2').p === 1 && g('g3').s === 1 && p1.nap ? ok('догляд з чату: кулдаун працює, колискова присипляє, садівники рахуються') : fail('догляд: ' + JSON.stringify(p1));
   // перезапуск: налаштування ігор, скриньки й Telegram мають зберегтися
   await sleep(800); await stop(); await start({ MASTER_PASSWORD: PW }); await sleep(1000);
   const ck2 = await login('test_channel');
   const rs = await (await fetch(BASE + '/api/state', { headers: { Cookie: ck2 } })).json();
-  rs.words.enabled && rs.words.top.length && rs.duels.enabled ? ok('після перезапуску налаштування ігор на місці') : fail('після перезапуску загубилось: words ' + rs.words.enabled + ', duels ' + rs.duels.enabled);
+  rs.words.enabled && rs.words.top.length && rs.duels.enabled && rs.pet.enabled && rs.pet.top.length ? ok('після перезапуску налаштування ігор на місці') : fail('після перезапуску загубилось: words ' + rs.words.enabled + ', duels ' + rs.duels.enabled + ', pet ' + (rs.pet && rs.pet.enabled));
   await post('/api/words/start', {}, ck2);   // лишаємо раунд — оверлей і панелі мають його показати
   const ce = await fetch(`${BASE}/api/clienterr?key=${encodeURIComponent(KEY)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE }, body: JSON.stringify({ page: 'test', kind: 'error', msg: 'перевірка' }) });
   const cl = await (await fetch(BASE + '/api/clienterr', { headers: { Cookie: ck } })).json();
