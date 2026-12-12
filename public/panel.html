@@ -1316,7 +1316,22 @@
           <div><label class="lbl">Назва</label><input class="input" id="scName" maxlength="24" placeholder="насінинки"></div>
           <div><label class="lbl">Значок</label><input class="input" id="scIcon" maxlength="4" placeholder="🌻"></div>
         </div>
-        <div class="row-switch"><div class="t"><b>За хвилину активності</b><span>Кожному, хто писав у чат за останні 10 хв</span></div><input class="input" type="number" id="scPer" min="0" max="100" style="width:90px"></div>
+        <div class="section-h" style="margin-top:12px">💰 Нарахування</div>
+        <div class="earn">
+          <div class="row-switch"><div class="t"><b>⏱ За перегляд</b><span>Кожні N хвилин кожному глядачу</span></div><div class="earn-in">кожні <input class="input" type="number" id="seEvery" min="1" max="60"> хв по <input class="input" type="number" id="scPer" min="0" max="1000"></div></div>
+          <div class="row-switch"><div class="t"><b>👥 Кому</b><span id="seWhoHint"></span></div><select class="input" id="seWhom" style="width:auto"><option value="all">усім, хто в чаті (і мовчить теж)</option><option value="active">лише тим, хто писав</option></select></div>
+          <div class="row-switch" id="seActRow"><div class="t"><b>Писав за останні</b></div><div class="earn-in"><input class="input" type="number" id="seAct" min="5" max="60"> хв</div></div>
+          <div class="row-switch"><div class="t"><b>💜 Підписникам більше</b><span>Множник для тих, у кого є значок підписника</span></div><select class="input" id="seMult" style="width:auto"><option value="1">×1</option><option value="1.5">×1,5</option><option value="2">×2</option><option value="3">×3</option><option value="5">×5</option></select></div>
+          <div class="row-switch"><div class="t"><b>💬 За повідомлення</b><span>Команди з «!» не рахуються</span></div><div class="earn-in"><input class="input" type="number" id="seMsg" min="0" max="100"> не частіше раз на <input class="input" type="number" id="seGap" min="5" max="600"> с</div></div>
+          <div class="row-switch"><div class="t"><b>👋 Перше повідомлення за стрім</b><span>Разовий бонус за те, що прийшов</span></div><input class="input" type="number" id="seFirst" min="0"></div>
+          <div class="row-switch"><div class="t"><b>💛 За фоловінг</b><span id="seFolHint">Один раз на глядача</span></div><input class="input" type="number" id="seFol" min="0"></div>
+          <div class="row-switch"><div class="t"><b>💙 За підписку</b><span>І за продовження підписки</span></div><input class="input" type="number" id="seSub" min="0"></div>
+          <div class="row-switch"><div class="t"><b>🎁 За подаровану підписку</b><span>Тому, хто дарує, за кожну</span></div><input class="input" type="number" id="seGift" min="0"></div>
+          <div class="row-switch"><div class="t"><b>✨ За кожні 100 бітсів</b></div><input class="input" type="number" id="seBits" min="0"></div>
+          <div class="row-switch"><div class="t"><b>🌻 За рейд</b><span>Стрімеру, який привів рейд</span></div><input class="input" type="number" id="seRaid" min="0"></div>
+        </div>
+        <div class="hint" id="seSt"></div>
+        <div class="btns"><button class="btn primary" type="button" id="seSave">💾 Зберегти нарахування</button></div>
         <div class="row-switch"><div class="t"><b>Лише під час стріму</b><span>Поза ефіром не капає</span></div><label class="switch"><input type="checkbox" id="scLive"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>💬 Відповідати в чаті</b><span>Баланс, топ і покупки (потрібен доступ до чату)</span></div><label class="switch"><input type="checkbox" id="scChat"><span></span></label></div>
         <div class="section-h" style="margin-top:12px">🏆 За перемоги</div>
@@ -1379,7 +1394,8 @@
       <!-- ═════ 💛 Банка Monobank ═════ -->
       <div class="glass card" id="cmdBox" data-group="bot">
         <div class="card-title">🤖 Свої команди <span class="sub">бот відповідає в чат</span></div>
-        <div class="hint" style="margin:0 0 10px">Відповідь пише бот від твого імені (потрібен «🔗 Дати доступ до чату», як для дуелей). Натисни на команду, щоб відкрити всі її налаштування. Модери можуть керувати й з чату: <code>!команда додати !пк Текст</code>.</div>
+        <div class="hint" style="margin:0 0 10px">Відповідь пише бот від твого імені (потрібен «🔗 Дати доступ до чату», як для дуелей) або від окремого акаунта бота. Натисни на команду, щоб відкрити всі її налаштування. Модери можуть керувати й з чату: <code>!команда додати !пк Текст</code>.</div>
+        <div class="bot-acc" id="botAcc"></div>
         <details class="bot-help" id="botHelp">
           <summary class="btn ghost">📖 Довідка: усі команди чату й правила написання</summary>
           <div class="bh-body">
@@ -1390,14 +1406,8 @@
             <div class="section-h">Як писати відповідь</div>
             <ul class="bh-l">
               <li><b>Кілька рядків</b> — кілька варіантів. «Випадковий» бере будь-який, «По черзі» — наступний щоразу, «Усі» — до 3 повідомлень підряд.</li>
-              <li><code>{user}</code> — хто написав; <code>{target}</code> — перше слово після команди (або сам автор): <code>!обійми @нік</code> → «{user} обіймає {target}».</li>
-              <li><code>{args}</code> — увесь текст після команди; <code>{1}</code>…<code>{9}</code> — окремі слова.</li>
-              <li><code>{random:1-100}</code> — випадкове число; <code>{pick:так|ні|можливо}</code> — випадковий варіант; <code>{randomuser}</code> — хтось із тих, хто писав останні 20 хв.</li>
-              <li><code>{count}</code> — скільки разів викликали команду (лічильник: «Смертей: {count}»).</li>
-              <li><code>{seeds}</code> — насінинки автора; <code>{seeds:нік}</code> — чиїсь; <code>{top}</code> — трійка багатіїв.</li>
-              <li><code>{game}</code>, <code>{title}</code>, <code>{uptime}</code>, <code>{time}</code>, <code>{date}</code>, <code>{channel}</code>, <code>{song}</code> — що грає, <code>{queue}</code> — скільки в черзі музики.</li>
-              <li><code>{urlfetch https://…}</code> — вставити текст із сайту (до 400 символів). Лише в командах, які зберіг сам стрімер.</li>
             </ul>
+            <table class="bh-t" id="bhVars"><thead><tr><th>Змінна</th><th>Що підставляє</th></tr></thead><tbody></tbody></table>
             <div class="section-h">Налаштування команди</div>
             <ul class="bh-l">
               <li><b>Хто</b> — усі, підписники, VIP, модери або тільки стрімер. <b>Коли</b> — завжди, лише під час стріму або лише офлайн.</li>
@@ -1412,6 +1422,7 @@
               <li><code>user</code> — <code>{ login, name, mod, vip, sub, owner }</code>; <code>args</code> — слова після команди; <code>text</code> — усе повідомлення; <code>count</code> — лічильник.</li>
               <li><code>store</code> — сховище команди, переживає перезапуск (до 16 КБ); <code>seeds.get(нік)</code>, <code>seeds.add(нік, n)</code> — насінинки (n може бути від'ємним).</li>
               <li><code>random(a, b)</code>, <code>pick([…])</code>, <code>chatters</code>, <code>game</code>, <code>title</code>, <code>live</code>, <code>uptime</code> (хв).</li>
+              <li><b>📎 Скрипт-файлом:</b> у команді натисни «📎 Скрипт з файлу» і вибери <code>.js</code>. Файл лягає в папку <code>data/scripts</code> програми, і його можна далі правити в будь-якому редакторі (VS Code, Блокнот): зміни підхоплюються самі, без перезапуску.</li>
             </ul>
             <pre class="bh-code">// !бонус — раз на добу (пауза для глядача 86400 с)
 const n = random(5, 25);
@@ -1423,14 +1434,47 @@ store[game] = (store[game] || 0) + 1;
 return `💀 Смертей у ${game}: ${store[game]}`;</pre>
           </div>
         </details>
+        <div class="ctr-list" id="ctrList" hidden></div>
+        <div class="btns"><button class="btn ghost" type="button" id="cmdAdd">➕ Команда</button><button class="btn ghost" type="button" id="tplOpen">🧩 Шаблони</button><button class="btn ghost" type="button" id="scrOpen" hidden title="Відкрити папку data/scripts зі скрипт-файлами">📂 Папка скриптів</button><button class="btn primary" type="button" id="cmdSave">💾 Зберегти</button><span class="dim" id="cmdSt"></span></div>
+        <div class="tpl-box" id="tplBox" hidden>
+          <div class="hint" style="margin:0 0 8px">Натисни на шаблон — команда з'явиться в списку вище з готовим текстом. Поправ під себе (посилання, розклад) і натисни «💾 Зберегти».</div>
+          <div class="tpl-grid" id="tplGrid"></div>
+        </div>
         <div class="bot-list" id="cmdList"></div>
-        <div class="btns"><button class="btn ghost" type="button" id="cmdAdd">➕ Команда</button><button class="btn primary" type="button" id="cmdSave">💾 Зберегти</button><span class="dim" id="cmdSt"></span></div>
       </div>
       <div class="glass card" id="timerBox" data-group="bot">
         <div class="card-title">⏰ Повідомлення за таймером <span class="sub">лише під час стріму</span></div>
         <div class="hint" style="margin:0 0 10px">Бот сам пише в чат раз на N хвилин — але лише коли стрім іде і в чаті хтось пише (щоб не говорити в порожнечу). Не частіше одного повідомлення на 2 хвилини.</div>
         <div class="bot-list" id="timerList"></div>
         <div class="btns"><button class="btn ghost" type="button" id="timerAdd">➕ Повідомлення</button><button class="btn primary" type="button" id="timerSave">💾 Зберегти</button></div>
+      </div>
+      <div class="glass card" id="botEvBox" data-group="bot">
+        <div class="card-title">🎉 Події <span class="sub">бот сам відповідає в чат</span></div>
+        <div class="hint" style="margin:0 0 10px">Вітання, подяки за підписки, бітси, рейди й донати. Кілька рядків — бот бере випадковий. Змінні: <code>{user}</code>, <code>{login}</code>, <code>{amount}</code> (сума чи кількість), <code>{months}</code>, <code>{message}</code>, <code>{reward}</code> (скільки насінинок нараховано) і всі звичайні.</div>
+        <div class="ev-list" id="evList"></div>
+        <div class="hint" id="evSt"></div>
+        <div class="btns"><button class="btn primary" type="button" id="evSave">💾 Зберегти події</button></div>
+      </div>
+      <div class="glass card" id="quoteBox" data-group="bot">
+        <div class="card-title">💬 Цитати чату <span class="sub" id="qtCount"></span></div>
+        <div class="hint" style="margin:0 0 10px"><code>!цитата</code> — випадкова, <code>!цитата 5</code> — №5, <code>!цитата знайти слово</code>, <code>!цитата додати текст</code>, <code>!цитата видалити 5</code> (модери). До цитати сама додається гра й дата.</div>
+        <div class="row-switch"><div class="t"><b>Увімкнути цитати</b></div><label class="switch"><input type="checkbox" id="qtOn"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>Хто може додавати</b></div><select class="input" id="qtWho" style="width:auto"><option value="all">усі</option><option value="subs">підписники</option><option value="vip">VIP</option><option value="mods">модери</option><option value="owner">лише стрімер</option></select></div>
+        <form class="copyline" id="qtAddF" autocomplete="off"><input class="input" id="qtAdd" maxlength="300" placeholder="Нова цитата"><button class="btn ghost" type="submit">➕ Додати</button></form>
+        <input class="input" id="qtFind" placeholder="🔎 Пошук у цитатах" style="margin:8px 0">
+        <div class="qt-list" id="qtList"></div>
+        <details class="qt-bulk"><summary class="dim">📥 Додати багато одразу (кожна з нового рядка)</summary><textarea class="input" id="qtBulk" rows="4" placeholder="Перша цитата&#10;Друга цитата"></textarea><div class="btns"><button class="btn ghost" type="button" id="qtBulkGo">📥 Додати всі</button></div></details>
+      </div>
+      <div class="glass card" id="botLogBox" data-group="bot">
+        <div class="card-title">📜 Журнал бота <span class="sub">хто, що і коли викликав</span></div>
+        <div class="bl-sum" id="blSum"></div>
+        <div class="grid2 bl-tops">
+          <div><div class="section-h">🏆 Найпопулярніші команди</div><table class="bh-t" id="blTop"><thead><tr><th>Команда</th><th>Викликів</th><th>🌻 витрачено</th></tr></thead><tbody></tbody></table></div>
+          <div><div class="section-h">🙋 Найактивніші за тиждень</div><table class="bh-t" id="blUsers"><thead><tr><th>Глядач</th><th>Викликів</th><th>🌻</th></tr></thead><tbody></tbody></table></div>
+        </div>
+        <div class="tc-filt bl-filt" id="blFilt"><button type="button" data-f="all" class="on">Усе</button><button type="button" data-f="cmd">🤖 Команди</button><button type="button" data-f="ev">🎉 Події</button><button type="button" data-f="quote">💬 Цитати</button><button type="button" data-f="timer">⏰ Таймери</button></div>
+        <div class="bl-rows" id="blRows"></div>
+        <div class="btns"><button class="btn ghost" type="button" id="blRefresh">↻ Оновити</button><button class="btn ghost" type="button" id="blClear">🗑 Очистити журнал</button></div>
       </div>
       <div class="glass card" id="youngBox" data-group="bot">
         <div class="card-title">🔗 Посилання від нових акаунтів</div>

@@ -11,7 +11,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (/^https?:\/\/(localhost|127\.\d+\.\d+\.\d+)(:\d+)?\//.test(u)) return realFetch(url, opt);   // інші копії програми (спільний стрім) і сама програма
   if (process.env.MOCK_REAL_WEB && /steampowered|steamstatic|anitube|wikipedia|wikimedia|kino-teatr|uakino|itunes|mzstatic/.test(u)) return realFetch(url, opt);   // для скріншотів зі справжніми постерами
   let body = null; try { body = opt.body && typeof opt.body === 'string' ? JSON.parse(opt.body) : null; } catch {}
-  if (u.includes('id.twitch.tv/oauth2/token')) return J({ access_token: 'tok', expires_in: 3600, refresh_token: 'r1' });
+  if (u.includes('id.twitch.tv/oauth2/token')) { const sf = require('path').join(require('os').tmpdir(), 'md-test-scopes.txt'); return J({ access_token: 'tok', expires_in: 3600, refresh_token: 'r1', ...(fs.existsSync(sf) ? { scope: fs.readFileSync(sf, 'utf8').trim().split(/\s+/) } : {}) }); }
   if (u.includes('/helix/streams')) { const l = fs.existsSync(liveFile) ? JSON.parse(fs.readFileSync(liveFile, 'utf8')) : null; return J({ data: l ? [l] : [] }); }
   if (u.includes('/helix/eventsub/subscriptions')) { log('EVS', body.type); return J({ data: [{}] }, 202); }
   if (u.includes('/channel_points/custom_rewards/redemptions')) { log('REDEMPTIONS', m, u.split('?')[1], body); return m === 'GET' ? J({ data: [{ id: 'old1', user_login: 'sleepy', user_name: 'Sleepy', user_input: 'https://i.imgur.com/abc.png поки вас не було', redeemed_at: new Date(Date.now() - 600000).toISOString() }] }) : J({ data: [{}] }); }
@@ -71,6 +71,12 @@ globalThis.fetch = async (url, opt = {}) => {
     const content = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : [{ pubId: 'd1', clientName: 'Старий', message: 'давно', amount: 10, currency: 'UAH', isPublished: true, createdAt: '2026-12-01 10:00:00' }];
     return J({ content, page: 0, size: 20, num: content.length, first: true, last: true, total: content.length });
   }
+  // 🤖 бот пише в чат, оголошення, shoutout, глядачі й фоловери
+  if (u.includes('/helix/chat/messages')) { log('SAY', body && body.sender_id, body && body.message); return J({ data: [{ message_id: 'x' + (++msgId), is_sent: true }] }); }
+  if (u.includes('/helix/chat/announcements')) { log('ANN', (u.match(/moderator_id=(\w+)/) || [])[1], body && body.message); return new Response(null, { status: 204 }); }
+  if (u.includes('/helix/chat/shoutouts')) { log('SO', u.split('?')[1]); return new Response(null, { status: 204 }); }
+  if (u.includes('/helix/chat/chatters')) return J({ data: [{ user_id: '901', user_login: 'quietguy', user_name: 'QuietGuy' }], pagination: {}, total: 1 });
+  if (u.includes('/helix/channels/followers')) return J(u.includes('user_id=') ? { data: [{ user_id: '1', followed_at: new Date(Date.now() - 400 * 86400000).toISOString() }], total: 42 } : { data: [], total: 42 });
   if (u.includes('/helix/users')) {
     // test/security.js може «увійти» іншим акаунтом: логін лежить у тимчасовому файлі
     const lf = require('path').join(require('os').tmpdir(), 'md-test-twlogin.txt'), l = fs.existsSync(lf) ? fs.readFileSync(lf, 'utf8').trim() : '';

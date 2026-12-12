@@ -60,7 +60,8 @@
     $('scOn').onchange = e => save({ enabled: e.target.checked }, e.target.checked ? tr('🌻 Насінинки увімкнено') : tr('Насінинки вимкнено'));
     $('scLive').onchange = e => save({ liveOnly: e.target.checked }, tr('Збережено'));
     $('scChat').onchange = e => save({ chat: e.target.checked }, tr('Збережено'));
-    for (const [id, k] of [['scName', 'name'], ['scIcon', 'icon'], ['scPer', 'perMin']]) $(id).onchange = e => save({ [k]: k === 'perMin' ? +e.target.value : e.target.value }, tr('Збережено'));
+    for (const [id, k] of [['scName', 'name'], ['scIcon', 'icon']]) $(id).onchange = e => save({ [k]: e.target.value }, tr('Збережено'));
+    initEarn(save);
     $('scAdd').onclick = () => { seedShop = seedShop || []; seedShop.push({ title: '', cost: 100, kind: 'fx' }); drawShop(); };
     $('scSave').onclick = () => {
       const win = {}; $$('#scWin input').forEach(i => { win[i.dataset.k] = +i.value; });
@@ -88,7 +89,7 @@
     $('scOn').checked = S.enabled; $('scLive').checked = S.liveOnly; $('scChat').checked = S.chat;
     if (document.activeElement !== $('scName')) $('scName').value = S.name;
     if (document.activeElement !== $('scIcon')) $('scIcon').value = S.icon;
-    if (document.activeElement !== $('scPer')) $('scPer').value = S.perMin;
+    drawEarn(S);
     $('scCol').textContent = S.icon;
     if (!$('scWin').contains(document.activeElement)) $('scWin').innerHTML = Object.entries(S.win).map(([k, v]) => `<label class="seed-w"><span>${WIN_LBL[k] || k}</span><input class="input" type="number" min="0" data-k="${k}" value="${v}" style="width:80px"></label>`).join('');
     if (!seedShop) { seedShop = S.shop.map(x => ({ ...x })); drawShop(); }

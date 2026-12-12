@@ -92,9 +92,11 @@
     ['!вікторина · !хтосказав · !знавці', 'вікторина, «Хто це сказав?», таблиця', 'усі'], ['1–4 / 1–9', 'відповідь у вікторині / хід у хрестиках-нуликах', 'усі'],
     ['!дуель @нік · !так · !ні · !рейтинг · !мій', 'дуелі', 'усі'], ['!слово · !с слово', '«Слово дня»', 'усі'], ['!крокодил · !гра', '«Крокодил» і «Вгадай гру»', 'усі'],
     ['!нагодувати · !погратись · !колискова · !маскот', 'турбота про маскота', 'усі'],
+    ['!цитата · !цитата 5 · !цитата знайти слово', 'випадкова цитата, цитата №5, пошук', 'усі'], ['!цитата додати текст · !цитата видалити 5', 'додати (хто може — у «💬 Цитати») / видалити (модери)', 'модери'],
   ];
   function drawHelp(B) {
     const tb = $('bhBuiltin') && $('bhBuiltin').querySelector('tbody'); if (!tb) return;
+    drawVarsHelp();
     if (!tb.children.length) for (const [c, d, w] of BUILTIN) { const r = tb.insertRow(); r.insertCell().innerHTML = `<code></code>`; r.cells[0].firstChild.textContent = c; r.insertCell().textContent = tr(d); r.insertCell().textContent = tr(w); }
     const to = $('bhOwn').querySelector('tbody'); to.innerHTML = '';
     for (const c of B.cmds) { const r = to.insertRow(); r.insertCell().innerHTML = '<code></code>'; r.cells[0].firstChild.textContent = ['!' + c.name, ...c.aliases.map(a => '!' + a)].join(' · ') + (c.on ? '' : ' (вимк.)'); r.insertCell().textContent = c.desc || c.text.split('\n')[0] || (c.script ? '🧩 скрипт' : ''); r.insertCell().textContent = tr(WHO_TXT[c.who] || c.who) + (c.cost ? ` · ${c.cost} 🌻` : ''); }
@@ -107,6 +109,7 @@
       <div class="ce-body">
         <div class="ce-g2"><label>${tr('Назва й синоніми')}<input class="input b-name" maxlength="160" placeholder="!пк !pc"></label><label>${tr('Опис для довідки й !команди')}<input class="input b-desc" maxlength="120" placeholder="${tr('що робить команда')}"></label></div>
         <label>${tr('Відповідь — кожен рядок окремий варіант')}<textarea class="input b-text" rows="2" maxlength="3000" placeholder="${tr('Мій ПК: {random:1-100}% готовності')}"></textarea></label>
+        ${varsDetails()}
         <div class="ce-g3">
           <label>${tr('Рядки')}<select class="input b-mode">${opts(MODE_OPTS, c.mode || 'random')}</select></label>
           <label>${tr('Хто може')}<select class="input b-who">${opts(WHO_OPTS, c.who || 'all')}</select></label>
@@ -120,6 +123,7 @@
         </div>
         <label>${tr('Слова-тригери (через кому) — відповідати й без «!»')}<input class="input b-kw" maxlength="300" placeholder="${tr('привіт, добрий вечір')}"></label>
         <label>🧩 ${tr('Скрипт (JavaScript)')} <span class="dim">${sc ? tr('необов\'язково — див. довідку') : tr('змінити можна лише на ПК стрімера')}</span><textarea class="input b-script mono" rows="3" spellcheck="false" ${sc ? '' : 'readonly'} placeholder="return 'Привіт, ' + user.name;"></textarea></label>
+        <div class="ce-file">${sc ? `<button class="btn ghost" type="button" data-a="file">📎 ${tr('Скрипт з файлу')}</button><input type="file" accept=".js,text/javascript" class="b-filein" hidden>` : ''}<button class="btn ghost" type="button" data-a="dl" title="${tr('Зберегти скрипт як .js файл')}">⬇️ .js</button><span class="ce-fname dim"></span>${sc ? `<button class="btn ghost" type="button" data-a="unfile" hidden>✕ ${tr('Відв\'язати файл')}</button>` : ''}</div>
         <div class="ce-err" hidden></div>
         <div class="ce-test"><input class="input b-targ" placeholder="${tr('аргументи для перевірки, напр. @нік')}"><button class="btn ghost" type="button" data-a="test">🧪 ${tr('Перевірити')}</button><button class="btn ghost" type="button" data-a="reset" title="${tr('Обнулити лічильник і сховище скрипта')}">↺ ${tr('Лічильник')}</button><button class="btn ghost danger" type="button" data-a="del">🗑 ${tr('Видалити')}</button></div>
         <div class="ce-out" hidden></div>
@@ -128,6 +132,8 @@
     q('.b-name').value = c.name ? '!' + c.name + (c.aliases && c.aliases.length ? ' ' + c.aliases.map(a => '!' + a).join(' ') : '') : '';
     q('.b-desc').value = c.desc || ''; q('.b-text').value = c.text || ''; q('.b-cd').value = c.cd ?? 10; q('.b-ucd').value = c.ucd || 0; q('.b-cost').value = c.cost || 0; q('.b-actN').value = c.actN || 60;
     q('.b-kw').value = (c.kw || []).join(', '); q('.b-script').value = c.script || ''; q('.b-on').checked = c.on !== false;
+    initVarsDetails(r, q('.b-text'));
+    initScriptFile(r, c);
     if (c.err) { q('.ce-err').hidden = false; q('.ce-err').textContent = '⚠️ ' + tr('Помилка скрипта') + ': ' + c.err; }
     const head = () => {
       const names = q('.b-name').value.trim() || tr('нова команда');
@@ -135,7 +141,7 @@
       const tags = [];
       const w = q('.b-who').value; if (w !== 'all') tags.push(WHO_TXT[w]);
       if (+q('.b-cost').value) tags.push(q('.b-cost').value + ' 🌻');
-      if (q('.b-script').value.trim()) tags.push('🧩');
+      if (r.dataset.file) tags.push('📎'); else if (q('.b-script').value.trim()) tags.push('🧩');
       if (q('.b-kw').value.trim()) tags.push('💬');
       if (c.uses) tags.push('× ' + c.uses);
       q('.ce-tags').textContent = tags.join(' · ');
@@ -155,7 +161,7 @@
     const q = s => r.querySelector(s);
     const names = q('.b-name').value.split(/[\s,]+/).map(x => x.replace(/^!+/, '')).filter(Boolean);
     return { was: r.dataset.was, name: names[0], aliases: names.slice(1), desc: q('.b-desc').value, text: q('.b-text').value, mode: q('.b-mode').value, who: q('.b-who').value, when: q('.b-when').value,
-      cd: +q('.b-cd').value, ucd: +q('.b-ucd').value, cost: +q('.b-cost').value, out: q('.b-out').value, act: q('.b-act').value, actN: +q('.b-actN').value, kw: q('.b-kw').value.split(','), script: q('.b-script').value, on: q('.b-on').checked };
+      cd: +q('.b-cd').value, ucd: +q('.b-ucd').value, cost: +q('.b-cost').value, out: q('.b-out').value, act: q('.b-act').value, actN: +q('.b-actN').value, kw: q('.b-kw').value.split(','), script: r.dataset.file ? (r.dataset.inline || '') : q('.b-script').value, file: r.dataset.file || '', on: q('.b-on').checked };
   }
   function timerRow(t) {
     const r = document.createElement('div'); r.className = 'bot-row tm';
@@ -170,19 +176,20 @@
     $('cmdAdd').onclick = () => { const r = cmdRow({ who: 'all', cd: 10 }, true); $('cmdList').prepend(r); r.querySelector('.b-name').focus(); };
     $('timerAdd').onclick = () => $('timerList').appendChild(timerRow({ every: 20, lines: 5 }));
     $('cmdSave').onclick = () => {
-      const cmds = $$('#cmdList .cmd-ed').map(readCmd).filter(c => c.name && (c.text.trim() || c.script.trim()));
+      const cmds = $$('#cmdList .cmd-ed').map(readCmd).filter(c => c.name && (c.text.trim() || c.script.trim() || c.file));
       api('/api/bot', { json: { cmds } }).then(r => { $('cmdSave').classList.remove('pulse'); toast(`💾 ${tr('Команд')}: ${r.bot.cmds.length}`); drawBot({ bot: r.bot }, true); }).catch(e => toast(e.message, true));
     };
     $('timerSave').onclick = () => {
       const timers = $$('#timerList .bot-row').map(r => ({ id: r.dataset.id, text: r.querySelector('.b-text').value, every: +r.querySelector('.b-every').value, lines: +r.querySelector('.b-lines').value, game: r.querySelector('.b-game').value, ann: r.querySelector('.b-ann').checked, on: r.querySelector('.b-on').checked })).filter(t => t.text.trim());
       api('/api/bot', { json: { timers } }).then(r => { toast(`💾 ${tr('Повідомлень')}: ${r.bot.timers.length}`); drawBot({ bot: r.bot }, true); }).catch(e => toast(e.message, true));
     };
+    initBot2();
     const yg = b => api('/api/bot', { json: { young: b } }).then(() => toast(tr('Збережено'))).catch(e => toast(e.message, true));
     $('ygOn').onchange = e => yg({ on: e.target.checked }); $('ygDays').onchange = e => yg({ days: +e.target.value }); $('ygAct').onchange = e => yg({ act: e.target.value });
   }
   function drawBot(s, force) {
     const B = s.bot; if (!B || !$('cmdBox')) return;
-    const key = JSON.stringify([B.cmds.map(c => [c.name, c.text, c.who, c.cd, c.on, c.aliases, c.script, c.err, c.cost, c.kw, c.desc]), B.timers.map(t => [t.id, t.text, t.every, t.lines, t.on, t.ann, t.game])]);
+    const key = JSON.stringify([B.cmds.map(c => [c.name, c.text, c.who, c.cd, c.on, c.aliases, c.script, c.err, c.cost, c.kw, c.desc, c.file, c.fileAt]), B.timers.map(t => [t.id, t.text, t.every, t.lines, t.on, t.ann, t.game])]);
     const editing = $('cmdBox').contains(document.activeElement) || $('timerBox').contains(document.activeElement);
     if (force || (botDraft !== key && !editing)) {
       botDraft = key;
@@ -192,6 +199,7 @@
       $('timerList').innerHTML = ''; B.timers.forEach(t => $('timerList').appendChild(timerRow(t)));
     }
     drawHelp(B);
+    drawBot2(B);
     $('cmdSt').textContent = B.canChat ? '' : '⚠️ ' + tr('бот не може писати: натисни «🔗 Дати доступ до чату» від свого акаунта стрімера');
     $('ygOn').checked = B.young.on; $('ygDays').value = String(B.young.days); $('ygAct').value = B.young.act;
   }

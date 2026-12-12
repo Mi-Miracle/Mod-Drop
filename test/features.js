@@ -70,6 +70,8 @@ function live(url, headers = {}) {
   const KEY = c0.overlayKey;
   // підключений Twitch стрімера з дозволом на нагороди за бали (для замовлення музики за бали)
   c0.bcAuth = { id: '123', login: 'mi_miracle', refresh: 'r1', scopes: ['channel:manage:redemptions'] };
+  // бот може писати в чат від імені стрімера (відповіді видно в журналі заглушки як SAY)
+  c0.chatAuth = { mi_miracle: { id: '123', refresh: 'r1', scopes: ['user:write:chat', 'moderator:read:chatters', 'moderator:read:followers', 'moderator:manage:shoutouts', 'moderator:manage:announcements'] } };
   await new Store(path.join(DATA, 'config.enc')).save(c0, PW);
   await start({ MASTER_PASSWORD: PW });
   for (let i = 0; i < 40 && !ircSock; i++) await sleep(200);
@@ -538,6 +540,117 @@ function live(url, headers = {}) {
     check(m1.error || (m1.bot && m1.bot.cmds.find(c => c.name === 'бонус').script.includes('seeds.add')), 'модер не змінює скрипт');
     say('test_mod', '!команда кулдаун !обійми 42', 'moderator/1'); await sleep(600);
     check((await (await st.get('/api/state')).json()).bot.cmds.find(c => c.name === 'обійми').cd === 42, '!команда кулдаун з чату');
+  }
+
+  // ═════ 🤖 бот v3: змінні, скрипт-файли, лічильники, цитати, події, насінинки, журнал, окремий акаунт ═════
+  {
+    const said = () => calls().split('\n').filter(l => l.startsWith('SAY ')).join('\n');
+    const bal = async l => +(await (await st.post('/api/bot/test', { name: 'бал', arg: l })).json()).out[0];
+    const prev = (await (await st.get('/api/state')).json()).bot.cmds;
+    // змінні: лічильник у перевірці не змінюється, математика, великі літери; глядач не може «вставити» змінну
+    let r = await (await st.post('/api/bot', { cmds: [...prev, { name: 'змінні', text: '{counter:тест+2} {counter:тест} {math:2*(3+4)} {upper:ок} {weekday}', cd: 0 }, { name: 'смерть', text: 'Смертей {counter:смерті+1}', who: 'mods', cd: 0 }, { name: 'фол', text: '{target}: {followage:{target}} · {followers}', cd: 0 }, { name: 'бал', text: '{seeds:{1}}', who: 'owner', cd: 0 }] })).json();
+    check(r.ok, 'команди зі змінними збережено', JSON.stringify(r).slice(0, 200));
+    const v1 = await (await st.post('/api/bot/test', { name: 'змінні' })).json();
+    check(/^2 0 14 ОК \S+/.test(v1.out[0]), '{counter:…+2} у перевірці не зберігається, {math}, {upper}, {weekday}', JSON.stringify(v1));
+    const v2 = await (await st.post('/api/bot/test', { name: 'обійми', arg: '{counter:тест=99}' })).json();
+    check(v2.out[0].includes('(counter:тест=99)') && !(await (await st.get('/api/state')).json()).bot.counters['тест'], 'змінна від глядача не спрацьовує (лише текст)', JSON.stringify(v2));
+    const v3 = await (await st.post('/api/bot/test', { name: 'фол', arg: '@Olena' })).json();
+    check(/^Olena: 1 р\. 1 міс\. · 42$/.test(v3.out[0]), '{followage:{target}} і {followers}', JSON.stringify(v3));
+    say('test_mod', '!смерть', 'moderator/1'); await sleep(500); say('test_mod', '!смерть', 'moderator/1'); await sleep(600);
+    say('viewer1', '!смерть'); await sleep(500);
+    check((await (await st.get('/api/state')).json()).bot.counters['смерті'] === 2, '{counter:смерті+1} з чату рахує (і лише модерам)');
+    check(/SAY 123 Смертей 2/.test(said()), 'бот написав у чат від стрімера', said().slice(-300));
+
+    // 📎 скрипт-файл: завантаження, підхоплення змін у файлі, помилка в синтаксисі
+    const up = await (await st.post('/api/bot/script-file', { file: 'кубик.js', content: 'return "🎲 " + random(7, 7);' })).json();
+    check(up.ok && up.file === 'кубик.js' && fs.existsSync(path.join(DATA, 'scripts', 'кубик.js')), '📎 скрипт-файл лягає в data/scripts');
+    check((await st.post('/api/bot/script-file', { file: 'зле.js', content: 'return (' })).status === 400, 'файл з помилкою не приймається');
+    check((await mod.post('/api/bot/script-file', { file: 'x.js', content: 'return 1' })).status === 403, 'модер скрипт-файл не додає');
+    const cur = (await (await st.get('/api/state')).json()).bot.cmds;
+    r = await (await st.post('/api/bot', { cmds: [...cur, { name: 'кубик2', file: 'кубик.js', cd: 0 }] })).json();
+    const k2 = r.bot.cmds.find(c => c.name === 'кубик2');
+    check(k2 && k2.file === 'кубик.js' && k2.fileCode.includes('random(7, 7)'), 'команда з файлом збережена, код видно в панелі');
+    check((await (await st.post('/api/bot/test', { name: 'кубик2' })).json()).out[0] === '🎲 7', 'команда відповідає зі скрипт-файлу');
+    await sleep(30); fs.writeFileSync(path.join(DATA, 'scripts', 'кубик.js'), 'return "змінено у файлі, " + user.name;');
+    check((await (await st.post('/api/bot/test', { name: 'кубик2' })).json()).out[0] === 'змінено у файлі, mi_miracle', 'зміни у файлі підхоплюються без перезапуску');
+
+    // 💬 цитати
+    say('viewer2', '!цитата додати Глядач не може'); await sleep(500);
+    check(!(await (await st.get('/api/state')).json()).bot.quotes.count, 'глядач не додає цитату (за замовчуванням — модери)');
+    say('test_mod', '!цитата додати Я не помру від цього боса', 'moderator/1'); await sleep(600);
+    const q1 = (await (await st.get('/api/state')).json()).bot.quotes;
+    check(q1.count === 1 && q1.list[0].n === 1 && q1.list[0].text === 'Я не помру від цього боса', 'модер додав цитату з чату');
+    await st.post('/api/quotes', { add: 'Друга цитата' });
+    say('test_mod', '!цитата 1', 'moderator/1'); await sleep(600);
+    check(/SAY 123 💬 #1: «Я не помру від цього боса»/.test(said()), '!цитата 1 — бот пише цитату');
+    say('test_mod', '!цитата знайти друга', 'moderator/1'); await sleep(600);
+    check(/«Друга цитата»/.test(said()), '!цитата знайти');
+
+    // 🎉 події й 🌻 нарахування
+    await st.post('/dev/live', { live: true, viewers: 17, game: 'Hades' });
+    r = await (await st.post('/api/bot', { ev: { first: { on: true, text: 'Привіт, {user}! +{reward}' }, newbie: { on: true, text: 'Вперше тут, {user}!' }, sub: { on: true, text: 'Дякую {user} за {months} міс. (+{reward})' }, bits: { on: true, text: '{user}: {amount} бітсів', min: 50 }, raid: { on: true, text: 'Рейд {user} на {amount}', so: true }, gift: { on: true } } })).json();
+    check(r.bot.ev.first.on && r.bot.ev.raid.so && r.bot.ev.bits.min === 50, 'події бота збережено');
+    const sv = await (await st.post('/api/seeds/settings', { enabled: true, earn: { perMsg: 1, msgGap: 5, perFirst: 3, perSub: 50, perGift: 10, perBits: 10, perRaid: 20, every: 1, whom: 'all', subMult: 2 }, perMin: 2 })).json();
+    check(sv.seeds.earn.perSub === 50 && sv.seeds.earn.whom === 'all' && sv.seeds.earn.subMult === 2, 'налаштування нарахувань збережено');
+    say('newface', 'всім привіт'); await sleep(700);
+    check(/SAY 123 Привіт, newface! \+3/.test(said()) && await bal('newface') >= 4, 'перше повідомлення за стрім: привітання й бонус (+3, +1 за повідомлення)', said().slice(-200));
+    say('newface', 'ще раз'); await sleep(500);
+    check(await bal('newface') === 4, 'за повідомлення — не частіше, ніж раз на 5 с');
+    const n0 = (said().match(/SAY/g) || []).length;
+    ircSock.write(`@badges=;display-name=Newbie;first-msg=1;id=fm1;tmi-sent-ts=${Date.now()};user-id=777 :newbie!newbie@newbie.tmi.twitch.tv PRIVMSG #mi_miracle :я вперше\r\n`); await sleep(3300);
+    check(/SAY 123 Вперше тут, Newbie!/.test(said()), 'новачок на каналі — окреме привітання');
+    ircSock.write(`@badges=subscriber/1;display-name=SubFan;login=subfan;msg-id=resub;msg-param-cumulative-months=7;user-id=301;system-msg=SubFan\\ssubscribed;tmi-sent-ts=${Date.now()} :tmi.twitch.tv USERNOTICE #mi_miracle :люблю\r\n`); await sleep(700);
+    check(/SAY 123 Дякую SubFan за 7 міс\. \(\+50\)/.test(said()) && await bal('subfan') === 50, 'підписка (USERNOTICE): подяка й +50', said().slice(-200));
+    ircSock.write(`@badges=;display-name=Gifter;login=gifter;msg-id=submysterygift;msg-param-mass-gift-count=3;user-id=302;tmi-sent-ts=${Date.now()} :tmi.twitch.tv USERNOTICE #mi_miracle\r\n`);
+    for (let i = 0; i < 3; i++) ircSock.write(`@badges=;display-name=Gifter;login=gifter;msg-id=subgift;msg-param-community-gift-id=777;msg-param-recipient-user-name=r${i};user-id=302;tmi-sent-ts=${Date.now()} :tmi.twitch.tv USERNOTICE #mi_miracle\r\n`);
+    await sleep(800);
+    check(await bal('gifter') === 30 && (said().match(/Gifter дарує 3 підп/g) || []).length === 1, 'подарунок на 3 підписки: одна подяка, +10 за кожну');
+    ircSock.write(`@badges=;bits=100;display-name=Cheery;id=b1;tmi-sent-ts=${Date.now()};user-id=303 :cheery!cheery@cheery.tmi.twitch.tv PRIVMSG #mi_miracle :cheer100 тримай\r\n`); await sleep(700);
+    ircSock.write(`@badges=;bits=10;display-name=Tiny;id=b2;tmi-sent-ts=${Date.now()};user-id=304 :tiny!tiny@tiny.tmi.twitch.tv PRIVMSG #mi_miracle :cheer10\r\n`); await sleep(700);
+    check(/SAY 123 Cheery: 100 бітсів/.test(said()) && !/Tiny: 10 бітсів/.test(said()) && await bal('cheery') >= 10, 'бітси: подяка від 50, +10 за 100 бітсів');
+    ircSock.write(`@badges=;display-name=Raider;login=raider;msg-id=raid;msg-param-login=raider;msg-param-displayName=Raider;msg-param-viewerCount=25;user-id=305;tmi-sent-ts=${Date.now()} :tmi.twitch.tv USERNOTICE #mi_miracle\r\n`); await sleep(900);
+    check(/SAY 123 Рейд Raider на 25/.test(said()) && /SO .*to_broadcaster_id=305/.test(calls()) && await bal('raider') === 20, 'рейд: подяка, shoutout і +20 рейдеру');
+    // за перегляд: глядачі зі списку Twitch теж отримують (quietguy нічого не писав), підписнику — ×2
+    say('subfan', 'я тут', 'subscriber/7'); await sleep(600);
+    const q0 = await bal('quietguy'), sf0 = await bal('subfan');
+    await st.post('/api/seeds/settings', { earn: { every: 1, perFollow: 5 } });
+    for (let i = 0; i < 80 && (await bal('quietguy')) === q0; i++) await sleep(500);
+    const qd = (await bal('quietguy')) - q0, sd = (await bal('subfan')) - sf0;
+    check(qd >= 2 && qd % 2 === 0, 'за перегляд: +2 навіть тим, хто мовчить (список глядачів Twitch)', `${qd}`);
+    check(sd === 2 * qd, 'підписнику за перегляд — ×2', `${sd} / ${qd}`);
+    // фоловер через події Twitch: +5 один раз
+    check((await (await st.get('/api/state')).json()).bot.evNeed === true, 'насінинки за фоловінг вмикають події Twitch');
+    await sleep(1200);
+    for (let i = 0; i < 2; i++) { await fetch('http://127.0.0.1:' + (process.env.MOCK_EVS_PORT || 9911), { method: 'POST', body: JSON.stringify({ type: 'channel.follow', event: { user_login: 'folfan', user_name: 'FolFan', user_id: '306' } }) }).catch(() => {}); await sleep(500); }
+    check(await bal('folfan') === 5, 'фоловер: +5 і лише один раз', String(await bal('folfan')) + ' evOn=' + (await (await st.get('/api/state')).json()).bot.evOn + ' ' + calls().split('\n').filter(l => /^EVS/.test(l)).slice(-3).join(' | '));
+
+    // 📜 журнал
+    const lg = await (await st.get('/api/bot/log')).json();
+    check(lg.rows.some(x => x.k === 'cmd' && x.name === 'смерть') && lg.rows.some(x => x.k === 'ev' && x.name === 'sub') && lg.rows.some(x => x.k === 'quote') && lg.top.some(x => x.name === 'смерть' && x.uses === 2), '📜 журнал: команди, події, цитати й підсумки');
+    check((await mod.get('/api/bot/log')).status === 403, 'звичайний модер журнал не бачить');
+
+    // 🤖 окремий акаунт бота (вхід через Twitch іншим акаунтом)
+    const TW = path.join(os.tmpdir(), 'md-test-twlogin.txt');
+    const a1 = await st.get('/auth/login?bot=1'), loc = a1.headers.get('location') || '';
+    check(/scope=user%3Awrite%3Achat/.test(loc) && /force_verify=true/.test(loc), 'підключення бота просить лише дозволи для чату');
+    const SCF = path.join(os.tmpdir(), 'md-test-scopes.txt');
+    fs.writeFileSync(TW, 'mimibot'); fs.writeFileSync(SCF, 'user:write:chat user:manage:whispers moderator:manage:announcements');
+    const cb = await st.get('/auth/callback?code=c1&state=' + new URL(loc).searchParams.get('state'));
+    fs.unlinkSync(TW); fs.unlinkSync(SCF);
+    const s3 = (await (await st.get('/api/state')).json());
+    check(/msg=/.test(cb.headers.get('location') || '') && s3.bot.acc && s3.bot.acc.login === 'mimibot' && s3.bot.acc.on && (await st.get('/api/bot/log')).status === 200, '🤖 акаунт бота підключено, стрімер лишився в панелі', (cb.headers.get('location') || '') + ' ' + JSON.stringify(s3.bot.acc));
+    say('test_mod', '!цитата 2', 'moderator/1'); await sleep(700);
+    check(/SAY 456 💬 #2/.test(said()), 'тепер відповідає акаунт бота (інший sender_id)', said().slice(-200));
+    ircSock.write(`@badges=;display-name=mimibot;id=bb1;tmi-sent-ts=${Date.now()};user-id=456 :mimibot!mimibot@mimibot.tmi.twitch.tv PRIVMSG #mi_miracle :!смерть\r\n`); await sleep(500);
+    check((await (await st.get('/api/state')).json()).bot.counters['смерті'] === 2, 'повідомлення самого бота не запускають команд');
+    await st.post('/api/bot/acc', { use: false });
+    say('test_mod', '!цитата 1', 'moderator/1'); await sleep(700);
+    check(/SAY 123 💬 #1[^\n]*$/.test(said()), 'вимкнув бота — знову пише стрімер');
+    await st.post('/api/bot/acc', { forget: true });
+    check(!(await (await st.get('/api/state')).json()).bot.acc, 'акаунт бота відв\'язано');
+    await st.post('/dev/live', { live: false });
+    await st.post('/api/seeds/settings', { earn: { perFollow: 0, perMsg: 0, perFirst: 0, perSub: 0, perGift: 0, perBits: 0, perRaid: 0, whom: 'active', subMult: 1 }, perMin: 1 });
+    await st.post('/api/bot', { ev: { first: { on: false }, newbie: { on: false }, sub: { on: false }, bits: { on: false }, raid: { on: false }, gift: { on: false } } });
   }
 
   // ═════ ❓ вікторина: 4 поля замість «|» ═════
