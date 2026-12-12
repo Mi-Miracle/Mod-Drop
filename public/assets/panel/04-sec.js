@@ -182,7 +182,7 @@
     $('secHours').innerHTML = S.fileHoursList.map(h => `<option value="${h}">${h < 24 ? h + ' год' : h / 24 + ' ' + (h === 24 ? 'доба' : 'доби/діб')}</option>`).join('');
     $('secHours').value = String(S.fileHours);
     $('secVaultSt').textContent = tr(S.vault ? '🗄 сейф увімкнено: файли на диску зашифровані' : 'сейф ще не готовий');
-    drawModTfa();
+    drawModTfa(); drawSecExtra();
     $('secSetupLink').innerHTML = S.isLocal ? ': <a href="/setup" target="_blank">відкрити</a>' : '';
   }
   async function loadSec() { try { secS = await api('/api/sec'); drawSec(); } catch (e) { toast(e.message, true); } }
@@ -201,7 +201,7 @@
     drawSec(); e2eDraw();
   }
   function initSec() {
-    loadSec(); initModTfaCfg();
+    loadSec(); initModTfaCfg(); initSecExtra();
     $('secTotpOn').onclick = async () => {
       try {
         const r = await api('/api/sec/totp/begin', { method: 'POST' });
@@ -337,4 +337,48 @@
       if (b.dataset.v === 'required' && !confirm(tr('Вимагати код від усіх модерів? Хто ще не підключив автентифікатор, побачить екран підключення й не зможе нічого надіслати, поки не підключить.'))) return;
       try { secS = (await api('/api/sec/settings', { json: { modTfa: b.dataset.v } })).sec; drawSec(); toast('💾 Збережено'); } catch (e) { toast(e.message, true); }
     };
+  }
+
+  // ═════ 🧱 заблоковані адреси + 🛡 перевірка посилань (вкладка «Безпека») ═════
+  function drawSecExtra() {
+    const S = secS; if (!S) return;
+    $('secLink').checked = S.linkCheck !== false;
+    const L = S.linkList || {};
+    $('secLinkHint').textContent = tr('Посилання з дропів і QR-коди: відомі фішингові сайти й підробки під Twitch, Steam, Discord…') + (L.count ? ` · ${tr('у списках')}: ${L.count.toLocaleString('uk-UA')}` : '');
+    const bl = S.blocked || [];
+    $('secBlkBox').hidden = !bl.length;
+    const ul = $('secBlk'); ul.innerHTML = '';
+    for (const b of bl) {
+      const li = document.createElement('li'); li.innerHTML = '<span class="n"></span><span class="m"></span>';
+      li.querySelector('.n').textContent = b.ip; li.querySelector('.m').textContent = `${b.kind} · ${b.n} ${tr('спроб')} · ${tr('до')} ${new Date(b.until).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`;
+      li.appendChild(btn(tr('Розблокувати'), 'ghost', async () => { try { secS = (await api('/api/sec/unblock', { json: { ip: b.ip } })).sec; drawSec(); } catch (e) { toast(e.message, true); } }));
+      ul.appendChild(li);
+    }
+  }
+  function initSecExtra() {
+    $('secLink').onchange = async e => { try { secS = (await api('/api/sec/settings', { json: { linkCheck: e.target.checked } })).sec; drawSec(); } catch (er) { toast(er.message, true); } };
+  }
+
+  // ═════ 📑 розділи для YouTube (усім: стрімер і модери) ═════
+  let chapList = [];
+  async function loadChapters() {
+    try {
+      chapList = (await api('/api/streams')).list || [];
+      const sel = $('chapSel'), keep = sel.value;
+      sel.innerHTML = chapList.length ? chapList.map((x, i) => `<option value="${i}">${x.live ? '🔴 ' : ''}${new Date(x.start).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' })} · ${esc(x.game || x.title || tr('стрім'))} · ${x.marks} ${tr('міт.')}</option>`).join('') : `<option>${tr('Ще не було стрімів з мітками')}</option>`;
+      if (keep && chapList[keep]) sel.value = keep;
+      drawChapters();
+    } catch {}
+  }
+  function drawChapters() {
+    const x = chapList[+$('chapSel').value];
+    $('chapTxt').value = x && x.marks ? x.text : '';
+    $('chapHint').textContent = !x ? '' : !x.marks ? tr('Міток ще немає') : x.ok ? tr('✅ Готово для YouTube') : tr('YouTube показує розділи, коли їх щонайменше три');
+  }
+  function initChapters() {
+    $('chapSel').onchange = drawChapters;
+    $('chapRe').onclick = loadChapters;
+    $('chapCopy').onclick = () => $('chapTxt').value ? copy($('chapTxt').value) : toast(tr('Поки нічого копіювати'), true);
+    const vt = document.querySelector('#viewTabs [data-v=stream]'); if (vt) vt.addEventListener('click', loadChapters);
+    loadChapters();
   }

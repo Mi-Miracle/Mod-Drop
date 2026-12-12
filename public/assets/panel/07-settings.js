@@ -334,7 +334,7 @@
         $('svSend').disabled = true;
         try {
           const r = await api('/api/quickdrop', { json: { text: t, size: svSize, private: $('svPriv').checked } });
-          toast(sentMsg(r)); $('svText').value = ''; flyFlower();
+          afterSent(r); $('svText').value = ''; flyFlower();
         } catch (e) { toast(e.message, true); } finally { $('svSend').disabled = false; }
       };
       $('svSend').onclick = send;

@@ -92,6 +92,7 @@
     else if (kind === 'gift') { C('harp', v * .7); setTimeout(() => C('bandura', v), 300); setTimeout(() => C('bandura', v * .7), 900); }
     else if (kind === 'raid') { C('sopilka', v); setTimeout(() => C('bandura', v), 450); setTimeout(() => C('sopilka', v * .8), 1100); setTimeout(() => C('bandura', v), 1500); }
     else if (kind === 'bits') { C('bell', v * .6); setTimeout(() => C('harp', v * .6), 350); }
+    else if (kind === 'mono') { C('bell', v * .7); setTimeout(() => C('bandura', v), 300); setTimeout(() => C('harp', v * .6), 700); }
   }
 
   function layer(root, opts = {}) {
@@ -169,6 +170,15 @@
         for (let i = 0; i < 3; i++) { const s = el('div', 'mda-stork'); s.innerHTML = STORK; s.style.top = (500 + i * 64) + 'px'; s.style.setProperty('--t', R(6.5, 8.5) + 's'); s.style.setProperty('--d', (.6 + i * .9) + 's'); s.style.width = R(250, 320) + 'px'; L.appendChild(s); nodes.push(s); }
         rain(36, '', 3000);
         finish(nodes, 10500, cb);
+      },
+      // 💛 донат на банку Monobank: рушник, сума рахується, синьо-жовті пелюстки
+      mono(a, cb) {
+        const span = document.createElement('span'), n = Math.max(1, a.amount || 1);
+        span.append('кидає в банку ', Object.assign(el('span', 'mda-num'), { textContent: '0' }), ' ₴ 💛💙');
+        const w = towel(a.title ? 'На збір · ' + String(a.title).slice(0, 40) : 'Донат на збір', a.name || 'Анонім', span, a.message, n >= 500);
+        countUp(span.querySelector('.mda-num'), n, 1600);
+        rain(Math.min(60, 16 + Math.round(Math.sqrt(n) * 2)), n >= 200 ? 'gold' : '', 2400);
+        finish([w], 6500 + Math.min(3000, (a.message || '').length * 25), cb);
       },
       // 🪙 бітси: золоте насіння падає в кошик
       bits(a, cb) {

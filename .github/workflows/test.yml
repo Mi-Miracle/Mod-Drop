@@ -26,6 +26,8 @@ jobs:
         run: node test/smoke.js
       - name: 🔐 Безпека (друге підтвердження, сейф, шифрування, CSP, зміна пароля, підпис)
         run: TEST_FRESH=1 node test/security.js
+      - name: 🌻 Нові функції (WebSocket, стиснення, відкликання, права, фішинг, ігри, Monobank, ffmpeg)
+        run: TEST_FRESH=1 node test/features.js
 
   # 📦 ModDrop.exe: Node.js + запускач в одному файлі. Збирається на Windows після автотесту
   # і публікується в реліз vX.Y.Z разом з контрольними сумами. Програма бере звідти exe сама.

@@ -2,6 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
+<script src="/assets/live.js"></script>
 <script src="/assets/errlog.js" data-page="panel"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0a10">
@@ -40,6 +41,7 @@
         <div class="alt">
           <a class="btn" id="localBtn" href="/auth/local" hidden>🏠 Увійти як стрімер (цей ПК)</a>
           <div id="devBox" class="dim" hidden>Тестовий вхід: <a href="/auth/dev?login=test_mod">як модер</a></div>
+          <button class="btn ghost" type="button" id="loginLang" style="margin-top:6px">🌐 English</button>
         </div>
         <div class="err" id="loginErr" hidden></div>
       </div>
@@ -102,6 +104,7 @@
       <label class="buddybox" id="buddyBox" hidden title="Твоя квіточка — виростає біля маскота, коли твій дроп на екрані"><span id="buddyIc"></span><select id="myBuddy"></select></label>
       <label class="mycolor" id="myColorBox" hidden title="Твій колір на плашці «від кого»"><input type="color" id="myColor"><button type="button" id="myColorReset" title="Повернути колір з Twitch" hidden>↺</button></label>
       <div class="user" id="userBox"></div>
+      <button class="btn ghost icon" id="palBtn" type="button" title="Швидкий пошук дій (Ctrl+K)">🔎</button>
       <button class="btn ghost icon" id="themeBtn" type="button" title="Тема панелі: полотно чи темна">🧵</button>
       <button class="btn ghost icon" id="uiSndBtn" type="button" title="Тихі звуки інтерфейсу">🔈</button>
       <button class="btn ghost icon" id="langBtn" title="Мова / Language">🌐<span style="font-weight:800;font-size:12px"></span></button>
@@ -126,6 +129,7 @@
       <button class="btn qb" type="button" id="duelBtn" hidden title="Дуель глядачів унизу стріму">⚔️ <span>Дуель</span></button>
       <button class="btn qb" type="button" id="wordBtn" hidden title="Слово дня: чат разом вгадує слово з 5 літер">🔤 <span>Слово</span></button>
       <button class="btn qb" type="button" id="crocBtn" hidden title="Крокодил: соняшник показує загадку з емодзі, чат вгадує">🐊 <span>Крокодил</span></button>
+      <button class="btn qb" type="button" id="guessBtn" hidden title="Вгадай гру: на екрані розмитий скрін гри, чат вгадує назву">🎮 <span>Гра</span></button>
       <button class="btn qb" type="button" id="predBtn" hidden title="Прогноз Twitch на бали каналу">🎲 <span>Прогноз</span></button>
       <button class="btn qb" type="button" id="mascotTgl" hidden title="Показати / сховати маскота-соняшника на стрімі">🌻 <span>Маскот</span></button>
       <button class="btn qb" type="button" id="mascotBtn" hidden title="Маскот-соняшник скаже твій текст на стрімі">💬 <span>Сказати</span></button>
@@ -189,6 +193,23 @@
           <input class="input" id="crocEm" maxlength="40" placeholder="свої емодзі: 🌊🐟" style="width:130px">
           <input class="input" id="crocAn" maxlength="120" placeholder="відповідь (варіанти через |)" style="flex:1;min-width:140px">
           <button class="btn ghost" type="submit">🐊 Загадати</button>
+        </form>
+      </div>
+    </div>
+    <div class="glass predbox" id="guessBox" hidden>
+      <div class="pred-h">🎮 <b>Вгадай гру</b><span class="dim" id="guessSub"></span><span class="sp"></span><button class="btn ghost icon" type="button" id="guessX" title="Сховати">✕</button></div>
+      <div id="guessLive" hidden>
+        <img class="guess-img" id="guessImg" alt="">
+        <div class="croc-mask" id="guessMask"></div>
+        <div class="word-ans">Відповідь: <b id="guessAns" class="word-hid" title="Натисни, щоб побачити">•••</b> <span class="dim">(глядачі не бачать)</span></div>
+        <div class="btns"><button class="btn ghost" type="button" id="guessHint">💡 Підказка</button><button class="btn ghost" type="button" id="guessStop">⏹ Зупинити</button></div>
+      </div>
+      <div id="guessIdle">
+        <div class="btns" style="margin-bottom:8px"><button class="btn primary" type="button" id="guessRand">🎲 Випадкова гра</button></div>
+        <form id="guessForm" autocomplete="off" class="pred-row">
+          <input class="input" id="guessTitle" maxlength="80" placeholder="своя гра: назва як у Steam" style="flex:1;min-width:140px">
+          <input class="input" id="guessAl" maxlength="120" placeholder="ще варіанти: кс | cs" style="flex:1;min-width:120px">
+          <button class="btn ghost" type="submit">🎮 Загадати</button>
         </form>
       </div>
     </div>
@@ -507,6 +528,7 @@
       <button type="button" data-g="coop">🤝 <span>Спільний стрім</span></button>
       <button type="button" data-g="zones">🎨 <span>Вигляд</span></button>
       <button type="button" data-g="keys">⌨️ <span>Кнопки й клавіші</span></button>
+      <button type="button" data-g="mono">💛 <span>Банка</span></button>
       <button type="button" data-g="sec">🔐 <span>Безпека</span></button>
       <button type="button" data-g="log">📊 <span>Журнал</span></button>
       <button type="button" data-g="diag">🩺 <span>Діагностика</span></button>
@@ -528,6 +550,12 @@
             <label class="sv-chk"><input type="checkbox" id="svPriv"> 🔒 Тільки стрімеру</label></div>
           <div class="sv-tpl" id="svTpl"></div>
           <div class="sv-now" id="svNow"></div>
+        </div>
+        <div class="glass card sv-chap" id="chapBox">
+          <div class="card-title">📑 Розділи для YouTube <span class="sub">з міток, кліпів і змін гри</span></div>
+          <div class="pred-row"><select class="input" id="chapSel" style="flex:1"></select><button class="btn ghost" type="button" id="chapRe">🔄</button></div>
+          <textarea class="input" id="chapTxt" rows="6" readonly placeholder="Тут зʼявляться таймкоди, щойно під час стріму поставлять мітки (🔖) чи кліпи"></textarea>
+          <div class="btns" style="margin-top:6px"><button class="btn primary" type="button" id="chapCopy">📋 Копіювати для опису</button><span class="dim" id="chapHint"></span></div>
         </div>
       </div>
       <div class="glass card sv-right">
@@ -615,6 +643,8 @@
       <div class="glass card" id="ownerBox" data-group="main">
         <div class="card-title">⚙️ Основне</div>
         <div class="row-switch"><div class="t"><b>Приймати від модерів</b><span>Вимкни, якщо зараз не до того</span></div><label class="switch"><input type="checkbox" id="enabled"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🎞 Стискати важкі відео з телефона</b><span id="ffSt">HEVC, MOV і великі файли перекодовуються в легкий MP4, а великі PNG — у WebP: швидше стартують і точно грають в OBS</span></div><button class="btn ghost" type="button" id="ffInst" hidden>⬇ Встановити ffmpeg</button><label class="switch"><input type="checkbox" id="ffOn"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>↩ Час, щоб відкликати свій дроп</b><span>Після «Показати» з'являється кнопка «Відкликати». Це не перевірка: дроп ніхто не схвалює, просто кілька секунд, щоб скасувати промах</span></div><select class="input" id="undoSec" style="width:auto"><option value="0">одразу, без відкликання</option><option value="3">3 с</option><option value="5">5 с</option><option value="10">10 с</option></select></div>
         <div class="row-switch"><div class="t"><b>Кулдаун за замовчуванням</b><span>Пауза між надсиланнями для кожного модера</span></div>
           <select class="input" id="defCd" style="width:auto"></select></div>
         <div class="row-switch"><div class="t"><b>💬 Команди в чаті Twitch</b><span class="cmds">Модери пишуть <code>!drop посилання</code> або <code>!drop текст</code>, а <code>!dropskip</code> прибирає з екрана · <span id="chatSt">…</span></span></div><label class="switch"><input type="checkbox" id="chatCmd"><span></span></label></div>
@@ -1031,6 +1061,44 @@
         <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Вгадав</th></tr></thead><tbody id="ccTop"></tbody></table>
       </div>
 
+      <div class="glass card" id="guessCfgBox" data-group="duels">
+        <div class="card-title">🎮 Вгадай гру <span class="sub">розмитий скрін зі Steam</span></div>
+        <div class="hint" style="margin:0 0 12px">На екрані зʼявляється дуже розмитий скрін гри, який поступово проясняється, а чат вгадує назву. Ігри й скріни програма бере зі Steam сама. Запускає модер кнопкою «🎮 Гра» або глядачі командою <code>!гра</code>.</div>
+        <div class="row-switch"><div class="t"><b>Увімкнути гру</b><span>Кнопка «🎮 Гра» у модерів і команда <code>!гра</code></span></div><label class="switch"><input type="checkbox" id="gcOn"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>⏱ Час на гру</b><span>Скрін проясняється до кінця, потім показується назва</span></div><select class="input" id="gcSec" style="width:auto"><option value="45">45 с</option><option value="60">1 хв</option><option value="90">1,5 хв</option><option value="120">2 хв</option><option value="180">3 хв</option></select></div>
+        <div class="row-switch"><div class="t"><b>💬 Писати в чат</b><span>Старт і переможець (потрібен доступ до чату, як для дуелей)</span></div><label class="switch"><input type="checkbox" id="gcChat"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🎲 <code>!гра</code> у чаті</b><span>Хто може сам запустити раунд</span></div><select class="input" id="gcStart" style="width:auto"><option value="all">усі глядачі</option><option value="mods">лише модери</option><option value="off">нікому</option></select></div>
+        <div class="row-switch"><div class="t"><b>⏳ Пауза між раундами</b><span>Для глядачів (модерам не діє)</span></div><select class="input" id="gcGap" style="width:auto"><option value="0">без паузи</option><option value="1">1 хв</option><option value="2">2 хв</option><option value="5">5 хв</option><option value="10">10 хв</option></select></div>
+        <div class="section-h" style="margin-top:14px">Свої ігри</div>
+        <div class="hint" style="margin:0 0 6px"><span id="gcDict"></span>. Кожна гра з нового рядка: <code>Назва як у Steam = як пишуть у чаті | ще варіант</code></div>
+        <textarea class="input" id="gcOwn" rows="3" placeholder="Hollow Knight = холоу найт | хк&#10;Terraria = террарія"></textarea>
+        <div class="row-switch"><div class="t"><b>Тільки мої ігри</b><span>Не брати вбудований список</span></div><label class="switch"><input type="checkbox" id="gcOwnOnly"><span></span></label></div>
+        <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="gcOwnSave">💾 Зберегти ігри</button></div>
+        <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">🏆 Знавці ігор<span style="flex:1"></span><button class="btn ghost" type="button" id="gcReset" style="padding:6px 10px;font-size:12px">Обнулити</button></div>
+        <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Вгадав</th></tr></thead><tbody id="gcTop"></tbody></table>
+      </div>
+
+      <div class="glass card" id="seedCfgBox" data-group="duels">
+        <div class="card-title">🌻 Насінинки <span class="sub">своя валюта каналу</span></div>
+        <div class="hint" style="margin:0 0 12px">Глядачі отримують насінинки за активність у чаті під час стріму й за перемоги в іграх. Витратити їх можна в магазині: <code>!магазин</code>, <code>!купити 1</code>. Баланс — <code>!насінинки</code>, найбагатші — <code>!топ</code>.</div>
+        <div class="row-switch"><div class="t"><b>Увімкнути насінинки</b><span>Нараховувати й приймати команди</span></div><label class="switch"><input type="checkbox" id="scOn"><span></span></label></div>
+        <div class="grid2" style="gap:10px">
+          <div><label class="lbl">Назва</label><input class="input" id="scName" maxlength="24" placeholder="насінинки"></div>
+          <div><label class="lbl">Значок</label><input class="input" id="scIcon" maxlength="4" placeholder="🌻"></div>
+        </div>
+        <div class="row-switch"><div class="t"><b>За хвилину активності</b><span>Кожному, хто писав у чат за останні 10 хв</span></div><input class="input" type="number" id="scPer" min="0" max="100" style="width:90px"></div>
+        <div class="row-switch"><div class="t"><b>Лише під час стріму</b><span>Поза ефіром не капає</span></div><label class="switch"><input type="checkbox" id="scLive"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>💬 Відповідати в чаті</b><span>Баланс, топ і покупки (потрібен доступ до чату)</span></div><label class="switch"><input type="checkbox" id="scChat"><span></span></label></div>
+        <div class="section-h" style="margin-top:12px">🏆 За перемоги</div>
+        <div class="seed-win" id="scWin"></div>
+        <div class="section-h" style="margin-top:12px">🛒 Магазин</div>
+        <div class="seed-shop" id="scShop"></div>
+        <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="scAdd">➕ Товар</button><button class="btn primary" type="button" id="scSave">💾 Зберегти</button></div>
+        <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">💰 Найбагатші<span style="flex:1"></span><button class="btn ghost" type="button" id="scReset" style="padding:6px 10px;font-size:12px">Обнулити всім</button></div>
+        <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th id="scCol">🌻</th></tr></thead><tbody id="scTop"></tbody></table>
+        <form class="copyline" id="scGive" autocomplete="off" style="margin-top:10px"><input class="input" id="scGLogin" placeholder="нік глядача" style="flex:2;min-width:120px"><input class="input" type="number" id="scGN" placeholder="+50 або -20" style="flex:1;min-width:90px"><button class="btn ghost" type="submit">🎁 Нарахувати</button></form>
+      </div>
+
       <div class="glass card" id="petCfgBox" data-group="duels">
         <div class="card-title">🐣 Тамагочі каналу <span class="sub">чат доглядає за соняшником</span></div>
         <div class="hint" style="margin:0 0 12px">У соняшника є три шкали: 🍯 ситість, ⚽ настрій і 🌙 сон. Вони потроху тануть, а глядачі доглядають за ним командами в чаті. Коли щось на межі, маскот скаржиться. Якщо котрась шкала впаде до нуля, соняшник образиться й сховається з екрана, доки чат його не догляне. Працює і з вимкненим маскотом: тоді на стрімі видно тільки картку зі шкалами.</div>
@@ -1078,6 +1146,30 @@
         </div>
       </div>
 
+      <!-- ═════ 💛 Банка Monobank ═════ -->
+      <div class="glass card" id="monoCard" data-group="mono">
+        <div class="card-title">💛 Банка Monobank <span class="sub" id="monoSub"></span></div>
+        <div class="hint" style="margin:0 0 12px">Шкала збору на екрані й сповіщення про кожен донат у банку: імʼя, сума й коментар. Потрібен особистий токен Monobank. Він тільки читає виписку банки (переказати ним гроші неможливо) і зберігається зашифрованим на цьому ПК.</div>
+        <div id="monoConnect">
+          <ol class="mono-steps"><li>Відкрий <a href="https://api.monobank.ua/" target="_blank" rel="noopener">api.monobank.ua</a> і відскануй QR-код застосунком Monobank.</li><li>Скопіюй токен і встав сюди:</li></ol>
+          <form class="copyline" id="monoForm" autocomplete="off"><input class="input" id="monoTok" type="password" placeholder="токен Monobank" data-secret="nocopy"><button class="btn primary" type="submit">🔗 Підключити</button></form>
+          <div class="mono-jars" id="monoJars" hidden></div>
+        </div>
+        <div id="monoOn" hidden>
+          <div class="mono-live"><b id="monoTitle"></b><span id="monoSum"></span><div class="mbar-t"><i id="monoFill"></i></div></div>
+          <div class="row-switch"><div class="t"><b>Увімкнено</b><span id="monoState"></span></div><label class="switch"><input type="checkbox" id="monoEn"><span></span></label></div>
+          <div class="row-switch"><div class="t"><b>📊 Шкала збору на екрані</b><span>Де показувати</span></div><label class="switch"><input type="checkbox" id="monoBarOn"><span></span></label></div>
+          <div class="seg" id="monoPos" style="margin:0 0 10px"><button type="button" data-v="tl">↖</button><button type="button" data-v="top">⬆</button><button type="button" data-v="tr">↗</button><button type="button" data-v="bl">↙</button><button type="button" data-v="br">↘</button></div>
+          <div class="grid2" style="gap:10px"><div><label class="lbl">Назва на екрані</label><input class="input" id="monoLabel" maxlength="60" placeholder="напр.: На дрон для 47-ї"></div><div><label class="lbl">Ціль, ₴</label><input class="input" id="monoGoal" type="number" min="0"></div></div>
+          <div class="row-switch"><div class="t"><b>🎉 Сповіщення про донат</b><span>Рушник з імʼям, сумою й коментарем</span></div><label class="switch"><input type="checkbox" id="monoAl"><span></span></label></div>
+          <div class="row-switch"><div class="t"><b>Мінімальна сума для сповіщення, ₴</b><span>Менші донати лише додаються до шкали</span></div><input class="input" id="monoMin" type="number" min="0" style="width:100px"></div>
+          <div class="row-switch"><div class="t"><b>🗣 Читати коментар голосом</b><span>Тим самим голосом, що й дропи</span></div><label class="switch"><input type="checkbox" id="monoTts"><span></span></label></div>
+          <div class="btns"><button class="btn" type="button" id="monoTest">🧪 Тестовий донат</button><button class="btn ghost" type="button" id="monoJar">🔄 Інша банка</button><button class="btn ghost" type="button" id="monoForget">Відʼєднати</button></div>
+          <div class="section-h" style="margin-top:12px">Останні донати</div>
+          <ul class="sec-list" id="monoRecent"></ul>
+        </div>
+      </div>
+
       <!-- ═════ 🔐 Безпека (тільки стрімер) ═════ -->
       <div class="glass card sec" id="secTfa" data-group="sec">
         <div class="card-title">🔑 Друге підтвердження <span class="sub" id="secTfaSub"></span></div>
@@ -1112,6 +1204,7 @@
         <div class="card-title">📱 Пристрої й входи стрімера</div>
         <div class="row-switch"><div class="t"><b>✈️ Сповіщати в Telegram про вхід з нового пристрою</b><span id="secNotifyHint">Місто, браузер і кнопка «Це не я → вийти скрізь». Приходить у твій чат з ботом (той, що для автобекапу)</span></div><label class="switch"><input type="checkbox" id="secNotify"><span></span></label></div>
         <ul class="sec-list sec-devs" id="secDevList"></ul>
+        <div class="sec-blk" id="secBlkBox" hidden><b>🧱 Заблоковані адреси</b> <span class="dim">(хтось підбирав ключ чи код — годину без доступу)</span><ul class="sec-list" id="secBlk"></ul></div>
         <div class="btns"><button class="btn danger" type="button" id="secKillAll">🚫 Вийти скрізь</button><span class="dim">Усі входи стрімера (і цей теж) перестануть діяти. Модерів не зачепить.</span></div>
       </div>
 
@@ -1130,6 +1223,7 @@
       <div class="glass card sec" id="secFiles" data-group="sec">
         <div class="card-title">🗄 Файли модерів на ПК</div>
         <div class="hint" style="margin:0 0 12px">Картинки, відео, голосові й скріни, які модери кидають з ПК, лежать на диску <b>зашифрованими</b> (як ключі й журнал) і знищуються, коли мине час нижче. <b>Улюблене</b> й те, що зараз на екрані чи в черзі, не видаляються.</div>
+        <div class="row-switch"><div class="t"><b>🛡 Перевіряти посилання</b><span id="secLinkHint">Посилання з дропів і QR-коди: відомі фішингові сайти й підробки під Twitch, Steam, Discord…</span></div><label class="switch"><input type="checkbox" id="secLink"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>Скільки зберігати</b><span id="secVaultSt"></span></div><select class="input" id="secHours" style="width:auto"></select></div>
         <div class="hint" style="margin-top:12px">✍️ <b>Підпис оновлень</b> і 🔁 <b>зміна майстер-пароля</b> — на сторінці налаштувань на цьому ПК<span id="secSetupLink"></span>.</div>
       </div>
@@ -1161,6 +1255,10 @@
 </div></div>
 
 <a class="credit glass" href="https://twitch.tv/mi_miracle" target="_blank" rel="noopener">🌻 створено <b>Mi_Miracle</b><small id="verTxt"></small></a>
+<div class="tour" id="tour" hidden><div class="tour-hole" id="tourHole"></div><div class="glass tour-tip" id="tourTip"><div class="tour-h"><b id="tourT"></b><span class="dim" id="tourN"></span></div><p id="tourD"></p><div class="btns"><button class="btn ghost" type="button" id="tourSkip">Пропустити</button><span style="flex:1"></span><button class="btn ghost" type="button" id="tourBack">← Назад</button><button class="btn primary" type="button" id="tourNext">Далі →</button></div></div></div>
+<div class="glass tour-ask" id="tourAsk" hidden><span class="flower">🌻</span><div><b id="tourHi"></b><div class="btns"><button class="btn primary" type="button" id="tourGo">🧭 Так, покажи</button><button class="btn ghost" type="button" id="tourLater">Потім</button></div></div></div>
+<div class="pal" id="pal" hidden><div class="glass pal-b"><input class="input" id="palIn" placeholder="Що зробити? кліп, паніка, дуель @нік, телеграм…" autocomplete="off" enterkeyhint="go"><ul id="palList"></ul><div class="pal-f dim">↑↓ вибрати · Enter виконати · Esc закрити · Ctrl+K</div></div></div>
+<div class="glass undo-bar" id="undoBar" hidden><span id="undoTxt"></span><button class="btn" type="button" id="undoBtn">↩ Відкликати</button><i id="undoLine"></i></div>
 <div class="glass toast" id="toast"></div>
 <nav class="mbar glass" id="mbar" hidden>
   <span class="mprog" id="mProg"></span>
@@ -1179,6 +1277,7 @@
 <script src="/assets/imgedit.js"></script>
 <script src="/assets/stitch.js"></script>
 <script src="/assets/buddies.js"></script>
+<script src="/assets/i18n-en.js"></script>
 <script src="/assets/panel.js?v={{v}}"></script>
 </body>
 </html>

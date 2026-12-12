@@ -2,6 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
+<script src="/assets/live.js"></script>
 <script src="/assets/errlog.js" data-page="voice"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>🎙 Mod Drop — голосовий помічник</title>
@@ -330,7 +331,7 @@
 
   // ── зв'язок із програмою ──
   function connect() {
-    const es = new EventSource('/voice/events?key=' + encodeURIComponent(KEY));
+    const es = MDLive('/voice/events?key=' + encodeURIComponent(KEY));
     es.onopen = () => $('live').classList.add('on');
     es.addEventListener('cfg', e => applyConf(JSON.parse(e.data)));
     es.addEventListener('listen', () => listen());

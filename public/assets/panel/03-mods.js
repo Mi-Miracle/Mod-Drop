@@ -69,7 +69,7 @@
   // супер-модератор: ті самі налаштування, що в стрімера, але без ключів, людей і особистого вікна
   function initSuperMod() {
     initViews();
-    try { initDuelCfg(); initWordsCfg(); initCrocCfg(); initPetCfg(); } catch (e) { console.warn(e); }
+    try { initDuelCfg(); initWordsCfg(); initCrocCfg(); initGuessCfg(); initPetCfg(); } catch (e) { console.warn(e); }
     MDSecret.enhance($('manage'));
     for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox', 'coopBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
     $('setupLink').hidden = true; $('setupTop').hidden = true;
@@ -150,6 +150,8 @@
           ctl.appendChild(pz);
         }
         ctl.appendChild(btn(m.super ? '⭐ Супер ✓' : '☆ Супер', m.super ? 'sky' : 'ghost', () => modAct(m.login, { super: !m.super }).then(() => toast(m.super ? 'Права супер-модератора знято' : `⭐ @${m.login} — супер-модератор`)), m.super ? 'Супер-модератор: має доступ до налаштувань. Натисни, щоб зняти' : 'Дати доступ до налаштувань стріму (без ключів і керування людьми)'));
+        const P = cfg.perms || {}, nP = Object.keys(P).length, nD = (m.deny || []).length;
+        ctl.appendChild(btn(nD ? `🔑 ${nP - nD}/${nP}` : '🔑 Права', nD ? 'sky' : 'ghost', () => togglePerms(row, m), tr('Що цьому модеру можна')));
         ctl.appendChild(btn('Забрати доступ', 'danger', () => confirm(`Забрати доступ у @${m.login}? Його одразу викине з панелі.`) && modAct(m.login, { status: 'block' })));
       } else {
         ctl.appendChild(btn('Дати доступ', 'sky', () => modAct(m.login, { status: 'allow' })));
@@ -157,6 +159,26 @@
       if (!m.twitchMod) ctl.appendChild(btn('🗑', 'ghost', () => confirm(`Прибрати @${m.login} зі списку?`) && api('/api/mods/' + m.login, { method: 'DELETE' }).catch(er => toast(er.message, true)), 'Прибрати зі списку'));
       box.appendChild(row);
     }
+  }
+  // 🔑 галочки прав модера
+  function togglePerms(row, m) {
+    const old = row.querySelector('.perm-box'); if (old) { old.remove(); return; }
+    const box = document.createElement('div'); box.className = 'perm-box';
+    box.innerHTML = `<div class="dim">${tr('Що можна')} @${esc(m.login)}:</div>`;
+    const deny = new Set(m.deny || []);
+    for (const [k, label] of Object.entries(cfg.perms || {})) {
+      const l = document.createElement('label'); l.className = 'perm-ck';
+      l.innerHTML = '<input type="checkbox"><span></span>'; l.querySelector('span').textContent = tr(label);
+      const c = l.querySelector('input'); c.checked = !deny.has(k);
+      c.onchange = () => { c.checked ? deny.delete(k) : deny.add(k); api(`/api/mods/${encodeURIComponent(m.login)}/perms`, { json: { deny: [...deny] } }).then(r => { m.deny = r.deny; toast(tr('💾 Збережено')); }).catch(er => toast(er.message, true)); };
+      box.appendChild(l);
+    }
+    row.appendChild(box);
+  }
+  // модер: ховаємо кнопки того, що стрімер йому вимкнув (сервер однаково не дасть)
+  function applyDeny(deny) {
+    cfg.deny = deny || [];
+    for (const k of Object.keys(cfg.perms || {})) document.body.classList.toggle('deny-' + k, cfg.deny.includes(k));
   }
   const hasAccess = m => m.status === 'allow' || (m.status !== 'block' && m.twitchMod);
   function btn(txt, cls, fn, title) { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = txt; b.onclick = fn; if (title) b.title = title; return b; }
@@ -175,6 +197,17 @@
   let rehearseOn = false;
   const rehF = () => (rehearseOn ? { rehearsal: 1 } : {});
   const nowBody = () => ({ ...(me.role === 'broadcaster' && $('nowChk').checked ? { now: 1 } : {}), ...($('privChk').checked ? { private: 1 } : {}), ...rehF() });
+  // ↩ після «Показати»: смужка з відліком і кнопкою «Відкликати»; або звичайне повідомлення
+  let undoT = null;
+  function afterSent(r, def) {
+    if (!r || !r.held) return toast(sentMsg(r, def));
+    const bar = $('undoBar'), id = r.item.id, end = Date.now() + r.held * 1000;
+    clearInterval(undoT); bar.hidden = false; bar.classList.remove('gone');
+    $('undoLine').style.animation = 'none'; void $('undoLine').offsetWidth; $('undoLine').style.animation = `undoLine ${r.held}s linear forwards`;
+    const tick = () => { const left = Math.ceil((end - Date.now()) / 1000); $('undoTxt').textContent = left > 0 ? `${tr(r.private ? '🔒 Тільки стрімеру' : '📤 На екран')} ${tr('через')} ${left} ${tr('с')}` : tr('📤 Надсилаю…'); if (left <= 0) { clearInterval(undoT); setTimeout(() => { bar.hidden = true; }, 600); } };
+    tick(); undoT = setInterval(tick, 250);
+    $('undoBtn').onclick = () => { clearInterval(undoT); bar.hidden = true; api('/api/undo', { json: { id } }).then(() => toast('↩ Відкликано — нікуди не пішло')).catch(er => toast(er.message, true)); };
+  }
   const sentMsg = (r, def) => r && r.private ? '🔒 Надіслано тільки стрімеру, на стрім не пішло' : r && r.queued ? `📋 У черзі: №${r.queued}. Покажеться, щойно звільниться екран` : (def || '✅ Вже на стрімі!');
 
   // ═════ свій колір плашки ═════

@@ -68,11 +68,12 @@
       initMascotCfg();
       initInboxCfg();
       initVoiceHelper();
-      initDuelCfg(); initWordsCfg(); initCrocCfg(); initPetCfg();
+      initDuelCfg(); initWordsCfg(); initCrocCfg(); initGuessCfg(); initPetCfg();
       initCoopCfg();
       initRegenKey();
       initTg();
-      initSec();
+      initSec(); initMono(); initFf();
+      $('undoSec').onchange = e => api('/api/settings/undo', { json: { sec: +e.target.value } }).then(() => toast('💾 Збережено')).catch(er => toast(er.message, true));
       $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
       $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
     } else if (me.super) {
@@ -85,6 +86,9 @@
     initPrivOpt();
     initVoice();
     initModChat();
+    initChapters();
+    initPalette(); runShortcut(); initTour();
+    if (me.role === 'mod') applyDeny(cfg.deny);
     initMyTfa();
     initApp();
     initTemplates();
@@ -173,7 +177,7 @@
 
   // ═════ живий стан ═════
   function listen() {
-    const es = new EventSource('/api/events');
+    const es = MDLive('/api/events');
     es.addEventListener('state', e => render(JSON.parse(e.data)));
     es.addEventListener('me', e => setLimits(JSON.parse(e.data)));
     es.addEventListener('mods', e => renderMods(JSON.parse(e.data)));
@@ -198,6 +202,9 @@
     es.addEventListener('drawclear', e => { const l = JSON.parse(e.data).login; for (const [id, d] of dSent) if (!l || d.by.login === l) dSent.delete(id); drawSentLayer(); });
     es.addEventListener('drawsync', e => { dSent.clear(); for (const d of JSON.parse(e.data).list || []) dSent.set(d.id, d); drawSentLayer(); });
     es.addEventListener('reload', () => { toast('Права змінено, оновлюю панель…'); setTimeout(() => location.reload(), 900); });
+    es.addEventListener('dropsent', e => { const d = JSON.parse(e.data); $('undoBar').hidden = true; d.error ? toast(d.error, true) : toast(sentMsg(d, '✅ Показано')); });
+    es.addEventListener('perms', e => { applyDeny(JSON.parse(e.data).deny); toast(tr('🔑 Стрімер змінив твої права')); });
+    es.addEventListener('secalert', e => toast(JSON.parse(e.data).text, true));
     es.addEventListener('kicked', e => { let d = {}; try { d = JSON.parse(e.data); } catch {} location.href = '/?err=' + encodeURIComponent(d.why ? '🔐 Вихід на всіх пристроях (' + d.why + '). Увійди знову' : 'Стрімер закрив тобі доступ'); });
     es.onerror = () => { es.close(); setTimeout(listen, 3000); };
   }
@@ -253,8 +260,9 @@
     try { if (me && me.role === 'broadcaster') drawInboxCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (me && me.role === 'broadcaster') drawTg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (me && me.role === 'broadcaster') drawVoiceHelper(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
+    try { if (me && me.role === 'broadcaster') drawMono(s); } catch (e) { console.warn(e); }
     try { if (me && me.role === 'broadcaster') drawCoopCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
-    try { if (me && (me.role === 'broadcaster' || me.super)) drawDuelCfg(s); drawWordsCfg(s); drawCrocCfg(s); drawPetCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
+    try { if (me && (me.role === 'broadcaster' || me.super)) drawDuelCfg(s); drawWordsCfg(s); drawCrocCfg(s); drawGuessCfg(s); drawPetCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (s.voice && !s.voice.subsLive) { $('subBar').hidden = true; $('subPill').hidden = true; } } catch {}
     $('mascotBtn').hidden = !s.mascotOn;
     // кнопка показати / сховати: стрімеру завжди, модерам — якщо дозволено
@@ -266,6 +274,7 @@
     if (canSet() && mCfg && mCfg.enabled !== !!s.mascotOn) { mCfg.enabled = !!s.mascotOn; drawMascotCfg(); }
     if (canSet()) {
       $('enabled').checked = s.enabled;
+      if (document.activeElement !== $('undoSec')) $('undoSec').value = String(s.undoSec ?? 3);
       if (me.super && $('defCd').value !== String(s.defaultCooldown) && document.activeElement !== $('defCd')) $('defCd').value = String(s.defaultCooldown);
       if (!document.activeElement?.closest?.('#ownerBox')) $('chatCmd').checked = !!s.chatCommands;
       const top = (s.history[0] || {}).id + ':' + s.history.length;

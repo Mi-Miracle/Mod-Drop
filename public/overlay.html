@@ -2,6 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
+<script src="/assets/live.js"></script>
 <script src="/assets/errlog.js" data-page="overlay"></script>
 <title>Mod Drop — overlay</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,6 +26,7 @@
 <script src="/assets/words.js"></script>
 <script src="/assets/pet.js"></script>
 <script src="/assets/croc.js"></script>
+<script src="/assets/guess.js"></script>
 <script>
 (() => {
   const qs = new URLSearchParams(location.search);
@@ -52,6 +54,7 @@
   const scene = MDScene.create(document.getElementById('drawRoot'));
   let mascotCfg = { enabled: false };
   // 🐣 тамагочі: шкали поруч із маскотом
+  const guessG = MDGuess.create(document.getElementById('drawRoot'));
   const croc = MDCroc.create(document.getElementById('drawRoot'), { mascot: () => (mascotCfg.enabled ? mascot : null), cfg: () => mascotCfg });
   const pet = MDPet.create(document.getElementById('drawRoot'), { mascot: () => (mascotCfg.enabled ? mascot : null) });
   // 🎉 фоловери, підписки, рейди, бітси — тематичні анімації; маскот теж радіє
@@ -123,7 +126,7 @@
   addEventListener('obsSourceVisibleChanged', e => { obsVis = !!(e.detail && e.detail.visible); recalc(); });
 
   function connect() {
-    const es = new EventSource((REH ? '/rehearsal/events' : '/overlay/events') + '?key=' + encodeURIComponent(KEY));
+    const es = MDLive((REH ? '/rehearsal/events' : '/overlay/events') + '?key=' + encodeURIComponent(KEY));
     es.addEventListener('show', e => show(JSON.parse(e.data)));
     // 📺 кажемо програмі, чи ми в OBS і чи джерело зараз на стрімі (щоб модери бачили, що дропи дійдуть)
     if (!REH) es.addEventListener('cid', e => { ovCid = JSON.parse(e.data).cid; reportOv(); });
@@ -159,11 +162,17 @@
       es.addEventListener('crocstart', e => croc.start(JSON.parse(e.data)));
       es.addEventListener('crochint', e => croc.hint(JSON.parse(e.data)));
       es.addEventListener('crocend', e => croc.end(JSON.parse(e.data), () => { if (mascotCfg.enabled) mascot.react('cheer', 2500); }));
+      // 🎮 вгадай гру + 🌻 ефекти з магазину насінинок
+      es.addEventListener('guessstart', e => guessG.start(JSON.parse(e.data)));
+      es.addEventListener('guesshint', e => guessG.hint(JSON.parse(e.data)));
+      es.addEventListener('guessend', e => guessG.end(JSON.parse(e.data), () => { if (mascotCfg.enabled) mascot.react('cheer', 2500); }));
+      es.addEventListener('fx', e => MDGuess.fx(JSON.parse(e.data)));
+      es.addEventListener('monobar', e => MDGuess.monoBar(JSON.parse(e.data)));
       // 🐣 тамагочі
       es.addEventListener('pet', e => pet.set(JSON.parse(e.data)));
       es.addEventListener('petevent', e => pet.event(JSON.parse(e.data)));
     }
-    if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); MDDuel.stop(); MDWords.hide(); croc.hide(); pet.hide(); } });
+    if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); MDDuel.stop(); MDWords.hide(); croc.hide(); guessG.hide(); pet.hide(); } });
     es.addEventListener('drawremove', e => draw.remove(JSON.parse(e.data).id));
     es.addEventListener('drawclear', e => draw.clear(JSON.parse(e.data).login));
     es.addEventListener('drawsync', e => {

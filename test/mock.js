@@ -30,6 +30,11 @@ globalThis.fetch = async (url, opt = {}) => {
   }
   // 🎬 пошук постерів: Steam, AniTube (сторінка результатів як на справжньому сайті), Вікіпедія, сам постер
   if (u.includes('store.steampowered.com/api/storesearch')) return J({ items: [{ id: 1145350, name: 'Hades II' }, { id: 1145360, name: 'Hades' }, { id: 9, name: 'Hades Soundtrack' }] });
+  if (u.includes('store.steampowered.com/api/appdetails') && u.includes('filters=screenshots')) { const id = (u.match(/appids=(\d+)/) || [])[1]; return J({ [id]: { data: { screenshots: [1, 2, 3].map(i => ({ path_full: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/ss_${i}.jpg` })) } } }); }
+  // 💛 Monobank (особистий API)
+  if (u.includes('api.monobank.ua/personal/client-info')) return J({ name: 'Мі Міракл', jars: [{ id: 'jarAbc123', sendId: 'jar/xyz', title: 'На дрон', balance: 1250000, goal: 5000000, currencyCode: 980 }] });
+  if (u.includes('api.monobank.ua/personal/statement/')) return J([{ id: 'tx1', time: Math.floor(Date.now() / 1000) - 100, description: 'Від: Олена', comment: 'Тримайтесь!', amount: 20000, balance: 1250000 }]);
+  if (u.includes('api.monobank.ua/personal/webhook')) return J({});
   if (u.includes('store.steampowered.com/api/appdetails')) return J({ 1145350: { data: { release_date: { date: '25 вер. 2025' }, short_description: 'Чарівливе продовження відомого rogue-like. Друге речення.' } } });
   if (u.includes('anitube.in.ua/index.php')) return new Response(`<html><title>Пошук</title><div class="story"><h2><a href="https://anitube.in.ua/14-nar-2-season.html">Наруто: Ураганні хроніки</a></h2><div class="story_c_l"><a href="https://anitube.in.ua/14-nar-2-season.html"><span class="story_post"><img data-src="/uploads/mini/full-news-poster/8/naruto.jpg"></a></span></div></div><a href="/"><img src="/templates/logo.png" alt="AniTube"></a><script src="/cdn-cgi/challenge-platform/x.js"></script></html>`, { status: 200, headers: { 'Content-Type': 'text/html' } });
   if (/wikipedia\.org|itunes\.apple\.com|uakino|kino-teatr/.test(u)) return u.includes('uakino') ? new Response('<html><title>Just a moment...</title></html>', { status: 403 }) : J({ query: { pages: {} }, results: [] });

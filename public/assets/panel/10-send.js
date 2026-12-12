@@ -70,7 +70,7 @@
       let j = {}; try { j = JSON.parse(xhr.responseText); } catch {}
       if (xhr.status === 401) return location.reload();
       if (xhr.status !== 200) return toast(j.error || 'Помилка', true);
-      toast(sentMsg(j)); coopResultToast(j);
+      afterSent(j); if (!j.held) coopResultToast(j);
       flyFlower();
       setTimeout(loadRanks, 400);
       tplSel = null; renderTemplates();

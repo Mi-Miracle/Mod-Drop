@@ -350,7 +350,7 @@
       sub.append(whoEl(e.by), ' · ' + new Date(e.at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }));
       if (VIA[e.via]) { const v = document.createElement('span'); v.className = 'via'; v.textContent = VIA[e.via]; sub.appendChild(v); }
       if (e.note) sub.append(' · 💬 ' + e.note.slice(0, 80));
-      if (e.canReshow) li.appendChild(btn('↻', 'icon', () => api(`/api/log/${e.lid}/reshow`, { json: nowBody() }).then(r => toast(sentMsg(r, '↻ Показано знову'))).catch(er => toast(er.message, true)), 'Показати ще раз'));
+      if (e.canReshow) li.appendChild(btn('↻', 'icon', () => api(`/api/log/${e.lid}/reshow`, { json: nowBody() }).then(r => afterSent(r, '↻ Показано знову')).catch(er => toast(er.message, true)), 'Показати ще раз'));
       list.appendChild(li);
     }
     if (!d.entries.length) list.innerHTML = '<li class="dim">Нічого не знайдено</li>';

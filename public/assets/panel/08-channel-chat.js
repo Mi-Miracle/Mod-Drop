@@ -54,6 +54,7 @@
     const bd = (m.badges || []).map(b => BADGE_IC[b]).filter(Boolean).join('');
     if (bd) { const b = document.createElement('span'); b.className = 'tcm-bd'; b.textContent = bd; body.appendChild(b); }
     const n = document.createElement('b'); n.className = 'tcm-n'; n.textContent = m.name; n.title = tr('Картка глядача'); n.style.color = tcNickColor(m.color, m.login); body.appendChild(n);
+    if (m.evade) body.appendChild(tcEvadeBadge(m.evade));
     const nt = TC.notes[m.login];
     if (nt) { const i = document.createElement('span'); i.className = 'tcm-note'; i.textContent = '📝'; i.title = nt.text + ' — ' + nt.by; body.appendChild(i); }
     row.dataset.text = (m.text || '').toLowerCase();
@@ -183,8 +184,11 @@
     $('tlPollNeed').hidden = !!TC.me.polls; $('tlPollForm').hidden = !TC.me.polls || !TC.canPoll;
     $('tlUnbanSec').hidden = !TC.me.unban;
   }
+  // 🕵️ схожий на забаненого
+  function tcEvadeBadge(like) { const i = document.createElement('span'); i.className = 'tcm-evade'; i.textContent = '🕵️ ≈ @' + like; i.title = tr('Нік дуже схожий на забаненого — можливо, обхід бану'); return i; }
   function onTchat(d) {
     if (!TC.loaded) return;
+    if (d.evade) { const r = $('tcList').querySelector(`.tcm[data-id="${CSS.escape(d.evade.id)}"]`); if (r && !r.querySelector('.tcm-evade')) { r.classList.add('flag'); const n = r.querySelector('.tcm-n'); if (n) n.after(tcEvadeBadge(d.evade.like)); } }
     if (d.clear) $$('#tcList .tcm').forEach(r => r.classList.add('del'));
     if (d.del) { const r = $('tcList').querySelector(`.tcm[data-id="${CSS.escape(d.del)}"]`); if (r) r.classList.add('del'); }
     if (d.ban) $$('#tcList .tcm').forEach(r => { if (r.dataset.login === d.ban.login) r.classList.add('del'); });
@@ -331,7 +335,7 @@
   setInterval(() => { if (TC.poll && TC.poll.status === 'ACTIVE' && svChatTab === 'tools') tcDrawPoll(); }, 1000);
   // 📺 повідомлення глядача — на стрім (як дроп)
   async function tcToScreen(name, text) {
-    try { const r = await api('/api/quickdrop', { json: { text: `💬 ${name}: ${text}`, size: 'm' } }); toast(sentMsg(r)); if (typeof flyFlower === 'function') flyFlower(); }
+    try { const r = await api('/api/quickdrop', { json: { text: `💬 ${name}: ${text}`, size: 'm' } }); afterSent(r); if (typeof flyFlower === 'function') flyFlower(); }
     catch (e) { toast(e.message, true); }
   }
   // 👤 картка глядача

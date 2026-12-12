@@ -135,6 +135,13 @@ const DEFAULTS = () => ({
   coop: null,             // 🤝 спільні дропи з партнерами
   words: null,            // 🔤 слово дня
   croc: null,             // 🐊 крокодил (емодзі-загадки)
+  guess: null,            // 🎮 вгадай гру
+  seeds: null,            // 🌻 насінинки
+  streams: [],            // 📑 стріми з мітками (розділи YouTube)
+  banned: [],             // 🕵️ забанені (ловець обходу бану)
+  undoSec: 3,             // ↩ секунд, щоб відкликати свій дроп (0 — одразу)
+  mono: null,             // 💛 банка Monobank
+  compress: true,         // 🎞 стискати важкі відео з телефона
   pet: null,              // 🐣 тамагочі каналу
   lookV: 0,               // версія одноразових міграцій вигляду
   liteMode: 'auto',       // ⚡ легкий режим оверлею: auto — сам, коли OBS пропускає кадри; on — завжди; off — ніколи
@@ -340,6 +347,19 @@ function sanitizeConfig(input, base) {
         chatStart: ['all', 'mods', 'off'].includes(K.chatStart) ? K.chatStart : 'all', chatGap: Math.min(30, Math.max(0, Math.round(Number(K.chatGap ?? 1)) || 0)), rounds: Math.min(10, Math.max(1, Math.round(Number(K.rounds) || 1))),
         own: crocLib.parseOwn(Array.isArray(K.own) ? K.own.map(x => `${x.emoji} = ${(x.answers || []).join(' | ')}`).join('\n') : ''), ownOnly: K.ownOnly === true,
         stats: Object.fromEntries(Object.entries(st).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), w: +v.w || 0, at: Number(v.at) || 0 }])) }; }
+    { const G = c.guess && typeof c.guess === 'object' ? c.guess : {};
+      const st = G.stats && typeof G.stats === 'object' ? G.stats : {};
+      c.guess = { enabled: G.enabled === true, seconds: Math.min(300, Math.max(30, Math.round(Number(G.seconds) || 90))), chat: G.chat !== false,
+        chatStart: ['all', 'mods', 'off'].includes(G.chatStart) ? G.chatStart : 'mods', chatGap: Math.min(30, Math.max(0, Math.round(Number(G.chatGap ?? 2)) || 0)),
+        own: guessLib.parseOwn(Array.isArray(G.own) ? guessLib.ownText(G.own.filter(x => x && x.title && Array.isArray(x.answers))) : ''), ownOnly: G.ownOnly === true,
+        stats: Object.fromEntries(Object.entries(st).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), w: +v.w || 0, at: Number(v.at) || 0 }])) }; }
+    { const S = c.seeds && typeof c.seeds === 'object' ? c.seeds : {}, W = S.win && typeof S.win === 'object' ? S.win : {};
+      const bal = S.bal && typeof S.bal === 'object' ? S.bal : {}, n = (v, d, max = 10000) => Math.min(max, Math.max(0, Math.round(Number(v ?? d)) || 0));
+      c.seeds = { enabled: S.enabled !== false, name: String(S.name || 'насінинки').replace(/\s+/g, ' ').trim().slice(0, 24) || 'насінинки', icon: String(S.icon || '🌻').slice(0, 4),
+        perMin: n(S.perMin, 1, 100), liveOnly: S.liveOnly !== false, chat: S.chat !== false,
+        win: { duel: n(W.duel, 20), words: n(W.words, 30), croc: n(W.croc, 15), guess: n(W.guess, 25), pet: n(W.pet, 2, 100) },
+        shop: (Array.isArray(S.shop) ? S.shop : SEED_SHOP()).filter(x => x && SHOP_KINDS[x.kind]).slice(0, 12).map(x => ({ title: String(x.title || SHOP_KINDS[x.kind]).replace(/\s+/g, ' ').trim().slice(0, 50), cost: n(x.cost, 100, 1e6), kind: x.kind })),
+        bal: Object.fromEntries(Object.entries(bal).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 5000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), n: Math.max(0, Math.round(+v.n || 0)), at: Number(v.at) || 0 }])) }; }
     { const P = c.pet && typeof c.pet === 'object' ? c.pet : {};
       const st = P.stats && typeof P.stats === 'object' ? P.stats : {}, bar = (v, d) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.max(0, Math.min(100, +v)) : d);
       c.pet = { enabled: P.enabled === true, speed: ['slow', 'normal', 'fast'].includes(P.speed) ? P.speed : 'normal', cooldown: Math.min(600, Math.max(0, Math.round(Number(P.cooldown ?? 60)) || 0)),
@@ -357,6 +377,19 @@ function sanitizeConfig(input, base) {
     .filter(([l, n]) => l && n && typeof n === 'object' && String(n.text || '').trim())
     .map(([l, n]) => [l, { text: String(n.text).trim().slice(0, 400), by: String(n.by || '').slice(0, 25), at: Number(n.at) || Date.now() }]));
   c.quickReplies = (Array.isArray(c.quickReplies) ? c.quickReplies : []).map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 300)).filter(Boolean).slice(0, 30);
+  // 🕵️ забанені назавжди (для ловця обходу бану): лише ніки й час
+  // 📑 останні стріми з мітками (для розділів YouTube)
+  c.streams = (Array.isArray(c.streams) ? c.streams : []).filter(x => x && Number(x.start)).slice(-15).map(x => ({ start: Number(x.start), end: Number(x.end) || 0, title: String(x.title || '').slice(0, 140), game: String(x.game || '').slice(0, 80),
+    marks: (Array.isArray(x.marks) ? x.marks : []).filter(m => m && Number.isFinite(+m.t)).slice(0, 200).map(m => ({ t: Math.max(0, Math.round(+m.t)), label: String(m.label || '').slice(0, 100), by: String(m.by || '').slice(0, 40), kind: String(m.kind || 'mark').slice(0, 10) })) }));
+  { const M = c.mono && typeof c.mono === 'object' ? c.mono : {};
+    c.mono = { enabled: M.enabled === true, token: typeof M.token === 'string' ? M.token.trim().slice(0, 100) : '', jarId: String(M.jarId || '').slice(0, 80), title: String(M.title || '').slice(0, 80),
+      goal: Math.max(0, Math.round(Number(M.goal) || 0)), balance: Math.max(0, Math.round(Number(M.balance) || 0)), bar: M.bar !== false, pos: ['tl', 'tr', 'bl', 'br', 'top'].includes(M.pos) ? M.pos : 'tl',
+      alerts: M.alerts !== false, min: Math.max(0, Math.round(Number(M.min) || 0)), tts: M.tts === true, label: String(M.label || '').slice(0, 60),
+      last: Number(M.last) || 0, seen: (Array.isArray(M.seen) ? M.seen : []).map(String).slice(-200), hook: String(M.hook || '').slice(0, 40),
+      recent: (Array.isArray(M.recent) ? M.recent : []).slice(0, 20).map(d => ({ name: String(d.name || '').slice(0, 40), amount: Math.round(+d.amount || 0), comment: String(d.comment || '').slice(0, 300), at: Number(d.at) || 0 })) }; }
+  c.compress = c.compress !== false;
+  c.undoSec = [0, 3, 5, 10].includes(Number(c.undoSec)) ? Number(c.undoSec) : 3;
+  c.banned = (Array.isArray(c.banned) ? c.banned : []).filter(b => b && /^[a-z0-9_]{2,25}$/.test(b.login || '')).slice(-500).map(b => ({ login: b.login, at: Number(b.at) || 0 }));
   c.flagWords = [...new Set((Array.isArray(c.flagWords) ? c.flagWords : []).map(t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40)).filter(t => t.length >= 2))].slice(0, 150);
   c.banReasons = (Array.isArray(c.banReasons) ? c.banReasons : []).map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).slice(0, 20);
   c.pollTemplates = (Array.isArray(c.pollTemplates) ? c.pollTemplates : []).filter(t => t && typeof t === 'object').slice(0, 20)
@@ -393,6 +426,7 @@ function sanitizeSec(x) {
     // 🔐 код для модерів: за замовчуванням вимкнено (лише Twitch); змінюється тільки, коли стрімер сам вибере
     modTfa: s.modTfaSet === true && ['off', 'optional', 'required'].includes(s.modTfa) ? s.modTfa : 'off',
     modTfaSet: s.modTfaSet === true,
+    linkCheck: s.linkCheck !== false,
     kill: (Array.isArray(s.kill) ? s.kill : []).filter(k => k && /^[0-9a-f]{64}$/.test(k.h || '') && Number(k.exp) > Date.now()).slice(-20).map(k => ({ h: k.h, exp: Number(k.exp) })),
     fileKey: typeof s.fileKey === 'string' && Buffer.from(s.fileKey, 'base64').length === 32 ? s.fileKey : crypto.randomBytes(32).toString('base64'),
     fileHours: FILE_HOURS.includes(Number(s.fileHours)) ? Number(s.fileHours) : 24,
@@ -401,6 +435,14 @@ function sanitizeSec(x) {
 }
 
 const STATUSES = ['default', 'allow', 'block'];
+// 🌻 магазин насінинок: що глядач може «купити» командою !купити N
+const SHOP_KINDS = { fx: '🌻 Соняшниковий дощ на екрані', mascot: '💬 Маскот скаже твій текст', pet: '🍪 Нагодувати тамагочі', hearts: '💛 Серця на весь екран' };
+const SEED_SHOP = () => [{ title: '🌻 Соняшниковий дощ', cost: 100, kind: 'fx' }, { title: '💬 Маскот скаже твоє', cost: 150, kind: 'mascot' }, { title: '🍪 Нагодувати тамагочі', cost: 30, kind: 'pet' }, { title: '💛 Серця', cost: 60, kind: 'hearts' }];
+const guessLib = require('./lib/guessgame');
+// 🔑 права модерів: за замовчуванням дозволено все; стрімер знімає галочки
+const PERMS = { video: '🎬 Відео й аудіо', clip: '✂️ Кліп, мітка, скрін, повтор', draw: '✏️ Малювання', mascot: '🌻 Маскот', games: '🎮 Ігри чату', polls: '🗳 Голосування й прогнози', ban: '⛔ Бан, тайм-аут, режими чату', panic: '🚨 Паніка' };
+function can(user, perm) { if (!user || user.role === 'broadcaster') return true; const U = cfg.users[user.login]; return !(U && U.deny && U.deny.includes(perm)); }
+const needPerm = perm => (req, res, next) => (can(req.user, perm) ? next() : res.status(403).json({ error: '🔑 Стрімер вимкнув тобі це: ' + PERMS[perm].replace(/^\S+\s/, '') }));
 const TYPES = ['image', 'gif', 'video', 'audio', 'text', 'article'];
 const SOUND_NAMES = ['bandura', 'sopilka', 'chime', 'ping', 'pop', 'harp', 'bell', 'alert'];
 function sanitizeUsers(u) {
@@ -420,6 +462,7 @@ function sanitizeUsers(u) {
       // 🔐 свій автентифікатор модера (секрет — лише в зашифрованих налаштуваннях, у браузер не йде)
       tfa: v.tfa && typeof v.tfa === 'object' && /^[A-Z2-7]{16,64}$/.test(v.tfa.secret || '') ? { secret: v.tfa.secret, on: v.tfa.on === true, last: Number.isFinite(+v.tfa.last) ? +v.tfa.last : -1, at: Number(v.tfa.at) || 0, recovery: (Array.isArray(v.tfa.recovery) ? v.tfa.recovery : []).filter(h => /^[0-9a-f]{64}$/.test(h || '')).slice(0, 10) } : null,
       tgen: Math.max(0, Math.round(Number(v.tgen) || 0)),
+      deny: (Array.isArray(v.deny) ? v.deny : []).filter(p => PERMS[p]).slice(0, 20),   // 🔑 що стрімер заборонив цьому модеру
     };
   }
   return out;
@@ -648,7 +691,7 @@ function sse(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.string
 function broadcastOverlay(event, data) { for (const c of overlayClients) sse(c, event, data); }
 function publicState() {
   return {
-    enabled: state.enabled, current: state.current, history: state.history, overlays: overlayClients.size, overlay: overlayStatus(),
+    enabled: state.enabled, undoSec: cfg ? cfg.undoSec : 0, current: state.current, history: state.history, overlays: overlayClients.size, overlay: overlayStatus(),
     favorites: cfg ? cfg.favorites : [], notify: cfg ? cfg.notify : null, filterRu: cfg ? cfg.filterRu : true,
     queue: state.queue.map(q => ({ id: q.id, qid: q.qid, type: q.type, by: q.by, label: itemLabel(q), duration: q.duration, queuedAt: q.queuedAt })),
     queuePaused: state.queuePaused,
@@ -662,6 +705,9 @@ function publicState() {
     duels: duelPublic(),
     words: wordsPublic(),
     croc: crocPublic(),
+    guess: guessPublic(),
+    mono: cfg ? monoPublicCfg() : null,
+    seeds: seedsPublic(),
     pet: petPublic(),
     coop: coopPublic(),
     tg: tgPublic(),
@@ -1372,6 +1418,7 @@ function duelFinish(r) {
   const [rw, rl, d] = duelLib.elo(sw.r, sl.r, true);
   Object.assign(sw, { name: W.name, w: sw.w + 1, streak: sw.streak + 1, r: rw, at: Date.now() }); sw.best = Math.max(sw.best, sw.streak);
   Object.assign(sl, { name: L.name, l: sl.l + 1, streak: 0, r: rl, at: Date.now() });
+  seedsAdd(W, cfg.seeds.win.duel, 'duel');
   // не більше 2000 бійців у таблиці: прибираємо найдавніших
   const keys = Object.keys(S); if (keys.length > 2000) keys.sort((a, b) => (S[a].at || 0) - (S[b].at || 0)).slice(0, keys.length - 2000).forEach(k => delete S[k]);
   persistSoon();
@@ -1416,7 +1463,9 @@ function coopPublic() {
 }
 function coopAuth(req) {
   const t = String(req.headers['x-coop-token'] || '');
-  return t.length >= 20 ? coopPeers().find(p => p.myToken.length === t.length && crypto.timingSafeEqual(Buffer.from(p.myToken), Buffer.from(t))) || null : null;
+  const p = t.length >= 20 ? coopPeers().find(x => x.myToken.length === t.length && crypto.timingSafeEqual(Buffer.from(x.myToken), Buffer.from(t))) || null : null;
+  if (!p) guardFail(req, 'coop');
+  return p;
 }
 async function coopCall(peer, pathq, body, ms = 10000) {
   let r;
@@ -1521,6 +1570,7 @@ function wordEnd(winner) {
   clearTimeout(wg.timer); clearTimeout(wg.hintT);
   const r = wg; wg = null;
   if (winner) {
+    seedsAdd(winner, cfg.seeds.win.words, 'words');
     const S = cfg.words.stats, s = S[winner.login] || (S[winner.login] = { name: winner.name, w: 0, g: 0 });
     s.name = winner.name; s.w++; s.at = Date.now();
     const keys = Object.keys(S); if (keys.length > 2000) keys.sort((a, b) => (S[a].at || 0) - (S[b].at || 0)).slice(0, keys.length - 2000).forEach(k => delete S[k]);
@@ -1631,6 +1681,7 @@ function crocEnd(winner) {
   crocClear();
   const r = cg; cg = null; cgLastEnd = Date.now();
   if (winner) {
+    seedsAdd(winner, cfg.seeds.win.croc, 'croc');
     const S = cfg.croc.stats, s = S[winner.login] || (S[winner.login] = { name: winner.name, w: 0 });
     s.name = winner.name; s.w++; s.at = Date.now();
     const keys = Object.keys(S); if (keys.length > 2000) keys.sort((a, b) => (S[a].at || 0) - (S[b].at || 0)).slice(0, keys.length - 2000).forEach(k => delete S[k]);
@@ -1679,6 +1730,170 @@ function onCrocChat(msg) {
   if (crocLib.check(t, cg.q.answers)) { crocEnd({ login: msg.login, name, color: hexColor(msg.tags.color) || '' }); return true; }
   return false;   // звичайне повідомлення — нехай іде далі (у чат, !drop тощо)
 }
+
+// ═════ 🎮 «Вгадай гру»: на екрані розмитий скрін гри зі Steam, він поступово проясняється, чат вгадує назву ═════
+let gx = null, gxLastEnd = 0, gxInfoAt = 0, gxTopAt = 0;
+const guessSay = text => (cfg.guess.chat ? botSay(text) : Promise.resolve());
+const guessPool = () => (cfg.guess.ownOnly && cfg.guess.own.length ? cfg.guess.own : [...guessLib.GAMES, ...cfg.guess.own]);
+function gxView(full) {
+  if (!gx) return null;
+  return { img: gx.img, endsAt: gx.endsAt, startedAt: gx.startedAt, mask: crocLib.mask(gx.game.title, gx.hint), hint: gx.hint, tries: gx.tries, by: gx.by, ...(full ? { answer: gx.game.title } : {}) };
+}
+function guessPublic() {
+  if (!cfg) return null;
+  const G = cfg.guess;
+  return { enabled: G.enabled, seconds: G.seconds, chat: G.chat, chatStart: G.chatStart, chatGap: G.chatGap, ownOnly: G.ownOnly, canChat: duelCanChat(), own: guessLib.ownText(G.own), ownCount: G.own.length, dict: guessLib.GAMES.length,
+    live: gxView(true), loading: !!gxLoading, top: Object.entries(G.stats).filter(([, x]) => x.w > 0).map(([login, x]) => ({ login, ...x })).sort((a, b) => b.w - a.w || b.at - a.at).slice(0, 10) };
+}
+let gxLoading = false, gxRecent = [];
+async function guessShot(title) {
+  const items = await posters.steamSearch(title);
+  const it = items[0]; if (!it) throw new UserError(`Steam не знайшов «${title}»`);
+  const inf = await posters.steamShots(it.info.steam);
+  const shots = inf.filter(u => !gxRecent.includes(u));
+  if (!shots.length) throw new UserError(`У Steam немає скрінів «${title}»`);
+  return shots[Math.floor(Math.random() * shots.length)];
+}
+async function guessStart(by, opt = {}) {
+  const G = cfg.guess;
+  if (!G.enabled) throw new UserError('«Вгадай гру» вимкнено (Налаштування дропу → 🎮 Ігри чату)');
+  if (gx || gxLoading) throw new UserError('Раунд уже йде');
+  let game;
+  if (opt.title) { const t = String(opt.title).replace(/\s+/g, ' ').trim().slice(0, 80); game = guessPool().find(g => crocLib.check(t, g.answers)) || { title: t, answers: [t, ...String(opt.aliases || '').split('|').map(x => x.trim()).filter(Boolean)] }; }
+  gxLoading = true; broadcastPanels();
+  try {
+    let img = '', tries = 0;
+    while (!img && tries++ < 4) {
+      if (!opt.title) { const pool = guessPool().filter(g => !gxRecent.includes(g.title)); game = pool[Math.floor(Math.random() * pool.length)] || guessPool()[0]; }
+      try { img = await guessShot(game.title); } catch (e) { if (opt.title || tries >= 4) throw e; }
+    }
+    gxRecent = [...gxRecent, game.title, img].slice(-60);
+    const now = Date.now();
+    gx = { game, img, by: by.name || by.login, startedAt: now, endsAt: now + G.seconds * 1000, hint: 0, tries: 0, last: new Map() };
+    gx.timer = setTimeout(() => guessEnd(null), G.seconds * 1000);
+    gx.h1 = setTimeout(() => guessHint(), G.seconds * 450);
+    gx.h2 = setTimeout(() => guessHint(), G.seconds * 750);
+    broadcastOverlay('guessstart', gxView());
+    guessSay(`🎮 Вгадай гру! На екрані скрін — він поступово проясняється. Пишіть назву в чат, ${G.seconds} с`);
+    return gxView(true);
+  } finally { gxLoading = false; broadcastPanels(); }
+}
+function guessHint() { if (!gx) return; gx.hint++; broadcastOverlay('guesshint', { mask: crocLib.mask(gx.game.title, gx.hint), hint: gx.hint }); broadcastPanels(); return { ok: true }; }
+function guessClear() { clearTimeout(gx.timer); clearTimeout(gx.h1); clearTimeout(gx.h2); }
+function guessEnd(winner) {
+  if (!gx) return;
+  guessClear();
+  const r = gx; gx = null; gxLastEnd = Date.now();
+  if (winner) {
+    const S = cfg.guess.stats, x = S[winner.login] || (S[winner.login] = { name: winner.name, w: 0 });
+    x.name = winner.name; x.w++; x.at = Date.now();
+    const keys = Object.keys(S); if (keys.length > 2000) keys.sort((a, b) => (S[a].at || 0) - (S[b].at || 0)).slice(0, keys.length - 2000).forEach(k => delete S[k]);
+    seedsAdd(winner, cfg.seeds.win.guess, 'guess');
+    persistSoon();
+  }
+  broadcastOverlay('guessend', { img: r.img, answer: r.game.title, winner: winner ? { name: winner.name, color: winner.color || '' } : null, secs: Math.round((Date.now() - r.startedAt) / 1000), tries: r.tries });
+  broadcastPanels();
+  if (winner) guessSay(`🏆 @${winner.name} вгадав: це ${r.game.title}!${cfg.seeds.enabled && cfg.seeds.win.guess ? ` +${cfg.seeds.win.guess} ${cfg.seeds.icon}` : ''}`);
+  else guessSay(`⌛ Ніхто не вгадав. Це була ${r.game.title}`);
+}
+function guessStop() {
+  if (!gx) return; guessClear();
+  const r = gx; gx = null; gxLastEnd = Date.now();
+  broadcastOverlay('guessend', { img: r.img, answer: r.game.title, winner: null, stopped: true }); broadcastPanels();
+}
+function onGuessChat(msg) {
+  if (!cfg.guess.enabled) return false;
+  const t = msg.text.trim(), now = Date.now(), name = msg.tags['display-name'] || msg.login;
+  if (/^!(?:вгадайки|guesstop)\s*$/i.test(t)) {
+    if (now - gxTopAt > 20000) { gxTopAt = now; const top = Object.values(cfg.guess.stats).filter(x => x.w).sort((a, b) => b.w - a.w).slice(0, 3); guessSay(top.length ? `🎮 Найкращі знавці ігор: ${top.map((x, i) => `${['🥇', '🥈', '🥉'][i]} ${x.name} (${x.w})`).join(' · ')}` : '🎮 Ще ніхто не вгадав жодної гри'); }
+    return true;
+  }
+  if (/^!(?:гра|вгадай|guess)\s*$/i.test(t)) {
+    const G = cfg.guess, isMod = msg.login === cfg.channel || /(^|,)(broadcaster|moderator)\//.test(msg.tags.badges || '');
+    const say = text => { if (now - gxInfoAt > 20000) { gxInfoAt = now; guessSay(text); } };
+    if (gx) { say('🎮 Гра вже на екрані — пиши назву!'); return true; }
+    if (G.chatStart === 'off' || (G.chatStart === 'mods' && !isMod)) return true;
+    const wait = G.chatGap * 60000 - (now - gxLastEnd);
+    if (!isMod && wait > 0) { say(`🎮 Нову гру можна буде попросити через ${Math.ceil(wait / 60000)} хв`); return true; }
+    guessStart({ login: msg.login, name }).catch(() => {});
+    return true;
+  }
+  if (!gx || t.startsWith('!') || t.length > 80) return false;
+  if (now - (gx.last.get(msg.login) || 0) < 1500) return false;
+  gx.last.set(msg.login, now); gx.tries++;
+  if (crocLib.check(t, gx.game.answers)) { guessEnd({ login: msg.login, name, color: hexColor(msg.tags.color) || '' }); return true; }
+  return false;
+}
+
+// ═════ 🌻 Насінинки: своя валюта каналу. Капає за активність у чаті під час стріму й за перемоги в іграх; витрачається в магазині ═════
+const seedActive = new Map();   // login → { name, at } — хто писав нещодавно
+let seedSayAt = new Map(), seedTopAt = 0, seedShopAt = 0;
+const seedSay = text => (cfg.seeds.chat ? botSay(text) : Promise.resolve());
+function seedsAdd(who, n, why) {
+  const S = cfg.seeds; if (!S.enabled || !who || !who.login || !(n > 0)) return 0;
+  const b = S.bal[who.login] || (S.bal[who.login] = { name: who.name || who.login, n: 0, at: 0 });
+  b.n += Math.round(n); b.name = who.name || b.name; b.at = Date.now();
+  if (why && why !== 'tick') broadcastOverlayLite();
+  persistSoon(); return b.n;
+}
+function broadcastOverlayLite() { clearTimeout(broadcastOverlayLite.t); broadcastOverlayLite.t = setTimeout(broadcastPanels, 1500); }
+const seedsBal = login => ((cfg.seeds.bal[login] || {}).n || 0);
+function seedsPublic() {
+  if (!cfg) return null;
+  const S = cfg.seeds;
+  return { enabled: S.enabled, name: S.name, icon: S.icon, perMin: S.perMin, liveOnly: S.liveOnly, chat: S.chat, win: S.win, shop: S.shop, kinds: SHOP_KINDS, canChat: duelCanChat(),
+    top: Object.entries(S.bal).filter(([, b]) => b.n > 0).map(([login, b]) => ({ login, name: b.name, n: b.n })).sort((a, b) => b.n - a.n).slice(0, 10), holders: Object.keys(S.bal).length };
+}
+// раз на хвилину: усім, хто писав у чат за останні 10 хв (і стрім іде), по perMin
+setInterval(() => {
+  if (!cfg || !cfg.seeds.enabled || !cfg.seeds.perMin) return;
+  if (cfg.seeds.liveOnly && !(liveSt.live || (!liveSt.checkedAt && state.enabled))) return;
+  const now = Date.now(); let n = 0;
+  for (const [login, a] of seedActive) { if (now - a.at > 10 * 60000) { seedActive.delete(login); continue; } if (login !== cfg.channel) { seedsAdd({ login, name: a.name }, cfg.seeds.perMin, 'tick'); n++; } }
+  if (n) broadcastOverlayLite();
+}, 60 * 1000);
+async function seedsBuy(who, idx, arg) {
+  const S = cfg.seeds, it = S.shop[idx - 1];
+  if (!it) throw new UserError(`немає товару №${idx} (див. !магазин)`);
+  const have = seedsBal(who.login);
+  if (have < it.cost) throw new UserError(`бракує: треба ${it.cost} ${S.icon}, у тебе ${have}`);
+  if (it.kind === 'mascot') {
+    if (!cfg.mascot.enabled) throw new UserError('маскот зараз вимкнений');
+    const clean = String(arg || '').replace(/https?:\/\/\S+/gi, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!clean) throw new UserError('напиши, що сказати: !купити ' + idx + ' твій текст');
+    broadcastOverlay('mascotsay', { text: clean, from: `${S.icon} від ${who.name}` });
+  } else if (it.kind === 'pet') {
+    const r = petCare('feed', { login: who.login, name: who.name, color: who.color || '' });
+    if (r && r.ok === false) throw new UserError('тамагочі зараз не хоче їсти');
+  } else broadcastOverlay('fx', { kind: it.kind === 'hearts' ? 'hearts' : 'sunflowers', by: who.name, color: who.color || '' });
+  S.bal[who.login].n -= it.cost; S.bal[who.login].at = Date.now(); persistSoon(); broadcastOverlayLite();
+  chatSystem(chanBy(), `${S.icon} ${who.name} купив «${it.title}» за ${it.cost}`, { kind: 'alert' });
+  return S.bal[who.login].n;
+}
+function onSeedsChat(msg) {
+  const S = cfg.seeds; if (!S.enabled) return false;
+  const t = msg.text.trim(), now = Date.now(), name = msg.tags['display-name'] || msg.login;
+  if (!t.startsWith('!')) { seedActive.set(msg.login, { name, at: now }); return false; }
+  const who = { login: msg.login, name, color: hexColor(msg.tags.color) || '' };
+  const rl = (k, ms) => { const key = msg.login + ':' + k; if (now - (seedSayAt.get(key) || 0) < ms) return false; seedSayAt.set(key, now); if (seedSayAt.size > 3000) seedSayAt = new Map(); return true; };
+  if (/^!(?:насінинки|насіння|баланс|seeds|bal)\s*$/i.test(t)) { if (rl('bal', 20000)) seedSay(`${S.icon} @${name}: у тебе ${seedsBal(msg.login)} ${S.name}`); return true; }
+  if (/^!(?:топ|багатії|seedtop)\s*$/i.test(t)) {
+    if (now - seedTopAt > 20000) { seedTopAt = now; const top = seedsPublic().top.slice(0, 5); seedSay(top.length ? `${S.icon} Найбагатші: ${top.map((x, i) => `${i + 1}. ${x.name} (${x.n})`).join(' · ')}` : `${S.icon} Ще ні в кого немає ${S.name}`); }
+    return true;
+  }
+  if (/^!(?:магазин|shop)\s*$/i.test(t)) {
+    if (now - seedShopAt > 20000) { seedShopAt = now; seedSay(S.shop.length ? `${S.icon} Магазин: ${S.shop.map((x, i) => `${i + 1}) ${x.title} — ${x.cost}`).join(' · ')}. Купити: !купити номер` : `${S.icon} Магазин поки порожній`); }
+    return true;
+  }
+  const m = t.match(/^!(?:купити|buy)\s+(\d{1,2})(?:\s+([\s\S]+))?$/i);
+  if (m) {
+    if (!rl('buy', 3000)) return true;
+    seedsBuy(who, +m[1], m[2]).then(left => seedSay(`${S.icon} @${name}: готово! Лишилось ${left}`)).catch(e => seedSay(`${S.icon} @${name}: ${e instanceof UserError ? e.message : 'не вийшло'}`));
+    return true;
+  }
+  return false;
+}
+// модер (з правом «Ігри») може нарахувати чи зняти насінинки глядачу — напр. приз за конкурс
 
 // ═════ 🐣 Тамагочі каналу: соняшник голодніє, нудьгує й втомлюється, а чат доглядає за ним командами ═════
 const petLib = require('./lib/pet');
@@ -1774,6 +1989,7 @@ function petCare(kind, who) {
     mascotSync();
   }
   if (who.login) {
+    seedsAdd(who, cfg.seeds.win.pet, 'pet');
     const S = P.stats, s = S[who.login] || (S[who.login] = { name: who.name, f: 0, p: 0, s: 0, at: 0 });
     s.name = who.name; const sk = { feed: 'f', play: 'p', sleep: 's', clean: 'c', pet: 'h', water: 'w' }[kind]; s[sk] = (s[sk] || 0) + 1; s.at = Date.now();
     const keys = Object.keys(S); if (keys.length > 2000) keys.sort((a, b) => S[a].at - S[b].at).slice(0, keys.length - 2000).forEach(k => delete S[k]);
@@ -1872,6 +2088,13 @@ app.use((req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=()');
   next();
 });
+app.use((req, res, next) => {
+  if (req.path === '/api/ping' || !cfg) return next();
+  const b = guardBlocked(req);
+  if (!b) return next();
+  res.setHeader('Retry-After', String(Math.ceil((b.until - Date.now()) / 1000)));
+  return res.status(429).type('text').send('Забагато невдалих спроб з цієї адреси — спробуй через годину');
+});
 const htmlFiles = new Map();   // кеш сторінок (перечитується, якщо файл змінився — після оновлення)
 function sendPage(res, file, extra = '') {
   const f = path.join(__dirname, 'public', file);
@@ -1883,8 +2106,8 @@ function sendPage(res, file, extra = '') {
 function sendHtml(res, html, extra = '') {
   const nonce = crypto.randomBytes(16).toString('base64');
   res.setHeader('Content-Security-Policy', csp(nonce));
-  if (extra) res.setHeader('Cache-Control', extra);
-  res.type('html').send(html.replace(/<script(?=[\s>])/g, `<script nonce="${nonce}"`));
+  res.setHeader('Cache-Control', extra || 'no-cache');
+  sendZ(res.req, res, stampAssets(html).replace(/<script(?=[\s>])/g, `<script nonce="${nonce}"`), 'html');
 }
 
 app.get('/favicon.ico', (req, res) => res.status(204).end());
@@ -1908,8 +2131,47 @@ function panelHtml() {
   if (key !== panelHtmlCache.key) panelHtmlCache = { key, body: fs.readFileSync(f, 'utf8').split('{{v}}').join(encodeURIComponent(APP_VERSION)) };
   return panelHtmlCache.body;
 }
-app.get('/assets/panel.js', (req, res) => res.set('Cache-Control', 'no-cache').type('application/javascript').send(panelJs()));
-app.use('/assets', express.static(path.join(__dirname, 'public', 'assets'), { maxAge: 0 }));
+// ⚡ Швидке завантаження: текстові файли стискаються (brotli / gzip — у 4–6 разів менше), а кожне посилання на файл
+// у сторінці має «відбиток» його версії (?v=…), тож браузер бере файл з кешу без жодного запиту, доки файл не зміниться.
+const zlib = require('zlib');
+const zCache = new Map();
+function sendZ(req, res, body, type, key) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8');
+  res.setHeader('Vary', 'Accept-Encoding'); res.type(type);
+  const ae = String(req.headers['accept-encoding'] || ''), enc = /\bbr\b/.test(ae) ? 'br' : /\bgzip\b/.test(ae) ? 'gzip' : '';
+  if (!enc || buf.length < 1400) return res.send(buf);
+  const k = key ? key + ':' + enc : '';
+  let z = k && zCache.get(k);
+  if (!z) {
+    z = enc === 'br' ? zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: key ? 9 : 4, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length } }) : zlib.gzipSync(buf, { level: key ? 9 : 6 });
+    if (k) { zCache.set(k, z); if (zCache.size > 400) zCache.delete(zCache.keys().next().value); }
+  }
+  res.setHeader('Content-Encoding', enc);
+  res.send(z);
+}
+const ASSETS = path.join(__dirname, 'public', 'assets');
+const assetVer = new Map();   // шлях → { m, v }
+function verOf(rel) {
+  if (rel === 'panel.js') { panelJs(); return crypto.createHash('sha1').update(panelJsCache.key).digest('hex').slice(0, 10); }
+  try { const m = fs.statSync(path.join(ASSETS, rel)).mtimeMs; const c = assetVer.get(rel); if (c && c.m === m) return c.v; const v = m.toString(36).replace('.', ''); assetVer.set(rel, { m, v }); return v; } catch { return encodeURIComponent(APP_VERSION); }
+}
+const stampAssets = html => html.replace(/((?:src|href)=")\/assets\/([\w./-]+?\.(?:js|css|svg|png|woff2?))(?:\?v=[^"]*)?"/g, (m, a, rel) => `${a}/assets/${rel}?v=${verOf(rel)}"`);
+const cacheFor = req => (req.query.v ? 'public, max-age=31536000, immutable' : 'no-cache');
+app.get('/assets/panel.js', (req, res) => { res.setHeader('Cache-Control', cacheFor(req)); sendZ(req, res, panelJs(), 'application/javascript', 'panel.js:' + panelJsCache.key); });
+const ZTYPES = { '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+app.get('/assets/*', (req, res, next) => {
+  const rel = req.params[0], ext = path.extname(rel).toLowerCase();
+  if (!ZTYPES[ext] || rel.includes('..')) return next();
+  const f = path.join(ASSETS, rel);
+  let st; try { st = fs.statSync(f); } catch { return next(); }
+  if (!st.isFile()) return next();
+  res.setHeader('Cache-Control', cacheFor(req));
+  const key = rel + ':' + st.mtimeMs;
+  const raw = zCache.get(key + ':raw') || fs.readFileSync(f);
+  if (!zCache.has(key + ':raw')) zCache.set(key + ':raw', raw);
+  sendZ(req, res, raw, ZTYPES[ext], key);
+});
+app.use('/assets', express.static(ASSETS, { maxAge: 0, setHeaders: (res, p, st) => { if (res.req && res.req.query.v) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); } }));
 
 // ═════════════════════ Налаштування (тільки локально) ═════════════════════
 const setup = express.Router();
@@ -2529,7 +2791,19 @@ function showPrivate(item) {
   const n = cfg.notify;
   for (const c of privateClients) sse(c, 'item', { ...it, notify: n.where === 'off' ? null : { sound: n.sound, volume: n.volume } });
 }
+// 🛡 посилання з дропу (і з тексту, і для QR) — не фішингові й не підробки
+const { LinkCheck, findUrls } = require('./lib/linkcheck');
+const linkCheck = new LinkCheck(DATA_DIR);
+setTimeout(() => linkCheck.refresh().catch(() => {}), 20000);
+setInterval(() => linkCheck.refresh().catch(() => {}), 6 * 3600 * 1000);
+function assertSafeLinks(item) {
+  if (!cfg || cfg.sec.linkCheck === false) return;
+  const urls = [item.src, item.url, item.image, item.poster, ...findUrls(item.text), ...findUrls(item.note), ...findUrls(item.title)].filter(u => typeof u === 'string' && /^https?:\/\//i.test(u));
+  for (const u of urls) { const r = linkCheck.check(u); if (!r.ok) throw new UserError('🛡 Не показую: ' + r.why); }
+}
 function submit(item, user, via, now) {
+  assertSafeLinks(item);
+  if ((item.type === 'video' || item.type === 'audio') && !can(user, 'video')) throw new UserError('🔑 Стрімер вимкнув тобі відео й аудіо');
   const queued = item.private ? 0 : enqueue(item, now);
   if (item.private) showPrivate(item);
   markSent(user);
@@ -2556,6 +2830,40 @@ function submit(item, user, via, now) {
   console.log(`📤 ${user.login} → ${item.type}${item.private ? ' 🔒 тільки стрімеру' : ''}${queued ? ` (у черзі №${queued})` : ''}${via !== 'panel' ? ' [' + via + ']' : ''}`);
   return queued;
 }
+// ═════ ↩ Відкликати дроп: це не перевірка (ніхто не схвалює) — просто кілька секунд, щоб скасувати промах пальцем ═════
+const heldDrops = new Map();   // id → { timer, user, item }
+function holdDrop(item, user, via, now, opt = {}) {
+  const sec = cfg.undoSec;
+  if (!sec || item.rehearsal) return 0;
+  // усе, що може відмовити, перевіряємо одразу — щоб помилку побачили зараз, а не через 3 с
+  assertSafeLinks(item);
+  if ((item.type === 'video' || item.type === 'audio') && !can(user, 'video')) throw new UserError('🔑 Стрімер вимкнув тобі відео й аудіо');
+  const h = { user, item, at: Date.now(), sec };
+  h.timer = setTimeout(async () => {
+    heldDrops.delete(item.id);
+    try {
+      const queued = submit(item, user, via, now);
+      const coop = opt.coop ? await coopForward(item, user).catch(() => null) : null;
+      sendToUser(user.login, 'dropsent', { id: item.id, queued, private: !!item.private, coop });
+    } catch (e) { sendToUser(user.login, 'dropsent', { id: item.id, error: e instanceof UserError ? e.message : 'Не вдалося показати' }); }
+  }, sec * 1000);
+  heldDrops.set(item.id, h);
+  return sec;
+}
+app.post('/api/undo', requireUser, (req, res) => {
+  const h = heldDrops.get(String((req.body || {}).id || ''));
+  if (!h) return res.status(400).json({ error: 'Уже пізно — дроп пішов на екран' });
+  if (h.user.login !== req.user.login && req.user.role !== 'broadcaster') return res.status(403).json({ error: 'Це не твій дроп' });
+  clearTimeout(h.timer); heldDrops.delete(h.item.id);
+  if (h.item.local) vault.remove(h.item.local);
+  console.log(`↩ ${req.user.login} відкликав дроп ${h.item.type}`);
+  res.json({ ok: true });
+});
+app.post('/api/settings/undo', requireUser, (q, r, n) => requireSettings(q, r, n), (req, res) => {
+  const v = Number((req.body || {}).sec); if (![0, 3, 5, 10].includes(v)) return res.status(400).json({ error: 'Невірне значення' });
+  cfg.undoSec = v; persistSoon(); broadcastPanels(); res.json({ ok: true });
+});
+
 // ═════ Команди в чаті Twitch ═════
 //   !drop <посилання> [пояснення]  — картинка / GIF / відео / аудіо / стаття (тип визначається за посиланням)
 //   !drop <текст>                  — текстове повідомлення
@@ -2577,6 +2885,8 @@ async function onChatMessage(msg) {
   if (onDuelChat(msg)) return;   // ⚔️ !дуель, !так, !рейтинг…
   if (onWordChat(msg)) return;   // 🔤 спроба в «Слові дня»
   if (onCrocChat(msg)) return;   // 🐊 «Крокодил»: !крокодил і відгадки
+  if (onGuessChat(msg)) return;  // 🎮 «Вгадай гру»
+  if (onSeedsChat(msg)) return;  // 🌻 насінинки: !насінинки, !топ, !магазин, !купити
   if (onPetChat(msg)) return;    // 🐣 !нагодувати, !погратись, !колискова, !маскот
   if (!cfg.chatCommands) return;
   const m = msg.text.trim().match(/^!(drop|dropskip)(?:\s+([\s\S]+))?$/i);
@@ -2627,6 +2937,8 @@ app.post('/api/quickdrop', requireUser, async (req, res) => {
     const look = { size: ['s', 'm', 'l'].includes(req.body.size) ? req.body.size : 'm', ...(req.body.private === true ? { private: '1' } : {}) };
     const body = um && safeHttpUrl(um[1]) ? { type: guessType(safeHttpUrl(um[1])), url: safeHttpUrl(um[1]), note: um[2], ...look } : { type: 'text', text: arg, ...look };
     const item = await buildItem({ body, user: req.user, file: null });
+    const hold = holdDrop(item, req.user, 'quick', false);
+    if (hold) return res.json({ ok: true, item, held: hold, queued: null, private: !!item.private });
     const queued = submit(item, req.user, 'quick', false);
     res.json({ ok: true, item, queued, private: !!item.private });
   } catch (e) { if (!(e instanceof UserError)) console.error('quickdrop:', e); res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося показати' }); }
@@ -2678,6 +2990,8 @@ app.get('/api/me', (req, res) => {
     e2e: u ? { on: cfg.sec.e2e.on, kid: cfg.sec.e2e.kid } : null,
     secAlert: !!(u && u.role === 'broadcaster' && !has2fa()),
     needTfa: !!(u && modMustSetup(u)),
+    deny: u && u.role === 'mod' ? ((cfg.users[u.login] || {}).deny || []) : [],
+    perms: PERMS,
     modTfa: u && u.role === 'mod' ? { policy: cfg.sec.modTfa, on: modTfaOn(u.login) } : null,
   });
 });
@@ -2749,6 +3063,8 @@ function onChatEvent(ev) {
     chatSpeedCheck(m.ts);
     const low = m.text.toLowerCase();
     if (cfg.flagWords.some(w => low.includes(w))) chatAlarm('flag', '🚩 Підозріле в чаті', `@${m.login}: ${m.text}`, 90000);
+    const like = evasionOf(m.login);
+    if (like) { m.evade = like; tchatSend({ evade: { id: m.id, login: m.login, like } }); chatAlarm('evade:' + m.login, '🕵️ Схоже на обхід бану', `@${m.login} дуже схожий на забаненого @${like}`, 10 * 60000); }
   } else if (ev.command === 'CLEARMSG') {
     const id = t['target-msg-id'], m = tchat.msgs.find(x => x.id === id); if (m) m.del = true;
     tchatSend({ del: id });
@@ -2761,6 +3077,7 @@ function onChatEvent(ev) {
     const login = ev.text.trim().toLowerCase(), uid = t['target-user-id'] || '', dur = Number(t['ban-duration']) || 0;
     for (const m of tchat.msgs) if (m.login === login) m.del = true;
     const s = { id: rand(8), sys: dur ? 'timeout' : 'ban', login, uid, dur, ts: Date.now() }; tchatPush(s);
+    if (!dur && login && !cfg.banned.some(b => b.login === login)) { cfg.banned.push({ login, at: Date.now() }); cfg.banned = cfg.banned.slice(-500); evadeSeen.clear(); persistSoon(); }
     tchatSend({ ban: { login, uid, dur }, add: s });
   } else if (ev.command === 'ROOMSTATE') {
     const map = { 'emote-only': 'emote', 'followers-only': 'followers', r9k: 'unique', slow: 'slow', 'subs-only': 'subs' };
@@ -2772,6 +3089,31 @@ function onChatEvent(ev) {
     if (s.kind === 'raid') chatAlarm('raid', '🚀 Рейд на канал', s.text || `Рейд від ${s.login}`, 60000);
   }
 }
+
+// ═════ 🕵️ Ловець обходу бану: новий нік, дуже схожий на забанений (troll_123 → troll_1234, tr0ll123, troll123_) ═════
+const evadeSeen = new Map();   // login → результат (щоб не рахувати щоразу)
+const nickCore = s => s.toLowerCase().replace(/[_\d]+$/, '').replace(/^[_\d]+/, '').replace(/0/g, 'o').replace(/1/g, 'l').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't').replace(/_/g, '');
+function nickDist(a, b) {
+  if (Math.abs(a.length - b.length) > 3) return 9;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function evasionOf(login) {
+  if (!cfg || !cfg.banned.length || !login) return '';
+  if (evadeSeen.has(login)) return evadeSeen.get(login);
+  const me = nickCore(login); let hit = '';
+  if (me.length >= 4) for (const b of cfg.banned) {
+    if (b.login === login) continue;
+    const o = nickCore(b.login); if (o.length < 4) continue;
+    const lim = Math.min(me.length, o.length) >= 8 ? 2 : 1;
+    if (me === o || nickDist(me, o) <= lim || (me.length >= 6 && o.length >= 6 && (me.startsWith(o) || o.startsWith(me)) && Math.abs(me.length - o.length) <= 3)) { hit = b.login; break; }
+  }
+  if (evadeSeen.size > 5000) evadeSeen.clear();
+  evadeSeen.set(login, hit);
+  return hit;
+}
+app.post('/api/tchat/banned/forget', requireUser, (req, res) => { const l = String((req.body || {}).login || '').toLowerCase(); cfg.banned = cfg.banned.filter(b => b.login !== l); evadeSeen.clear(); persistSoon(); res.json({ ok: true }); });
 
 const userTok = new Map();   // login → { token, exp }
 async function modAuth(login) {
@@ -2920,6 +3262,7 @@ function logModAct(user, e) {
 }
 async function modAct(user, b) {
   const r = await modActRaw(user, b);
+  if (r.done === 'unban') { const l = String(b.login || '').toLowerCase().replace(/^@/, ''); if (l) { cfg.banned = cfg.banned.filter(x => x.login !== l); evadeSeen.clear(); persistSoon(); } }
   const m = b.msgId ? tchat.msgs.find(x => x.id === b.msgId) : null;
   logModAct(user, { action: r.done, login: String((m && m.login) || b.login || '').toLowerCase().replace(/^@/, '').slice(0, 25), uid: r.uid || (m && m.uid) || '', dur: r.dur || 0, reason: cleanReason(b.reason), text: m ? m.text.slice(0, 200) : '' });
   return r;
@@ -2988,7 +3331,7 @@ function ladderStep(login) {
   const sess = tchat.msgs.filter(m => (m.sys === 'ban' || m.sys === 'timeout') && m.login === login).length;
   return Math.min(LADDER.length - 1, Math.max(past, sess));
 }
-app.post('/api/tchat/escalate', requireUser, tchatRoute(async (b, u) => {
+app.post('/api/tchat/escalate', requireUser, needPerm('ban'), tchatRoute(async (b, u) => {
   const m = b.msgId ? tchat.msgs.find(x => x.id === b.msgId) : null;
   const login = String((m && m.login) || b.login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '');
   if (!login) throw new UserError('Немає ніка');
@@ -3052,7 +3395,7 @@ app.get('/api/tchat/chatters', requireUser, async (req, res) => {
   } catch (e) { res.status(e instanceof UserError ? 400 : 502).json({ error: e.message }); }
 });
 // 🗳 голосування
-app.post('/api/tchat/poll', requireUser, tchatRoute(async (b, u) => {
+app.post('/api/tchat/poll', requireUser, needPerm('polls'), tchatRoute(async (b, u) => {
   if (!canPredict(u)) throw new UserError('Стрімер вимкнув прогнози й голосування для модерів');
   if (!bcHas('channel:manage:polls')) throw new UserError('Стрімеру треба ще раз натиснути «Підключити Twitch» (Налаштування дропу → OBS і посилання), щоб дозволити голосування');
   if (poll && poll.status === 'ACTIVE') throw new UserError('Уже йде голосування — спершу заверши його');
@@ -3070,7 +3413,7 @@ app.post('/api/tchat/poll', requireUser, tchatRoute(async (b, u) => {
   if (b.save) { cfg.pollTemplates = [{ title, choices }, ...cfg.pollTemplates.filter(t => t.title !== title)].slice(0, 20); persistSoon(); tchatSend({ pollTemplates: cfg.pollTemplates }); }
   return { poll };
 }));
-app.post('/api/tchat/poll/end', requireUser, tchatRoute(async (b, u) => {
+app.post('/api/tchat/poll/end', requireUser, needPerm('polls'), tchatRoute(async (b, u) => {
   if (!canPredict(u)) throw new UserError('Стрімер вимкнув голосування для модерів');
   if (!poll || poll.status !== 'ACTIVE') throw new UserError('Зараз немає голосування');
   const r = await fetch('https://api.twitch.tv/helix/polls', { method: 'PATCH', headers: await bcHeaders(), signal: AbortSignal.timeout(8000), body: JSON.stringify({ broadcaster_id: cfg.bcAuth.id, id: poll.id, status: b.archive ? 'ARCHIVED' : 'TERMINATED' }) });
@@ -3101,8 +3444,8 @@ app.post('/api/tchat/send', requireUser, tchatRoute(async (b, u) => {
   if (d && d.is_sent === false) throw new UserError('Twitch не пропустив: ' + ((d.drop_reason && d.drop_reason.message) || 'повідомлення відхилено'));
   return {};
 }));
-app.post('/api/tchat/act', requireUser, tchatRoute((b, u) => modAct(u, b)));
-app.post('/api/tchat/mode', requireUser, tchatRoute(async (b, u) => {
+app.post('/api/tchat/act', requireUser, needPerm('ban'), tchatRoute((b, u) => modAct(u, b)));
+app.post('/api/tchat/mode', requireUser, needPerm('ban'), tchatRoute(async (b, u) => {
   const body = {};
   if ('slow' in b) { const v = Math.round(Number(b.slow) || 0); body.slow_mode = v > 0; if (v > 0) body.slow_mode_wait_time = Math.min(120, Math.max(3, v)); }
   if ('followers' in b) { const v = Number(b.followers); body.follower_mode = v >= 0; if (v >= 0) body.follower_mode_duration = Math.min(129600, Math.round(v)); }
@@ -3114,7 +3457,7 @@ app.post('/api/tchat/mode', requireUser, tchatRoute(async (b, u) => {
   logModAct(u, { action: 'mode', text: Object.entries(b).filter(([k]) => ['slow', 'followers', 'subs', 'emote', 'unique'].includes(k)).map(([k, v]) => `${k}=${v}`).join(' ').slice(0, 200) });
   return {};
 }));
-app.post('/api/tchat/clear', requireUser, tchatRoute(async (b, u) => { await helixMod(u.login, 'DELETE', 'moderation/chat?broadcaster_id={b}&moderator_id={m}'); logModAct(u, { action: 'clear' }); return {}; }));
+app.post('/api/tchat/clear', requireUser, needPerm('ban'), tchatRoute(async (b, u) => { await helixMod(u.login, 'DELETE', 'moderation/chat?broadcaster_id={b}&moderator_id={m}'); logModAct(u, { action: 'clear' }); return {}; }));
 app.post('/api/tchat/announce', requireUser, tchatRoute(async (b, u) => {
   const message = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
   if (!message) throw new UserError('Напиши текст оголошення');
@@ -3129,14 +3472,14 @@ app.post('/api/tchat/shoutout', requireUser, tchatRoute(async (b, u) => {
   logModAct(u, { action: 'shoutout', login: String(b.login || '').toLowerCase().replace(/^@/, '').slice(0, 25) });
   return {};
 }));
-app.post('/api/tchat/shield', requireUser, tchatRoute(async (b, u) => {
+app.post('/api/tchat/shield', requireUser, needPerm('ban'), tchatRoute(async (b, u) => {
   const r = await helixMod(u.login, 'PUT', 'moderation/shield_mode?broadcaster_id={b}&moderator_id={m}', { is_active: !!b.on });
   tchat.shield = !!((r.data || [])[0] || {}).is_active; tchatSend({ shield: tchat.shield });
   logModAct(u, { action: tchat.shield ? 'shield-on' : 'shield-off' });
   return { shield: tchat.shield };
 }));
 // 🚨 «Рейд ненависті»: одним натиском — щит, тільки фоловери (1 тиждень), повільний режим 10 с; і назад
-app.post('/api/tchat/raidguard', requireUser, tchatRoute(async (b, u) => {
+app.post('/api/tchat/raidguard', requireUser, needPerm('ban'), tchatRoute(async (b, u) => {
   const on = !!b.on;
   await helixMod(u.login, 'PATCH', 'chat/settings?broadcaster_id={b}&moderator_id={m}', on ? { follower_mode: true, follower_mode_duration: 10080, slow_mode: true, slow_mode_wait_time: 10 } : { follower_mode: false, slow_mode: false });
   let shield = null;
@@ -3326,12 +3669,17 @@ app.post('/api/show', requireUser, (req, res) => {
       if (err) throw new UserError(err.code === 'LIMIT_FILE_SIZE' ? `Файл завеликий (макс. ${cfg.maxUploadMb} МБ)` : err.message);
       canSend(req.user);
       const item = await buildItem(req);
-      if (req.file) vault.seal(req.file.filename).catch(e => console.warn('🗄 сейф:', e.message));   // файл одразу в сейф
+      if (req.file) await shrinkUpload(item, req.file);   // 🎞 важке відео / HEVC → легкий MP4; великий PNG → WebP
+      if (item.local) vault.seal(item.local).catch(e => console.warn('🗄 сейф:', e.message));   // файл одразу в сейф
       const via = (req.body || {}).via === 'template' ? 'template' : 'panel';
       if (isReh(req)) { rehearsalShow(item); const out = { ok: true, item, rehearsal: true }; resolveOnce(out); return res.json(out); }
+      const wantCoop = (req.body || {}).coop === '1' && !item.private && coopPeers().length;
+      // ↩ кілька секунд на «Відкликати»: дроп чекає, а потім іде як завжди
+      const hold = holdDrop(item, req.user, via, nowFlag(req), { coop: wantCoop });
+      if (hold) { const out = { ok: true, item, held: hold, queued: null, private: !!item.private }; resolveOnce(out); return res.json(out); }
       const queued = submit(item, req.user, via, nowFlag(req));
       // 🤝 «також на стрім партнера»
-      const coop = (req.body || {}).coop === '1' && !item.private && coopPeers().length ? await coopForward(item, req.user) : null;
+      const coop = wantCoop ? await coopForward(item, req.user) : null;
       const out = { ok: true, item, queued, private: !!item.private, ...(coop ? { coop } : {}) };
       resolveOnce(out);
       res.json(out);
@@ -3404,7 +3752,7 @@ app.delete('/api/queue/:qid', requireUser, (req, res) => {
 app.get('/control/:action', (req, res) => {
   if (!cfg) return res.status(503).json({ ok: false, error: 'locked' });
   const a = Buffer.from(String(req.query.key || '')), b = Buffer.from(cfg.controlKey);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(403).json({ ok: false, error: 'Невірний key' });
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) { guardFail(req, 'control'); return res.status(403).json({ ok: false, error: 'Невірний key' }); }
   if (!CONTROL_ACTIONS.includes(req.params.action)) return res.status(404).json({ ok: false, error: 'Невідома дія' });
   res.json(control(req.params.action, 'streamdeck'));
 });
@@ -3566,7 +3914,7 @@ function clearDrawings(login) {
   for (const r of panelClients.keys()) sse(r, 'drawclear', { login: login || '' });
   return gone.length;
 }
-app.post('/api/draw', requireUser, (req, res) => {
+app.post('/api/draw', requireUser, needPerm('draw'), (req, res) => {
   const u = req.user;
   if (u.role !== 'broadcaster') {
     if (!state.enabled) return res.status(400).json({ error: 'Стрімер зараз вимкнув показ' });
@@ -3605,13 +3953,13 @@ app.post('/api/draw/clear', requireUser, (req, res) => {
 });
 
 // ═════ 🚨 Паніка: миттєво прибрати все з екрана ═════
-app.post('/api/panic', requireUser, (req, res) => {
+app.post('/api/panic', requireUser, needPerm('panic'), (req, res) => {
   state.panic = true; state.queuePaused = true;
   clearTimeout(hideTimer); clearTimeout(advanceTimer);
   state.current = null; state.queue = [];
   broadcastOverlay('hide', { reason: 'panic' });
   clearDrawings();                       // стирає малюнки + шле overlay drawclear
-  duelStop(); wordStop(); crocStop();
+  duelStop(); wordStop(); crocStop(); guessStop();
   broadcastOverlay('panic', { on: true });
   mascotSync(true);                      // маскот сховається (panic у mascotState)
   const by = byOf(req.user);
@@ -3653,7 +4001,7 @@ app.post('/api/mascot', requireUser, requireSettings, (req, res) => {
   res.json({ ok: true, mascot: m });
 });
 // показати / сховати маскота — стрімер завжди, модери — якщо стрімер дозволив
-app.post('/api/mascot/toggle', requireUser, (req, res) => {
+app.post('/api/mascot/toggle', requireUser, needPerm('mascot'), (req, res) => {
   const u = req.user;
   if (u.role !== 'broadcaster' && !cfg.mascot.modsToggle) return res.status(403).json({ error: 'Стрімер не дозволив модерам вмикати маскота' });
   const on = typeof (req.body || {}).enabled === 'boolean' ? req.body.enabled : !cfg.mascot.enabled;
@@ -3877,7 +4225,7 @@ app.post('/api/duels/settings', requireUser, (req, res) => {
   persistSoon(); broadcastPanels(); res.json({ ok: true, duels: duelPublic() });
 });
 app.get('/api/duels/chatters', requireUser, (req, res) => res.json({ list: recentChatters(), classes: Object.fromEntries(Object.entries(duelLib.CLASSES).map(([k, c]) => [k, c.icon + ' ' + c.name])) }));
-app.post('/api/duels/start', requireUser, (req, res) => {
+app.post('/api/duels/start', requireUser, needPerm('games'), (req, res) => {
   if (!cfg.duels.enabled) return res.status(400).json({ error: 'Дуелі вимкнені (Налаштування дропу → 🎮 Ігри чату)' });
   const b = req.body || {}, pick = (login, cls) => {
     login = String(login || '').toLowerCase().replace(/^@/, '').trim();
@@ -3979,7 +4327,7 @@ app.get('/coop/join', (req, res) => res.type('html').send(`<!doctype html><meta 
 <h2>🤝 Запрошення на спільний стрім</h2><p>Це запрошення для <b>стрімера-партнера</b>. Скопіюй це посилання повністю й встав у своїй панелі Mod Drop: <b>Налаштування дропу → 🤝 Спільний стрім → Приєднатися</b>.</p>
 <p style="opacity:.7">Запрошення діє 30 хвилин і спрацьовує один раз.</p></div>`));
 // 🔤 Слово дня: запуск / підказка / стоп (модери), налаштування (стрімер)
-app.post('/api/croc/start', requireUser, (req, res) => {
+app.post('/api/croc/start', requireUser, needPerm('games'), (req, res) => {
   if (!cfg.croc.enabled) return res.status(400).json({ error: 'Гру вимкнено (Налаштування дропу → 🎮 Ігри чату)' });
   const b = req.body || {};
   try { res.json(crocStart(byOf(req.user), { emoji: String(b.emoji || '').trim(), answer: String(b.answer || '').trim(), rounds: b.rounds ? Math.min(10, Math.max(1, +b.rounds || 1)) : undefined })); }
@@ -4001,7 +4349,7 @@ app.post('/api/croc/settings', requireUser, (req, res) => {
   if (b.resetStats === true) K.stats = {};
   persistSoon(); broadcastPanels(); res.json({ ok: true, croc: crocPublic() });
 });
-app.post('/api/words/start', requireUser, (req, res) => {
+app.post('/api/words/start', requireUser, needPerm('games'), (req, res) => {
   if (!cfg.words.enabled) return res.status(400).json({ error: 'Гру вимкнено (Налаштування дропу → 🎮 Ігри чату)' });
   try { res.json(wordStart(byOf(req.user), String((req.body || {}).word || '').trim())); } catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
 });
@@ -4091,13 +4439,13 @@ app.get('/api/imgfetch', requireUser, async (req, res) => {
 // 🎭 трюк маскота на замовлення (стрімер і супер-модератор)
 const MASCOT_ACTS = ['walk', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee', 'sopilka', 'water', 'sneeze', 'juggle', 'drink', 'eat', 'burp', 'puke', 'spit', 'hiccup', 'selfie', 'whistle', 'stretch', 'look', 'girl', 'headphones', 'bubbles', 'ladybug', 'kite', 'hello',
   'snowball', 'snowflake', 'koliada', 'gift', 'birdie', 'rainbow', 'icecream', 'fan', 'leafcatch', 'umbrella', 'boo', 'valentine', 'pysanka', 'flag', 'vyshyvanka', 'cake'];
-app.post('/api/mascot/act', requireUser, (req, res) => {
+app.post('/api/mascot/act', requireUser, needPerm('mascot'), (req, res) => {
   if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
   const k = String((req.body || {}).act || '');
   if (!MASCOT_ACTS.includes(k)) return res.status(400).json({ error: 'Невідомий трюк' });
   broadcastOverlay('mascotact', { act: k }); res.json({ ok: true });
 });
-app.post('/api/mascot/say', requireUser, async (req, res) => {
+app.post('/api/mascot/say', requireUser, needPerm('mascot'), async (req, res) => {
   const u = req.user;
   if (!cfg.mascot.enabled) return res.status(400).json({ error: 'Маскот вимкнений' });
   if (u.role !== 'broadcaster') {
@@ -4126,7 +4474,7 @@ function chatSystem(by, text, extra = {}) {
   return m;
 }
 let lastMarker = 0;
-app.post('/api/marker', requireUser, async (req, res) => {
+app.post('/api/marker', requireUser, needPerm('clip'), async (req, res) => {
   if (Date.now() - lastMarker < 4000) return res.status(429).json({ error: 'Мітку щойно поставили, зачекай кілька секунд' });
   lastMarker = Date.now();
   const desc = String((req.body || {}).desc || '').replace(/\s+/g, ' ').trim().slice(0, 140);
@@ -4139,6 +4487,7 @@ app.post('/api/marker', requireUser, async (req, res) => {
     const d = ((await r.json()).data || [])[0] || {};
     const at = hms(Number(d.position_seconds) || 0);
     const by = byOf(req.user);
+    streamMark('mark', desc || 'Момент', by.name, Number(d.position_seconds) || undefined);
     chatSystem({ ...by, role: req.user.role }, `🔖 Мітка ${at}${desc ? ' — ' + desc : ''}`, { kind: 'marker' });
     res.json({ ok: true, at });
   } catch (e) { lastMarker = 0; res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося поставити мітку' }); }
@@ -4162,6 +4511,7 @@ async function doClip(user) {
     const url = 'https://clips.twitch.tv/' + d.id;
     const by = { ...byOf(user), role: user.role };
     chatSystem(by, `✂️ Кліп: ${url}`, { kind: 'clip' });
+    { const st = curStream(); if (st) streamMark('clip', '✂️ Кліп', by.name, (Date.now() - st.start) / 1000 - 25); }
     // Twitch обробляє кліп ~15 с; якщо він так і не з'явився — кажемо про це
     setTimeout(async () => {
       try {
@@ -4172,7 +4522,7 @@ async function doClip(user) {
     return { url, edit: d.edit_url || '' };
   } catch (e) { lastClip = 0; throw e; }
 }
-app.post('/api/clip', requireUser, async (req, res) => {
+app.post('/api/clip', requireUser, needPerm('clip'), async (req, res) => {
   try { res.json({ ok: true, ...(await doClip(req.user)) }); }
   catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося зробити кліп' }); }
 });
@@ -4191,14 +4541,42 @@ async function appHeaders() {
   return { 'Client-Id': cfg.twitchClientId, Authorization: `Bearer ${appTok.token}` };
 }
 const chanBy = () => ({ login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '', role: 'broadcaster' });
+// ═════ 📑 Розділи для YouTube: мітки модерів, кліпи й зміни гри → готові таймкоди для опису запису ═════
+function curStream() {
+  if (!liveSt.live || !liveSt.since) return null;
+  let st = cfg.streams.find(x => x.start === liveSt.since);
+  if (!st) { st = { start: liveSt.since, end: 0, title: liveSt.title, game: liveSt.game, marks: [] }; cfg.streams.push(st); cfg.streams = cfg.streams.slice(-15); persistSoon(); }
+  return st;
+}
+function streamMark(kind, label, by, t) {
+  const st = curStream(); if (!st) return;
+  st.marks.push({ t: Math.max(0, Math.round(t != null ? t : (Date.now() - st.start) / 1000)), label: String(label || '').slice(0, 100), by: by || '', kind });
+  st.marks.sort((a, b) => a.t - b.t); persistSoon();
+}
+const ts = sec => { const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(x).padStart(2, '0'); };
+function chaptersOf(st) {
+  // YouTube: перший розділ — 00:00, розділи не коротші за 10 с, щонайменше три
+  const list = [{ t: 0, label: st.game ? `Початок · ${st.game}` : 'Початок' }];
+  for (const m of st.marks) {
+    if (m.t - list[list.length - 1].t < 10) { if (m.kind === 'game') list[list.length - 1].label = m.label; continue; }
+    list.push({ t: m.t, label: m.label || 'Момент' });
+  }
+  return { text: list.map(c => `${ts(c.t)} ${c.label}`).join('\n'), count: list.length, ok: list.length >= 3 };
+}
+app.get('/api/streams', requireUser, (req, res) => res.json({ list: cfg.streams.slice().reverse().map(x => ({ start: x.start, end: x.end, title: x.title, game: x.game, marks: x.marks.length, live: !x.end && liveSt.live && liveSt.since === x.start, ...chaptersOf(x) })) }));
 function onLiveStart() {
   console.log('🔴 Стрім почався');
+  curStream();
   resetSession();   // нове поле й нові титри на кожен стрім
   if (cfg.autoLive.accept && !state.enabled) { control('on'); chatSystem(chanBy(), '🔴 Стрім почався — прийом дропів увімкнено автоматично', { kind: 'live' }); }
   if (cfg.autoLive.notify) notify(subLogins().filter(l => l !== cfg.channel && hasAccessNow(l)), 'other', { title: '🔴 Стрім почався', body: liveSt.title || cfg.channel, tag: 'md-live', url: '/' });
 }
 function onLiveEnd() {
   console.log('⚫ Стрім закінчився');
+  { const st = cfg.streams.find(x => x.start === liveSt.endedSince);
+    if (st) { st.end = Date.now(); persistSoon(); const ch = chaptersOf(st);
+      if (st.marks.length) { chatSystem(chanBy(), `📑 Розділи для YouTube (${ch.count}) готові — «Стрім і чат» → «Розділи для YouTube»`, { kind: 'live' });
+        const B = cfg.tg && cfg.tg.backup; if (cfg.tg && cfg.tg.token && B && B.chat) tgApi('sendMessage', { chat_id: B.chat, text: `📑 Розділи для опису запису на YouTube:\n\n${ch.text}`.slice(0, 4000), disable_notification: true }).catch(() => {}); } } }
   tgOnEnd(liveSt.endedSince || 0, liveSt.title, liveSt.game).catch(() => {});
   if (cfg.autoLive.accept && state.enabled) { control('off'); chatSystem(chanBy(), '⚫ Стрім закінчився — прийом дропів вимкнено', { kind: 'live' }); }
 }
@@ -4213,7 +4591,9 @@ async function pollLive() {
     const was = liveSt.live;
     if (d && d.type === 'live') {
       liveSt.offStreak = 0;
+      const prevGame = liveSt.game;
       Object.assign(liveSt, { live: true, since: Date.parse(d.started_at) || Date.now(), title: String(d.title || ''), game: String(d.game_name || '') });
+      if (was && liveSt.game && prevGame && prevGame !== liveSt.game) streamMark('game', '🎮 ' + liveSt.game, '');
       if (!was && liveSt.checkedAt) onLiveStart();
       else if (!was) { liveSt.live = true; if (cfg.autoLive.accept && !state.enabled) onLiveStart(); }   // програму запустили посеред стріму
     } else if (was && ++liveSt.offStreak >= 2) {   // дві перевірки поспіль «офлайн» — не реагуємо на короткий обрив
@@ -4267,7 +4647,7 @@ async function pollPrediction() {
 setTimeout(pollPrediction, 9000);
 const canPredict = u => u.role === 'broadcaster' || isSuper(u.login) || cfg.predictMods;
 let lastPredAt = 0;
-app.post('/api/prediction', requireUser, async (req, res) => {
+app.post('/api/prediction', requireUser, needPerm('polls'), async (req, res) => {
   try {
     if (!canPredict(req.user)) throw new UserError('Стрімер вимкнув прогнози для модерів');
     if (pred && ['ACTIVE', 'LOCKED'].includes(pred.status)) throw new UserError('Уже йде прогноз — спершу завершіть його');
@@ -4291,7 +4671,7 @@ app.post('/api/prediction', requireUser, async (req, res) => {
     res.json({ ok: true });
   } catch (e) { lastPredAt = 0; res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося запустити прогноз' }); }
 });
-app.post('/api/prediction/:act', requireUser, async (req, res) => {
+app.post('/api/prediction/:act', requireUser, needPerm('polls'), async (req, res) => {
   try {
     if (!canPredict(req.user)) throw new UserError('Стрімер вимкнув прогнози для модерів');
     if (!pred || !['ACTIVE', 'LOCKED'].includes(pred.status)) throw new UserError('Зараз немає прогнозу');
@@ -4321,7 +4701,7 @@ app.post('/api/prediction/:act', requireUser, async (req, res) => {
 let obsOk = false;   // OBS відповідав на останню перевірку
 const obsOpts = () => ({ host: cfg.obsHost, port: cfg.obsPort, password: cfg.obsPassword });
 let lastSnap = 0;
-app.post('/api/snap', requireUser, async (req, res) => {
+app.post('/api/snap', requireUser, needPerm('clip'), async (req, res) => {
   if (Date.now() - lastSnap < 3000) return res.status(429).json({ error: 'Скрін щойно зробили, зачекай пару секунд' });
   lastSnap = Date.now();
   try {
@@ -4624,7 +5004,7 @@ async function doReplay(user, priv) {
     throw new UserError(m);
   }
 }
-app.post('/api/replay', requireUser, async (req, res) => {
+app.post('/api/replay', requireUser, needPerm('clip'), async (req, res) => {
   try { res.json({ ok: true, ...(await doReplay(req.user, (req.body || {}).private === true)) }); }
   catch (e) { res.status(e.message.startsWith('Повтор щойно') ? 429 : 400).json({ error: e.message }); }
 });
@@ -4664,6 +5044,181 @@ app.post('/api/ptt/:sid/end', requireUser, (req, res) => {
   res.json({ ok: true });
 });
 
+// ═════ 🎞 Стискання відео й картинок (ffmpeg) ═════
+const { FF } = require('./lib/ffmpeg');
+const ff = new FF(path.join(DATA_DIR, 'bin'));
+setTimeout(() => { if (cfg && cfg.compress !== false && !ff.ready && process.platform === 'win32') ff.installWin().then(() => broadcastPanels()); }, 30000);
+async function shrinkUpload(item, file) {
+  if (!cfg || cfg.compress === false || !ff.ready) return;
+  const src = path.join(UPLOAD_DIR, file.filename), t0 = Date.now();
+  try {
+    if (item.type === 'video') {
+      const plan = await ff.videoPlan(src); if (!plan) return;
+      const name = file.filename.replace(/\.[^.]+$/, '') + '-s.mp4', dst = path.join(UPLOAD_DIR, name);
+      await ff.video(src, dst);
+      const a = fs.statSync(src).size, b = fs.statSync(dst).size;
+      fs.unlinkSync(src); Object.assign(item, { src: `/media/${name}`, local: name, shrunk: { from: a, to: b } });
+      console.log(`🎞 Відео стиснуто (${plan.why}): ${Math.round(a / 1e5) / 10} → ${Math.round(b / 1e5) / 10} МБ за ${Math.round((Date.now() - t0) / 100) / 10} с`);
+    } else if (item.type === 'image' && /png|jpe?g/i.test(file.mimetype) && file.size > 3e6) {
+      const name = file.filename.replace(/\.[^.]+$/, '') + '-s.webp', dst = path.join(UPLOAD_DIR, name);
+      await ff.image(src, dst);
+      const b = fs.statSync(dst).size;
+      if (b > 0 && b < file.size) { fs.unlinkSync(src); Object.assign(item, { src: `/media/${name}`, local: name, shrunk: { from: file.size, to: b } }); }
+      else fs.unlinkSync(dst);
+    }
+  } catch (e) { console.warn('🎞 стискання не вдалося, показую оригінал:', e.message); }
+}
+app.get('/api/ffmpeg', requireUser, (q, r, n) => requireSettings(q, r, n), (req, res) => res.json({ ...ff.status(), on: cfg.compress !== false }));
+app.post('/api/ffmpeg', requireUser, (q, r, n) => requireSettings(q, r, n), (req, res) => {
+  const b = req.body || {};
+  if (typeof b.on === 'boolean') { cfg.compress = b.on; persistSoon(); }
+  if (b.install) ff.installWin().then(() => broadcastPanels());
+  res.json({ ...ff.status(), on: cfg.compress !== false });
+});
+
+// ═════ 💛 Банка Monobank ═════
+const mono = require('./lib/mono');
+let monoBusy = false, monoErr = '', monoNextAt = 0;
+const monoPublicCfg = () => { const M = cfg.mono; return { enabled: M.enabled, hasToken: !!M.token, jarId: M.jarId, title: M.title, goal: M.goal, balance: M.balance, bar: M.bar, pos: M.pos, alerts: M.alerts, min: M.min, tts: M.tts, label: M.label, recent: M.recent, error: monoErr, hook: !!M.hook && /^https:/.test(publicUrl()) }; };
+const monoBar = () => { const M = cfg.mono; return M.enabled && M.bar && M.jarId ? { title: M.label || M.title, balance: M.balance, goal: M.goal, pos: M.pos } : null; };
+function monoDonation(d, test) {
+  const M = cfg.mono;
+  if (!test) { if (M.seen.includes(d.id)) return; M.seen.push(d.id); M.seen = M.seen.slice(-200); if (d.balance) M.balance = d.balance; else M.balance += d.amount; }
+  const comment = d.comment ? (cfg.filterRu ? d.comment : d.comment).replace(/https?:\/\/\S+/gi, '🔗').slice(0, 200) : '';
+  M.recent.unshift({ name: d.name, amount: d.amount, comment, at: Date.now() }); M.recent = M.recent.slice(0, 20);
+  persistSoon(); broadcastPanels();
+  broadcastOverlay('monobar', monoBar());
+  if (M.alerts && d.amount >= M.min) {
+    fireAlert({ kind: 'mono', name: d.name, amount: d.amount, message: comment, title: M.label || M.title }, true);
+    if (M.tts && comment) tts.speak(`${d.name} — ${d.amount} гривень. ${comment}`, cfg.ttsVoice, cfg.ttsRate).then(a => broadcastOverlay('voice', { src: a.src })).catch(() => {});
+  }
+  if (!test) { chatSystem(chanBy(), `💛 ${d.name}: ${d.amount} ₴ на «${M.label || M.title}»${comment ? ' — ' + comment : ''}`, { kind: 'alert' }); goalAdd('mono', d.amount); }
+  console.log(`💛 Донат ${d.amount} ₴ від ${d.name}`);
+}
+async function monoPoll(force) {
+  const M = cfg && cfg.mono;
+  if (!M || !M.enabled || !M.token || !M.jarId || monoBusy) return;
+  if (!force && Date.now() < monoNextAt) return;
+  monoBusy = true; monoNextAt = Date.now() + 61000;
+  try {
+    const from = Math.max(M.last || 0, Math.floor(Date.now() / 1000) - 3600);
+    const list = await mono.statement(M.token, M.jarId, from);
+    if (!M.last) { M.seen = list.map(x => x.id); if (list[0]) M.balance = list[0].balance || M.balance; }   // перший запуск: старі донати не показуємо
+    else for (const d of list.slice().reverse()) monoDonation(d);
+    M.last = Math.max(M.last || 0, ...list.map(x => x.time), Math.floor(Date.now() / 1000) - 60);
+    monoErr = ''; persistSoon();
+  } catch (e) { monoErr = e.message; if (e.retry) monoNextAt = Date.now() + 61000; }
+  finally { monoBusy = false; }
+}
+setInterval(() => monoPoll().catch(() => {}), 15000);
+// вебхук Monobank: миттєві донати, коли є публічна https-адреса (тунель). Шлях із секретом — чужі запити не пройдуть
+app.get('/mono/hook/:k', (req, res) => res.status(cfg && cfg.mono.hook && req.params.k === cfg.mono.hook ? 200 : 404).end());
+app.post('/mono/hook/:k', express.json({ limit: '32kb' }), (req, res) => {
+  if (!cfg || !cfg.mono.hook || req.params.k !== cfg.mono.hook) { guardFail(req, 'key'); return res.status(404).end(); }
+  res.status(200).end();
+  const d = req.body && req.body.data, it = d && d.statementItem;
+  if (!it || d.account !== cfg.mono.jarId || !(it.amount > 0)) return;
+  monoDonation({ id: String(it.id), time: it.time, amount: Math.round(it.amount / 100), name: mono.cleanName(it.description, it.counterName), comment: String(it.comment || '').slice(0, 300), balance: Math.round((it.balance || 0) / 100) });
+  cfg.mono.last = Math.max(cfg.mono.last || 0, it.time || 0);
+});
+async function monoHookSync() {
+  const M = cfg.mono; if (!M.enabled || !M.token || !/^https:/.test(publicUrl())) return;
+  if (!M.hook) { M.hook = rand(18); persistSoon(); }
+  try { await mono.setWebhook(M.token, `${publicUrl()}/mono/hook/${M.hook}`); } catch (e) { console.warn('💛 вебхук Monobank:', e.message); }
+}
+app.post('/api/mono/connect', requireUser, requireBroadcaster, async (req, res) => {
+  const token = String((req.body || {}).token || cfg.mono.token || '').trim();
+  if (!/^[\w-]{20,100}$/.test(token)) return res.status(400).json({ error: 'Встав токен з api.monobank.ua' });
+  try { const r = await mono.jars(token); cfg.mono.token = token; persistSoon(); res.json({ ok: true, name: r.name, jars: r.jars }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/mono/settings', requireUser, requireBroadcaster, async (req, res) => {
+  const b = req.body || {}, M = cfg.mono;
+  for (const k of ['enabled', 'bar', 'alerts', 'tts']) if (typeof b[k] === 'boolean') M[k] = b[k];
+  if (['tl', 'tr', 'bl', 'br', 'top'].includes(b.pos)) M.pos = b.pos;
+  if (b.min != null) M.min = Math.max(0, Math.round(+b.min || 0));
+  if (typeof b.label === 'string') M.label = b.label.replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (b.goal != null) M.goal = Math.max(0, Math.round(+b.goal || 0));
+  if (b.jar && typeof b.jar === 'object' && b.jar.id) { M.jarId = String(b.jar.id).slice(0, 80); M.title = String(b.jar.title || '').slice(0, 80); M.goal = Math.round(+b.jar.goal || 0); M.balance = Math.round(+b.jar.balance || 0); M.last = 0; M.seen = []; M.enabled = true; }
+  if (b.forget === true) Object.assign(M, { token: '', jarId: '', title: '', enabled: false, hook: '' });
+  persistSoon(); broadcastPanels(); broadcastOverlay('monobar', monoBar());
+  if (M.enabled) { monoHookSync(); monoPoll(true).catch(() => {}); }
+  res.json({ ok: true, mono: monoPublicCfg() });
+});
+app.post('/api/mono/test', requireUser, requireBroadcaster, (req, res) => {
+  monoDonation({ id: 't' + rand(6), amount: 100, name: 'Тестовий донатер', comment: 'Слава Україні! 💛💙' }, true);
+  res.json({ ok: true });
+});
+
+// ═════ 🎮 «Вгадай гру» і 🌻 насінинки: маршрути ═════
+app.post('/api/guess/start', requireUser, needPerm('games'), async (req, res) => {
+  try { res.json({ ok: true, live: await guessStart(byOf(req.user), { title: (req.body || {}).title, aliases: (req.body || {}).aliases }) }); }
+  catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося знайти скріни: ' + e.message }); }
+});
+app.post('/api/guess/hint', requireUser, needPerm('games'), (req, res) => { if (!gx) return res.status(400).json({ error: 'Раунду немає' }); res.json(guessHint()); });
+app.post('/api/guess/stop', requireUser, needPerm('games'), (req, res) => { guessStop(); res.json({ ok: true }); });
+app.post('/api/guess/settings', requireUser, (req, res) => {
+  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  const b = req.body || {}, G = cfg.guess;
+  if (typeof b.enabled === 'boolean') { G.enabled = b.enabled; if (!b.enabled) guessStop(); }
+  if (b.seconds != null) G.seconds = Math.min(300, Math.max(30, Math.round(+b.seconds || 90)));
+  for (const k of ['chat', 'ownOnly']) if (typeof b[k] === 'boolean') G[k] = b[k];
+  if (['all', 'mods', 'off'].includes(b.chatStart)) G.chatStart = b.chatStart;
+  if (b.chatGap != null) G.chatGap = Math.min(30, Math.max(0, Math.round(+b.chatGap || 0)));
+  if (typeof b.own === 'string') G.own = guessLib.parseOwn(b.own);
+  if (b.resetStats === true) G.stats = {};
+  persistSoon(); broadcastPanels(); res.json({ ok: true, guess: guessPublic() });
+});
+app.post('/api/seeds/settings', requireUser, (req, res) => {
+  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  const b = req.body || {}, S = cfg.seeds;
+  const n = (v, max = 1e6) => Math.min(max, Math.max(0, Math.round(+v || 0)));
+  for (const k of ['enabled', 'liveOnly', 'chat']) if (typeof b[k] === 'boolean') S[k] = b[k];
+  if (typeof b.name === 'string' && b.name.trim()) S.name = b.name.replace(/\s+/g, ' ').trim().slice(0, 24);
+  if (typeof b.icon === 'string' && b.icon.trim()) S.icon = b.icon.trim().slice(0, 4);
+  if (b.perMin != null) S.perMin = n(b.perMin, 100);
+  if (b.win && typeof b.win === 'object') for (const k of Object.keys(S.win)) if (b.win[k] != null) S.win[k] = n(b.win[k], k === 'pet' ? 100 : 10000);
+  if (Array.isArray(b.shop)) S.shop = b.shop.filter(x => x && SHOP_KINDS[x.kind]).slice(0, 12).map(x => ({ title: String(x.title || SHOP_KINDS[x.kind]).replace(/\s+/g, ' ').trim().slice(0, 50), cost: n(x.cost), kind: x.kind }));
+  if (b.reset === true) S.bal = {};
+  persistSoon(); broadcastPanels(); res.json({ ok: true, seeds: seedsPublic() });
+});
+app.post('/api/seeds/give', requireUser, needPerm('games'), (req, res) => {
+  const b = req.body || {}, login = String(b.login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 25), n = Math.round(+b.n || 0);
+  if (!login || !n || Math.abs(n) > 100000) return res.status(400).json({ error: 'Вкажи нік і кількість' });
+  const S = cfg.seeds, cur = S.bal[login] || (S.bal[login] = { name: login, n: 0, at: 0 });
+  cur.n = Math.max(0, cur.n + n); cur.at = Date.now(); persistSoon(); broadcastPanels();
+  chatSystem(byOf(req.user), `${S.icon} ${n > 0 ? '+' : ''}${n} ${S.name} для @${login} (тепер ${cur.n})`, { kind: 'alert' });
+  res.json({ ok: true, n: cur.n });
+});
+
+// ═════ 🔑 права модерів ═════
+app.post('/api/mods/:login/perms', requireUser, requireBroadcaster, (req, res) => {
+  const U = cfg.users[String(req.params.login || '').toLowerCase()];
+  if (!U) return res.status(404).json({ error: 'Немає такого модера' });
+  const deny = (Array.isArray((req.body || {}).deny) ? req.body.deny : []).filter(p => PERMS[p]);
+  U.deny = [...new Set(deny)]; persistSoon();
+  sendToUser(U.login, 'perms', { deny: U.deny });
+  res.json({ ok: true, deny: U.deny });
+});
+
+// ═════ 🧱 Захист від підбору: хто багато разів поспіль помиляється з ключем чи кодом — годину не пускаємо ═════
+const guard = { fails: new Map(), blocked: new Map(), log: [] };
+const GUARD_MAX = 15, GUARD_WIN = 10 * 60 * 1000, GUARD_BLOCK = 60 * 60 * 1000;
+const GUARD_KIND = { key: 'ключ оверлею', control: 'ключ Stream Deck', code: 'код входу', kill: 'посилання «вийти скрізь»', coop: 'ключ спільного стріму', voice: 'ключ помічника' };
+function guardFail(req, kind) {
+  const ip = isLocal(req) ? '' : clientIp(req); if (!ip) return;
+  const now = Date.now(), list = (guard.fails.get(ip) || []).filter(t => now - t < GUARD_WIN);
+  list.push(now); guard.fails.set(ip, list);
+  if (list.length < GUARD_MAX || guard.blocked.has(ip)) return;
+  guard.blocked.set(ip, { until: now + GUARD_BLOCK, kind, n: list.length, at: now });
+  guard.fails.delete(ip);
+  guard.log.unshift({ ip, kind, at: now }); guard.log.length = Math.min(guard.log.length, 50);
+  console.warn(`🧱 ${ip}: ${list.length} невдалих спроб (${GUARD_KIND[kind] || kind}) — заблоковано на годину`);
+  for (const [r, u] of panelClients) if (u && u.role === 'broadcaster') sse(r, 'secalert', { text: `🧱 Хтось підбирав ${GUARD_KIND[kind] || kind} — адресу ${ip} заблоковано на годину` });
+}
+const guardBlocked = req => { const ip = isLocal(req) ? '' : clientIp(req); const b = ip && guard.blocked.get(ip); if (b && b.until < Date.now()) { guard.blocked.delete(ip); return null; } return b; };
+setInterval(() => { const now = Date.now(); for (const [ip, l] of guard.fails) if (!l.some(t => now - t < GUARD_WIN)) guard.fails.delete(ip); for (const [ip, b] of guard.blocked) if (b.until < now) guard.blocked.delete(ip); }, 5 * 60 * 1000);
+
 // ═════════════════════ 🔐 Безпека ═════════════════════
 // • друге підтвердження стрімера (автентифікатор / passkey / резервний код), коли панель відкрито не з цього ПК
 // • пристрої стрімера, сповіщення в Telegram про вхід з нового пристрою, «вийти скрізь»
@@ -4692,8 +5247,10 @@ function uaLabel(ua) {
 }
 function clientIp(req) {
   if (isLocal(req)) return '';
-  const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return (xf || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  // адресу додає тунель останньою (першу будь-хто може підставити сам); Cloudflare дає окремий заголовок
+  const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+  const xf = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean).pop();
+  return (cf || xf || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
 }
 async function ipPlace(ip) {
   if (!ip || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1|fc|fd|fe80)/i.test(ip)) return ip ? 'локальна мережа' : '';
@@ -4742,6 +5299,7 @@ function pending(req) {
   return p;
 }
 function pendFail(req, res, msg) {
+  guardFail(req, 'code');
   const p = req.session.pend; p.tries = (p.tries || 0) + 1;
   if (p.tries >= 6) { req.session.pend = null; return res.status(429).json({ error: 'Забагато спроб — увійди через Twitch ще раз', restart: true }); }
   setTimeout(() => res.status(401).json({ error: msg }), 400 * p.tries);
@@ -4830,7 +5388,7 @@ app.post('/auth/kill', express.urlencoded({ extended: false, limit: '2kb' }), (r
   const t = String((req.body || {}).t || '');
   const h = sha256(t), k = cfg && t && cfg.sec.kill.find(x => x.h === h && x.exp > Date.now());
   res.set('Cache-Control', 'no-store').type('html');
-  if (!k) return res.status(400).send(killPage('Посилання застаріло', '<h2>⏳ Посилання вже не діє</h2><p>Воно одноразове й живе 7 днів. Вийти скрізь можна в панелі: «Налаштування дропу» → «🔐 Безпека».</p>'));
+  if (!k) { guardFail(req, 'kill'); return res.status(400).send(killPage('Посилання застаріло', '<h2>⏳ Посилання вже не діє</h2><p>Воно одноразове й живе 7 днів. Вийти скрізь можна в панелі: «Налаштування дропу» → «🔐 Безпека».</p>')); }
   killStreamerSessions('посилання з Telegram');
   res.send(killPage('Готово', `<h2>✅ Усіх вийшло</h2><p>Тепер у панель стрімера доведеться входити заново.</p>
 <p><b>Що зробити далі:</b> зміни пароль Twitch і ${has2fa() ? 'перевір пристрої в «🔐 Безпека»' : 'увімкни друге підтвердження в «Налаштування дропу» → «🔐 Безпека» — тоді одного Twitch для входу не вистачить'}.</p>`));
@@ -4847,6 +5405,8 @@ function secView(req) {
     passkeyHere: !!rp && (isHttps(req) || isLocal(req)), rpId: rp ? rp.rpId : '',
     devices: S.devices.slice().reverse().map(d => ({ ...d, me: d.id === myDev })),
     modTfa: S.modTfa, mods: modsList().filter(m => accessRole(m.login, false)).map(m => ({ login: m.login, name: m.name, tfa: m.tfa })),
+    blocked: [...guard.blocked].filter(([, b]) => b.until > Date.now()).map(([ip, b]) => ({ ip, kind: GUARD_KIND[b.kind] || b.kind, until: b.until, n: b.n })),
+    linkCheck: S.linkCheck, linkList: linkCheck.status(),
     notifyNew: S.notifyNew, tgReady: !!(cfg.tg && cfg.tg.token && cfg.tg.backup && cfg.tg.backup.chat),
     fileHours: S.fileHours, fileHoursList: FILE_HOURS, vault: vault.on,
     e2e: S.e2e, isLocal: isLocal(req),
@@ -4923,6 +5483,7 @@ app.post('/api/sec/passkey/remove', requireUser, requireBroadcaster, (req, res) 
   if (!has2fa()) cfg.sec.recovery = [];
   secOk(req, res);
 });
+app.post('/api/sec/unblock', requireUser, requireBroadcaster, (req, res) => { guard.blocked.delete(String((req.body || {}).ip || '')); secOk(req, res); });
 app.post('/api/sec/devices/forget', requireUser, requireBroadcaster, (req, res) => { cfg.sec.devices = cfg.sec.devices.filter(d => d.id !== String((req.body || {}).id || '')); secOk(req, res); });
 app.post('/api/sec/logout-all', requireUser, requireBroadcaster, (req, res) => {
   killStreamerSessions('кнопка в панелі (' + uaLabel(req.headers['user-agent']) + ')');
@@ -4932,6 +5493,7 @@ app.post('/api/sec/logout-all', requireUser, requireBroadcaster, (req, res) => {
 app.post('/api/sec/settings', requireUser, requireBroadcaster, (req, res) => {
   const b = req.body || {};
   if (typeof b.notifyNew === 'boolean') cfg.sec.notifyNew = b.notifyNew;
+  if (typeof b.linkCheck === 'boolean') cfg.sec.linkCheck = b.linkCheck;
   if (['off', 'optional', 'required'].includes(b.modTfa)) { cfg.sec.modTfa = b.modTfa; cfg.sec.modTfaSet = true; for (const [c, x] of panelClients) if (x && x.role === 'mod') sse(c, 'reload', {}); }
   if (FILE_HOURS.includes(Number(b.fileHours))) { cfg.sec.fileHours = Number(b.fileHours); setTimeout(cleanUploads, 500); }
   secOk(req, res);
@@ -5413,7 +5975,7 @@ async function buildItem(req) {
 function checkKey(req, res, next) {
   if (!cfg) return res.status(503).send('locked');
   const a = Buffer.from(String(req.query.key || '')), b = Buffer.from(cfg.overlayKey);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(403).send('Невірний key');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) { guardFail(req, 'key'); return res.status(403).send('Невірний key'); }
   next();
 }
 // сторінку оверлею віддаємо завжди — вона сама чекатиме, поки сервіс розблокують
@@ -5447,6 +6009,8 @@ app.get('/overlay/events', checkKey, (req, res) => {
   sse(res, 'lite', { mode: cfg.liteMode });
   if (wg) sse(res, 'wordsync', wgView()); else sse(res, 'wordpos', { pos: cfg.words.pos });
   if (cg) sse(res, 'crocstart', cgView());
+  if (gx) sse(res, 'guessstart', gxView());
+  sse(res, 'monobar', monoBar());
   sse(res, 'pet', petView());
   sse(res, 'field', fieldState());
   sse(res, 'goal', goalState());
@@ -5628,3 +6192,10 @@ process.on('SIGINT', async () => {
   await stopTunnel(); process.exit(0);
 });
 process.on('exit', () => { try { tunnel.proc && tunnel.proc.kill(); } catch {} try { stt.stopServer(); } catch {} });
+
+// ⚡ WebSocket для живих подій панелі, оверлею, «Тільки для тебе» й помічника (з відкатом на SSE у браузері)
+const { handleUpgrade } = require('./lib/wsbridge');
+httpServer.on('upgrade', (req, socket, head) => {
+  try { handleUpgrade(app, req, socket, head, { paths: ['/api/events', '/overlay/events', '/rehearsal/events', '/private/events', '/voice/events'] }); }
+  catch (e) { console.warn('WS:', e.message); try { socket.destroy(); } catch {} }
+});

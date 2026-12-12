@@ -25,7 +25,7 @@
     if (!!s.canSnap !== lastCanSnap) { lastCanSnap = !!s.canSnap; setTimeout(refreshFrame); }
     $('rpBtn').disabled = !s.canSnap;
     $('rpBtn').title = tr(s.canSnap ? 'Показати повтор останніх секунд ефіру' : 'Повтор вимкнено: OBS не підключено (Налаштування дропу → OBS і посилання)');
-    renderLive(s); renderPred(s); renderDuels(s); renderWords(s); renderCroc(s); renderCoopOpt(s);
+    renderLive(s); renderPred(s); renderDuels(s); renderWords(s); renderCroc(s); renderGuess(s); renderCoopOpt(s);
     $('snapBtn').title = s.canSnap ? 'Скрін того, що зараз на стрімі → у чат модерів' : 'Скріни вимкнені: OBS не підключено (Налаштування дропу → Twitch і OBS)';
     if (me.role === 'broadcaster') drawLinkState(s);
   }
@@ -52,7 +52,7 @@
     try { initSubs(); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     initReplay();
     initPred();
-    initDuels(); initWords(); initCroc();
+    initDuels(); initWords(); initCroc(); initGuess();
     initCoopOpt();
     initNote();
     initPtt();

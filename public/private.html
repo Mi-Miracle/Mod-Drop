@@ -2,6 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
+<script src="/assets/live.js"></script>
 <script src="/assets/errlog.js" data-page="private"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mod Drop — тільки для тебе</title>
@@ -179,7 +180,7 @@
 
   // ── живий зв'язок ──
   function connect() {
-    const es = new EventSource('/private/events?key=' + encodeURIComponent(KEY));
+    const es = MDLive('/private/events?key=' + encodeURIComponent(KEY));
     es.onopen = () => $('live').classList.add('on');
     es.addEventListener('reqnote', e => {
       const d = JSON.parse(e.data), n = $('reqNote');
