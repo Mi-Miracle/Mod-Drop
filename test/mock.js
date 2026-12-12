@@ -35,7 +35,13 @@ globalThis.fetch = async (url, opt = {}) => {
   if (/wikipedia\.org|itunes\.apple\.com|uakino|kino-teatr/.test(u)) return u.includes('uakino') ? new Response('<html><title>Just a moment...</title></html>', { status: 403 }) : J({ query: { pages: {} }, results: [] });
   if (/steamstatic\.com|anitube\.in\.ua\/uploads/.test(u)) { log('IMG', u); return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), { status: 200, headers: { 'Content-Type': 'image/png' } }); }
   if (u.includes('recent-messages.robotty.de')) { log('HISTORY', u.split('/').pop()); return J({ messages: ['@badges=;color=#33AAFF;display-name=OldTimer;id=hist-1;tmi-sent-ts=' + (Date.now() - 600000) + ' :oldtimer!oldtimer@oldtimer.tmi.twitch.tv PRIVMSG #test_channel :привіт з минулого'] }); }
-  if (u.includes('/helix/users')) return J({ data: [{ id: '123', login: 'mi_miracle', display_name: 'Mi_Miracle', profile_image_url: '' }] });
+  if (u.includes('/helix/moderation/channels')) return J({ data: [], pagination: {} });
+  if (u.includes('/helix/users')) {
+    // test/security.js може «увійти» іншим акаунтом: логін лежить у тимчасовому файлі
+    const lf = require('path').join(require('os').tmpdir(), 'md-test-twlogin.txt'), l = fs.existsSync(lf) ? fs.readFileSync(lf, 'utf8').trim() : '';
+    if (l) return J({ data: [{ id: '456', login: l, display_name: l, profile_image_url: '' }] });
+    return J({ data: [{ id: '123', login: 'mi_miracle', display_name: 'Mi_Miracle', profile_image_url: '' }] });
+  }
   log('OTHER', m, u.slice(0, 120));
   throw new Error('offline (mock)');
 };

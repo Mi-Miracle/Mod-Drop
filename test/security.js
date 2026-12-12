@@ -169,6 +169,40 @@ const totpNow = (secret, d = 0) => twofa.hotp(secret, twofa.stepNow() + d);
   const sec = await (await pc2.get('/api/sec')).json();
   check(sec.vault && sec.fileHours === 24, 'вкладка «Безпека»: сейф увімкнено, зберігати 24 год');
 
+  // ═════ 7½) автентифікатор модерів ═════
+  {
+    const LF = path.join(os.tmpdir(), 'md-test-twlogin.txt');
+    const g1 = client(true); await g1.get('/auth/dev?login=good_mod');
+    const g2 = client(true); await g2.get('/auth/dev?login=good_mod');
+    await pc2.post('/api/mods/good_mod', { status: 'allow' });
+    const my = await (await g1.get('/api/my2fa')).json();
+    check(my.policy === 'optional' && !my.on, 'модер: автентифікатор за бажанням');
+    const mb = await (await g1.post('/api/my2fa/begin')).json(), msec = mb.secret.replace(/\s/g, '');
+    const mc = await (await g1.post('/api/my2fa/confirm', { code: totpNow(msec) })).json();
+    check(mc.ok && mc.codes.length === 8 && mc.me.on, 'модер підключив свій автентифікатор, 8 резервних кодів');
+    check((await g1.get('/api/state')).status === 200 && (await g2.get('/api/state')).status === 401, 'його інші входи без коду завершено');
+    const ml = await (await pc2.get('/api/sec')).json();
+    check(ml.mods.some(m => m.login === 'good_mod' && m.tfa === true) && !JSON.stringify(ml).includes(msec), 'стрімер бачить «🔐», але не секрет модера');
+    fs.writeFileSync(LF, 'good_mod');
+    const gr = client(true), cbm = await remoteLogin(gr);
+    check(/twofa=1/.test(cbm.headers.get('location') || ''), 'Twitch-вхід модера з кодом → просить код');
+    check((await gr.get('/api/state')).status === 401 && (await (await gr.get('/auth/2fa')).json()).mod, 'до коду модер не в панелі');
+    check((await gr.post('/auth/2fa/code', { code: '222222' })).status === 401, 'неправильний код модера відхилено');
+    check((await gr.post('/auth/2fa/code', { code: totpNow(msec, 1) })).status === 200 && (await gr.get('/api/state')).status === 200, 'правильний код — модер у панелі');
+    // обов'язково для всіх
+    await pc2.post('/api/sec/settings', { modTfa: 'required' });
+    const lz = client(true); await lz.get('/auth/dev?login=lazy_mod');
+    const lzme = await (await lz.get('/api/me')).json();
+    const lzs = await lz.get('/api/state');
+    check(lzme.needTfa && lzs.status === 403 && (await lz.get('/api/my2fa')).status === 200, '«обовʼязково»: модер без автентифікатора бачить лише його підключення');
+    check((await lz.post('/api/modchat', { text: 'x' })).status === 403, '…і нічого не може надіслати');
+    check((await gr.post('/api/my2fa/off', { code: totpNow(msec, 2) })).status === 400, '«обовʼязково»: вимкнути собі не можна');
+    // загубив телефон → стрімер скидає
+    check((await pc2.post('/api/mods/good_mod/reset2fa')).ok && (await gr.get('/api/state')).status === 401, 'стрімер скидає автентифікатор модера — модера виходить');
+    await pc2.post('/api/sec/settings', { modTfa: 'optional' });
+    fs.rmSync(LF, { force: true });
+  }
+
   // ═════ 8) зміна майстер-пароля з перешифруванням ═════
   const adm = client(false);
   await adm.post('/setup/api/unlock', { password: PW });

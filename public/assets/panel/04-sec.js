@@ -90,6 +90,7 @@
     if (!st.pending) return showLogin('Вхід застарів — увійди через Twitch ще раз');
     $('twofaView').hidden = false;
     $('tfName').textContent = '@' + st.name;
+    if (st.mod) $('twofaView').querySelector('p').innerHTML = tr('Twitch упізнав') + ' <b>@' + String(st.name).replace(/[<>&]/g, '') + '</b>. ' + tr('Ти підключив(ла) автентифікатор, тож введи код з нього.');
     const err = m => { $('tfErr').hidden = !m; $('tfErr').textContent = tr(m || ''); };
     const done = () => location.replace('/');
     const restart = j => { if (j && j.restart) setTimeout(() => location.replace('/?err=' + encodeURIComponent(j.error)), 1200); };
@@ -181,6 +182,7 @@
     $('secHours').innerHTML = S.fileHoursList.map(h => `<option value="${h}">${h < 24 ? h + ' год' : h / 24 + ' ' + (h === 24 ? 'доба' : 'доби/діб')}</option>`).join('');
     $('secHours').value = String(S.fileHours);
     $('secVaultSt').textContent = tr(S.vault ? '🗄 сейф увімкнено: файли на диску зашифровані' : 'сейф ще не готовий');
+    drawModTfa();
     $('secSetupLink').innerHTML = S.isLocal ? ': <a href="/setup" target="_blank">відкрити</a>' : '';
   }
   async function loadSec() { try { secS = await api('/api/sec'); drawSec(); } catch (e) { toast(e.message, true); } }
@@ -199,7 +201,7 @@
     drawSec(); e2eDraw();
   }
   function initSec() {
-    loadSec();
+    loadSec(); initModTfaCfg();
     $('secTotpOn').onclick = async () => {
       try {
         const r = await api('/api/sec/totp/begin', { method: 'POST' });
@@ -253,4 +255,86 @@
     document.querySelector('#mTabs [data-g=sec]').addEventListener('click', loadSec);
     // підказка, якщо друге підтвердження ще не ввімкнено
     if (cfg.secAlert && !cfg.isLocal) setTimeout(() => toast('🔐 Порада: увімкни друге підтвердження в «Налаштування дропу» → «Безпека»'), 4000);
+  }
+
+  // ═════ 🔐 автентифікатор модера (картка «Мій вхід» і обовʼязкове підключення) ═════
+  function tfaSetupUI(box, { forced, onDone }) {
+    box.innerHTML = `<div class="sec-row"><div class="t"><b>📱 Застосунок-автентифікатор</b><span>Google Authenticator, Microsoft Authenticator, 2FAS, Aegis…</span></div><span class="sec-st" data-st></span>
+        <button class="btn primary" type="button" data-on>Підключити</button><button class="btn ghost" type="button" data-off hidden>Вимкнути</button><button class="btn ghost" type="button" data-rec hidden>🔄 Нові резервні коди</button></div>
+      <div class="sec-setup" data-setup hidden><div class="sec-qr" data-qr></div>
+        <div class="sec-steps"><ol><li>Відкрий застосунок і <b>скануй QR-код</b>.</li>
+          <li>Панель на цьому ж телефоні? Додай вручну ключ <code data-key></code> <button class="btn ghost" type="button" data-copy>📋</button> або <a class="btn ghost" data-link href="#">відкрий у застосунку</a></li>
+          <li>Введи 6 цифр із застосунку:</li></ol>
+          <form class="copyline" data-form autocomplete="off"><input class="input" data-code inputmode="numeric" maxlength="7" placeholder="123456" autocomplete="one-time-code"><button class="btn primary" type="submit">✅ Увімкнути</button></form></div></div>
+      <div class="sec-codes" data-codes hidden><b>Збережи резервні коди</b> (кожен спрацьовує один раз — якщо загубиш телефон):<pre data-codestxt></pre>
+        <div class="btns"><button class="btn" type="button" data-codescopy>📋 Копіювати</button><button class="btn primary" type="button" data-codeshide>Я зберіг(ла)</button></div></div>`;
+    const q = k => box.querySelector(`[data-${k}]`);
+    let st = null;
+    const draw = () => {
+      if (!st) return;
+      q('st').textContent = st.on ? tr('✅ увімкнено') + (st.recoveryLeft != null ? ' · ' + tr('резервних кодів') + ': ' + st.recoveryLeft : '') : '';
+      q('on').hidden = st.on; q('off').hidden = !st.on || st.policy === 'required'; q('rec').hidden = !st.on;
+      if (!forced) { $('myTfaSub').textContent = tr(st.on ? '✅ з кодом' : st.policy === 'required' ? '⚠️ стрімер вимагає' : 'лише Twitch'); }
+    };
+    const showCodes = codes => { q('codes').hidden = false; q('codestxt').textContent = codes.join('\n'); };
+    q('codescopy').onclick = () => copy(q('codestxt').textContent);
+    q('codeshide').onclick = () => { q('codes').hidden = true; q('codestxt').textContent = ''; if (onDone) onDone(); };
+    q('on').onclick = async () => {
+      try {
+        const r = await api('/api/my2fa/begin', { method: 'POST' });
+        q('setup').hidden = false; q('qr').innerHTML = r.svg; q('key').textContent = r.secret; q('link').href = r.uri;
+        q('copy').onclick = () => copy(r.secret.replace(/\s/g, ''));
+        setTimeout(() => q('code').focus(), 100);
+      } catch (e) { toast(e.message, true); }
+    };
+    q('form').onsubmit = async e => {
+      e.preventDefault();
+      try {
+        const r = await api('/api/my2fa/confirm', { json: { code: q('code').value } });
+        q('setup').hidden = true; q('qr').innerHTML = ''; st = r.me; draw(); showCodes(r.codes);
+        toast('🔐 Автентифікатор підключено');
+      } catch (er) { toast(er.message, true); }
+    };
+    q('off').onclick = async () => {
+      const code = prompt(tr('Вимкнути вхід з кодом? Введи код з автентифікатора або резервний код:')); if (!code) return;
+      try { st = (await api('/api/my2fa/off', { json: { code } })).me; draw(); toast('Автентифікатор вимкнено'); } catch (er) { toast(er.message, true); }
+    };
+    q('rec').onclick = async () => {
+      const code = prompt(tr('Нові резервні коди (старі перестануть працювати). Введи поточний код з автентифікатора:')); if (!code) return;
+      try { const r = await api('/api/my2fa/recovery', { json: { code } }); st = r.me; draw(); showCodes(r.codes); } catch (er) { toast(er.message, true); }
+    };
+    (async () => { try { st = await api('/api/my2fa'); draw(); } catch {} })();
+  }
+  function showMyTfaForced() {
+    $('myTfaView').hidden = false;
+    $('myTfaLogout').onclick = async () => { await fetch('/auth/logout', { method: 'POST' }); location.href = '/'; };
+    tfaSetupUI($('myTfaForced'), { forced: true, onDone: () => location.replace('/') });
+  }
+  function initMyTfa() {
+    if (!me || me.role !== 'mod' || !cfg.modTfa || cfg.modTfa.policy === 'off') return;
+    $('myTfaBox').hidden = false;
+    tfaSetupUI($('myTfaInline'), { forced: false });
+  }
+  // стрімер: політика й список модерів
+  function drawModTfa() {
+    const S = secS; if (!S || !S.mods) return;
+    for (const b of $$('#secModTfa button')) b.classList.toggle('on', b.dataset.v === S.modTfa);
+    const ul = $('secModList'); ul.innerHTML = '';
+    for (const m of S.mods) {
+      const li = document.createElement('li'); li.innerHTML = '<span class="n"></span><span class="m"></span>';
+      li.querySelector('.n').textContent = (m.tfa ? '🔐 ' : '▫️ ') + (m.name || m.login);
+      li.querySelector('.m').textContent = tr(m.tfa ? 'вхід з кодом' : 'лише Twitch');
+      if (m.tfa) li.appendChild(btn('Скинути', 'ghost', async () => {
+        if (!confirm(tr(`Скинути автентифікатор @${m.login}? Його вийде з панелі, і він підключить новий (напр. загубив телефон).`))) return;
+        try { await api(`/api/mods/${encodeURIComponent(m.login)}/reset2fa`, { method: 'POST' }); loadSec(); toast('Скинуто'); } catch (e) { toast(e.message, true); }
+      }, 'Модер загубив телефон'));
+      ul.appendChild(li);
+    }
+    if (!S.mods.length) ul.innerHTML = '<li class="dim">' + tr('Модерів ще немає') + '</li>';
+  }
+  function initModTfaCfg() {
+    for (const b of $$('#secModTfa button')) b.onclick = async () => {
+      if (b.dataset.v === 'required' && !confirm(tr('Вимагати код від усіх модерів? Хто ще не підключив автентифікатор, побачить екран підключення й не зможе нічого надіслати, поки не підключить.'))) return;
+      try { secS = (await api('/api/sec/settings', { json: { modTfa: b.dataset.v } })).sec; drawSec(); toast('💾 Збережено'); } catch (e) { toast(e.message, true); }
+    };
   }

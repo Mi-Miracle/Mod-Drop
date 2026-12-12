@@ -65,6 +65,19 @@
     </div>
   </section>
 
+  <!-- ═════ 🔐 Модер: стрімер вимагає автентифікатор ═════ -->
+  <section id="myTfaView" hidden>
+    <div class="login-wrap">
+      <div class="glass login tf" style="max-width:560px">
+        <div class="logo"><span class="flower">🌻</span> Mod Drop</div>
+        <h1>🔐 Підключи автентифікатор</h1>
+        <p>Стрімер просить усіх модерів входити з кодом з телефона. Це займе хвилину, і тоді навіть з твоїм Twitch ніхто чужий не зайде в панель.</p>
+        <div id="myTfaForced"></div>
+        <button class="btn ghost" type="button" id="myTfaLogout">↩ Вийти</button>
+      </div>
+    </div>
+  </section>
+
   <!-- ═════ Сервіс не запущено ═════ -->
   <section id="lockedView" hidden>
     <div class="login-wrap">
@@ -420,6 +433,12 @@
             <form class="copyline" id="e2eForm" autocomplete="off"><input class="input" id="e2eKey" placeholder="ключ модерів або посилання з ним" data-secret="nocopy"><button class="btn primary" type="submit">Додати</button></form></div>
           <div class="mchat" id="mchat"></div>
           <form class="mform" id="mform" autocomplete="off"><textarea class="input" id="mtext" rows="1" maxlength="500" placeholder="Напиши модерам…" title="Enter — надіслати, Shift+Enter — новий рядок"></textarea><button class="btn sky" type="submit">➤</button></form>
+        </div>
+
+        <div class="glass card sec" id="myTfaBox" hidden>
+          <div class="card-title">🔐 Мій вхід <span class="sub" id="myTfaSub"></span></div>
+          <div class="hint" style="margin:0 0 10px">Після Twitch панель попросить ще код з застосунку-автентифікатора на телефоні. Тоді навіть з твоїм Twitch ніхто чужий не зайде в панель.</div>
+          <div id="myTfaInline"></div>
         </div>
 
         <div class="glass card reh" id="rehearseBox" hidden>
@@ -1080,6 +1099,13 @@
           <button class="btn ghost" type="button" id="secRecNew">🔄 Нові коди</button></div>
         <div class="sec-codes" id="secCodes" hidden><b>Збережи ці коди</b> (кожен спрацьовує один раз; їх показано лише зараз):<pre id="secCodesTxt"></pre>
           <div class="btns"><button class="btn" type="button" id="secCodesCopy">📋 Копіювати</button><button class="btn ghost" type="button" id="secCodesHide">Я зберіг(ла)</button></div></div>
+      </div>
+
+      <div class="glass card sec" id="secMods" data-group="sec">
+        <div class="card-title">👥 Код для модерів</div>
+        <div class="hint" style="margin:0 0 12px">Кожен модер підключає свій автентифікатор у своїй панелі (картка «🔐 Мій вхід»). Можна залишити це за бажанням або вимагати від усіх: тоді без автентифікатора модер не зможе нічого надіслати, поки не підключить його.</div>
+        <div class="seg" id="secModTfa"><button type="button" data-v="off">Вимкнено</button><button type="button" data-v="optional">За бажанням</button><button type="button" data-v="required">Обовʼязково</button></div>
+        <ul class="sec-list" id="secModList" style="margin-top:12px"></ul>
       </div>
 
       <div class="glass card sec" id="secDev" data-group="sec">

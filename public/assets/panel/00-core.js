@@ -174,6 +174,7 @@
     if (msg && me) setTimeout(() => toast(msg), 400);
     if (!me && (cfg.twofa || qp.get('twofa'))) { history.replaceState(null, '', '/'); return showTwofa(); }
     if (!me) return showLogin(err);
+    if (cfg.needTfa) return showMyTfaForced();
     showApp();
   })();
 

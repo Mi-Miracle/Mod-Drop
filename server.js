@@ -390,6 +390,7 @@ function sanitizeSec(x) {
     devices: (Array.isArray(s.devices) ? s.devices : []).filter(d => d && /^[0-9a-f]{32}$/.test(d.id || '')).slice(-30)
       .map(d => ({ id: d.id, ua: String(d.ua || '').slice(0, 80), place: String(d.place || '').slice(0, 80), how: String(d.how || '').slice(0, 30), first: Number(d.first) || 0, last: Number(d.last) || 0 })),
     notifyNew: s.notifyNew !== false,
+    modTfa: ['off', 'optional', 'required'].includes(s.modTfa) ? s.modTfa : 'optional',   // 🔐 код для модерів
     kill: (Array.isArray(s.kill) ? s.kill : []).filter(k => k && /^[0-9a-f]{64}$/.test(k.h || '') && Number(k.exp) > Date.now()).slice(-20).map(k => ({ h: k.h, exp: Number(k.exp) })),
     fileKey: typeof s.fileKey === 'string' && Buffer.from(s.fileKey, 'base64').length === 32 ? s.fileKey : crypto.randomBytes(32).toString('base64'),
     fileHours: FILE_HOURS.includes(Number(s.fileHours)) ? Number(s.fileHours) : 24,
@@ -414,6 +415,9 @@ function sanitizeUsers(u) {
       cooldown: v.cooldown == null || v.cooldown === '' ? null : Math.min(3600, Math.max(0, Math.round(+v.cooldown) || 0)),
       lastSeen: Number(v.lastSeen) || 0, addedAt: Number(v.addedAt) || 0, sent: Number(v.sent) || 0,
       color: hexColor(v.color), twitchColor: hexColor(v.twitchColor), super: !!v.super,
+      // 🔐 свій автентифікатор модера (секрет — лише в зашифрованих налаштуваннях, у браузер не йде)
+      tfa: v.tfa && typeof v.tfa === 'object' && /^[A-Z2-7]{16,64}$/.test(v.tfa.secret || '') ? { secret: v.tfa.secret, on: v.tfa.on === true, last: Number.isFinite(+v.tfa.last) ? +v.tfa.last : -1, at: Number(v.tfa.at) || 0, recovery: (Array.isArray(v.tfa.recovery) ? v.tfa.recovery : []).filter(h => /^[0-9a-f]{64}$/.test(h || '')).slice(0, 10) } : null,
+      tgen: Math.max(0, Math.round(Number(v.tgen) || 0)),
     };
   }
   return out;
@@ -467,7 +471,7 @@ function myLimits(user) {
 function modsList() {
   return Object.values(cfg.users)
     .filter(u => u.login !== cfg.channel)
-    .map(u => ({ ...u, online: [...panelClients.values()].some(c => c.login === u.login) }))
+    .map(u => ({ ...u, tfa: !!(u.tfa && u.tfa.on), tgen: undefined, online: [...panelClients.values()].some(c => c.login === u.login) }))
     .sort((a, b) => (b.online - a.online) || ((b.twitchMod || b.status === 'allow') - (a.twitchMod || a.status === 'allow')) || a.login.localeCompare(b.login));
 }
 function sendToUser(login, event, data) {
@@ -1920,7 +1924,7 @@ setup.get('/api/status', (req, res) => {
     initialized: store.exists(), unlocked: !!cfg, authed, port: PORT,
     tunnel: { status: tunnel.status, url: tunnel.url, error: tunnel.error },
     urls: authed ? urls() : null,
-    config: authed ? { ...cfg, sec: undefined } : null,
+    config: authed ? { ...cfg, sec: undefined, users: Object.fromEntries(Object.entries(cfg.users).map(([k, u]) => [k, { ...u, tfa: !!(u.tfa && u.tfa.on) }])) } : null,
     defaults: !store.exists() ? DEFAULTS() : null,
   });
 });
@@ -1969,7 +1973,7 @@ const requireAdmin = (req, res, next) => (isAdmin(req) && cfg ? next() : res.sta
 
 setup.post('/api/save', requireAdmin, async (req, res) => {
   const { config, newPassword, currentPassword } = req.body || {};
-  if (config && typeof config === 'object') delete config.sec;   // 🔐 безпеку міняють тільки свої кнопки
+  if (config && typeof config === 'object') { delete config.sec; delete config.users; }   // 🔐 безпеку міняють тільки свої кнопки
   let pw = masterPassword;
   if (newPassword) {
     if (String(newPassword).length < 8) return res.status(400).json({ error: 'Новий пароль — мінімум 8 символів' });
@@ -2348,7 +2352,15 @@ app.get('/auth/callback', async (req, res) => {
       return res.redirect('/?twofa=1');
     }
     if (role === 'broadcaster') streamerIn(req, res, sessUser, 'Twitch');
-    else req.session.user = sessUser;
+    else {
+      // 🔐 модер зі своїм автентифікатором: спершу код
+      if (modTfaOn(me.login)) {
+        req.session.user = null; req.session.pend = { user: sessUser, at: Date.now(), tries: 0 };
+        return res.redirect('/?twofa=1');
+      }
+      sessUser.tgen = (cfg.users[me.login] || {}).tgen || 0;
+      req.session.user = sessUser;
+    }
     console.log(`✅ Вхід: ${me.login} (${role})`);
     if (keepChat) {
       cfg.chatAuth[me.login] = { id: me.id, refresh: refresh_token, scopes: Array.isArray(grantedScopes) ? grantedScopes : [] };
@@ -2469,7 +2481,7 @@ app.get('/auth/dev', (req, res) => {
     if (!accessRole(login, true)) return res.redirect('/?err=' + encodeURIComponent('Доступ закрито'));
     upsertUser(login, { twitchMod: true, source: (cfg.users[login] || {}).source || 'dev', lastSeen: Date.now() });
   }
-  req.session.user = { id: 'dev-' + login, login, name: login, avatar: '', role: login === cfg.channel ? 'broadcaster' : 'mod', gen: cfg.sec.gen };
+  req.session.user = { id: 'dev-' + login, login, name: login, avatar: '', role: login === cfg.channel ? 'broadcaster' : 'mod', gen: cfg.sec.gen, tgen: (cfg.users[login] || {}).tgen || 0 };
   res.redirect('/');
 });
 app.post('/auth/logout', (req, res) => { if (req.session) req.session = null; res.json({ ok: true }); });
@@ -2480,6 +2492,9 @@ function requireUser(req, res, next) {
   if (!u) return res.status(401).json({ error: 'Потрібно увійти' });
   // 🔐 «вийти скрізь» / нове друге підтвердження: старі входи стрімера більше не діють
   if (u.role === 'broadcaster' && (u.gen || 0) !== cfg.sec.gen) { req.session = null; return res.status(401).json({ error: 'Сесію завершено — увійди знову' }); }
+  if (u.role === 'mod' && (u.tgen || 0) !== ((cfg.users[u.login] || {}).tgen || 0)) { req.session = null; return res.status(401).json({ error: 'Сесію завершено — увійди знову' }); }
+  // 🔐 стрімер вимагає код від модерів, а в цього модера ще немає автентифікатора: поки що доступне лише його підключення
+  if (modMustSetup(u) && !req.path.startsWith('/api/my2fa')) return res.status(403).json({ error: '🔐 Спершу підключи автентифікатор', needTfa: true });
   // доступ можуть забрати будь-коли — перевіряємо на кожному запиті
   if (u.role !== 'broadcaster' && !accessRole(u.login, false)) {
     req.session = null;
@@ -2647,6 +2662,7 @@ app.get('/api/me', (req, res) => {
   let u = (req.session && req.session.user) || null;
   if (u && u.role !== 'broadcaster' && !accessRole(u.login, false)) { req.session = null; u = null; }
   if (u && u.role === 'broadcaster' && (u.gen || 0) !== cfg.sec.gen) { req.session = null; u = null; }
+  if (u && u.role === 'mod' && (u.tgen || 0) !== ((cfg.users[u.login] || {}).tgen || 0)) { req.session = null; u = null; }
   res.json({
     ready: true, isLocal: local, user: u, twofa: !u && !!pending(req), channel: cfg.channel, devLogin: cfg.devLogin,
     twitchReady: !!(cfg.twitchClientId && cfg.twitchClientSecret),
@@ -2659,6 +2675,8 @@ app.get('/api/me', (req, res) => {
     super: !!(u && u.role === 'mod' && isSuper(u.login)),
     e2e: u ? { on: cfg.sec.e2e.on, kid: cfg.sec.e2e.kid } : null,
     secAlert: !!(u && u.role === 'broadcaster' && !has2fa()),
+    needTfa: !!(u && modMustSetup(u)),
+    modTfa: u && u.role === 'mod' ? { policy: cfg.sec.modTfa, on: modTfaOn(u.login) } : null,
   });
 });
 
@@ -4740,12 +4758,26 @@ app.get('/auth/2fa', (req, res) => {
   const p = pending(req);
   if (!p) return res.json({ pending: false });
   const rp = rpFor(req);
+  if (p.user.role !== 'broadcaster') { const T = (cfg.users[p.user.login] || {}).tfa; return res.json({ pending: true, mod: true, name: p.user.name, totp: modTfaOn(p.user.login), passkey: false, recovery: !!(T && T.recovery.length) }); }
   res.json({ pending: true, name: p.user.name, totp: cfg.sec.totp.on, passkey: !!(rp && cfg.sec.passkeys.some(k => k.rpId === rp.rpId)), recovery: cfg.sec.recovery.length > 0 });
 });
 app.post('/auth/2fa/code', (req, res) => {
   if (!cfg) return res.status(503).end();
   const p = pending(req); if (!p) return res.status(401).json({ error: 'Вхід застарів — увійди через Twitch ще раз', restart: true });
   const code = String((req.body || {}).code || '').trim();
+  if (p.user.role !== 'broadcaster') {
+    const U = cfg.users[p.user.login], T = U && U.tfa;
+    if (!U || !accessRole(p.user.login, false)) { req.session.pend = null; return res.status(401).json({ error: 'Доступ закрито', restart: true }); }
+    if (!T || !T.on) { req.session.pend = null; req.session.user = { ...p.user, tgen: U.tgen || 0 }; return res.json({ ok: true }); }
+    let how = '';
+    if (/^\d{6}$/.test(code.replace(/\s/g, ''))) { const st = twofa.totpCheck(T.secret, code, T.last); if (st >= 0) { T.last = st; how = 'code'; } }
+    if (!how) { const i = twofa.useRecovery(T.recovery, code); if (i >= 0) { T.recovery.splice(i, 1); how = 'recovery'; } }
+    if (!how) return pendFail(req, res, 'Код не підходить. Перевір час на телефоні й спробуй новий код');
+    req.session.pend = null; req.session.user = { ...p.user, tgen: U.tgen || 0 };
+    upsertUser(p.user.login, { lastSeen: Date.now() }); persistSoon();
+    console.log(`✅ Вхід: ${p.user.login} (mod, з кодом)`);
+    return res.json({ ok: true, ...(how === 'recovery' ? { left: T.recovery.length } : {}) });
+  }
   if (/^\d{6}$/.test(code.replace(/\s/g, '')) && cfg.sec.totp.on) {
     const step = twofa.totpCheck(cfg.sec.totp.secret, code, cfg.sec.totp.last);
     if (step < 0) return pendFail(req, res, 'Код не підходить. Перевір час на телефоні й спробуй новий код');
@@ -4762,14 +4794,14 @@ app.post('/auth/2fa/code', (req, res) => {
 app.get('/auth/2fa/passkey', (req, res) => {
   if (!cfg) return res.status(503).end();
   const p = pending(req), rp = rpFor(req);
-  if (!p || !rp) return res.status(401).json({ error: 'Вхід застарів — увійди через Twitch ще раз', restart: true });
+  if (!p || !rp || p.user.role !== 'broadcaster') return res.status(401).json({ error: 'Вхід застарів — увійди через Twitch ще раз', restart: true });
   const ch = rand(32); req.session.pkCh = ch;
   res.json(twofa.authOptions({ rpId: rp.rpId, challenge: ch, allow: cfg.sec.passkeys.filter(k => k.rpId === rp.rpId).map(k => k.id) }));
 });
 app.post('/auth/2fa/passkey', (req, res) => {
   if (!cfg) return res.status(503).end();
   const p = pending(req), rp = rpFor(req), ch = req.session && req.session.pkCh;
-  if (!p || !rp || !ch) return res.status(401).json({ error: 'Вхід застарів — увійди через Twitch ще раз', restart: true });
+  if (!p || !rp || !ch || p.user.role !== 'broadcaster') return res.status(401).json({ error: 'Вхід застарів — увійди через Twitch ще раз', restart: true });
   req.session.pkCh = null;
   const b = req.body || {}, k = cfg.sec.passkeys.find(x => x.id === b.id && x.rpId === rp.rpId);
   if (!k) return pendFail(req, res, 'Цей ключ доступу не додано в Mod Drop');
@@ -4812,6 +4844,7 @@ function secView(req) {
     passkeys: S.passkeys.map(k => ({ id: k.id, name: k.name, rpId: k.rpId, at: k.at, used: k.used, here: !!(rp && rp.rpId === k.rpId) })),
     passkeyHere: !!rp && (isHttps(req) || isLocal(req)), rpId: rp ? rp.rpId : '',
     devices: S.devices.slice().reverse().map(d => ({ ...d, me: d.id === myDev })),
+    modTfa: S.modTfa, mods: modsList().filter(m => accessRole(m.login, false)).map(m => ({ login: m.login, name: m.name, tfa: m.tfa })),
     notifyNew: S.notifyNew, tgReady: !!(cfg.tg && cfg.tg.token && cfg.tg.backup && cfg.tg.backup.chat),
     fileHours: S.fileHours, fileHoursList: FILE_HOURS, vault: vault.on,
     e2e: S.e2e, isLocal: isLocal(req),
@@ -4897,6 +4930,7 @@ app.post('/api/sec/logout-all', requireUser, requireBroadcaster, (req, res) => {
 app.post('/api/sec/settings', requireUser, requireBroadcaster, (req, res) => {
   const b = req.body || {};
   if (typeof b.notifyNew === 'boolean') cfg.sec.notifyNew = b.notifyNew;
+  if (['off', 'optional', 'required'].includes(b.modTfa)) { cfg.sec.modTfa = b.modTfa; for (const [c, x] of panelClients) if (x && x.role === 'mod') sse(c, 'reload', {}); }
   if (FILE_HOURS.includes(Number(b.fileHours))) { cfg.sec.fileHours = Number(b.fileHours); setTimeout(cleanUploads, 500); }
   secOk(req, res);
 });
@@ -4912,6 +4946,61 @@ app.post('/api/sec/e2e', requireUser, requireBroadcaster, (req, res) => {
   persistSoon(); broadcastPanels();
   broadcastChat({ e2e: { on: cfg.sec.e2e.on, kid: cfg.sec.e2e.kid } });
   res.json({ ok: true, sec: secView(req) });
+});
+
+// ── 🔐 автентифікатор модерів: кожен модер підключає свій; стрімер вибирає «вимкнено / за бажанням / обов'язково» ──
+function modTfaOn(login) { const U = cfg && cfg.users[login]; return !!(cfg && cfg.sec.modTfa !== 'off' && U && U.tfa && U.tfa.on); }
+function modMustSetup(u) { return !!(u && u.role === 'mod' && cfg.sec.modTfa === 'required' && !modTfaOn(u.login)); }
+const myTfaView = u => { const T = (cfg.users[u.login] || {}).tfa; return { policy: cfg.sec.modTfa, on: modTfaOn(u.login), at: T && T.on ? T.at : 0, recoveryLeft: T && T.on ? T.recovery.length : 0 }; };
+const modOnly = (req, res, next) => (req.user.role === 'mod' ? next() : res.status(400).json({ error: 'Стрімер налаштовує вхід у «🔐 Безпека»' }));
+app.get('/api/my2fa', requireUser, modOnly, (req, res) => res.json(myTfaView(req.user)));
+app.post('/api/my2fa/begin', requireUser, modOnly, async (req, res) => {
+  if (cfg.sec.modTfa === 'off') return res.status(400).json({ error: 'Стрімер вимкнув коди для модерів' });
+  const secret = twofa.newSecret();
+  totpPending.set('mod:' + req.user.login, { secret, at: Date.now() });
+  const uri = twofa.otpauth(secret, req.user.login + ' @ ' + (cfg.channel || 'Mod Drop'));
+  const svg = await QRCode.toString(uri, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#2b1d13', light: '#fffaf0' } });
+  res.json({ secret: secret.replace(/(.{4})/g, '$1 ').trim(), uri, svg });
+});
+app.post('/api/my2fa/confirm', requireUser, modOnly, (req, res) => {
+  const p = totpPending.get('mod:' + req.user.login), U = cfg.users[req.user.login];
+  if (!p || !U || Date.now() - p.at > 15 * 60 * 1000) return res.status(400).json({ error: 'Почни підключення ще раз' });
+  const step = twofa.totpCheck(p.secret, (req.body || {}).code);
+  if (step < 0) return res.status(400).json({ error: 'Код не підходить. Перевір, що час на телефоні правильний' });
+  totpPending.delete('mod:' + req.user.login);
+  const r = twofa.newRecovery();
+  U.tfa = { secret: p.secret, on: true, last: step, at: Date.now(), recovery: r.hashes };
+  U.tgen = (U.tgen || 0) + 1;   // інші входи цього модера (без коду) — завершено
+  req.session.user = { ...req.session.user, tgen: U.tgen };
+  persistSoon(); notifyMods();
+  res.json({ ok: true, codes: r.codes, me: myTfaView(req.user) });
+});
+app.post('/api/my2fa/off', requireUser, modOnly, (req, res) => {
+  const U = cfg.users[req.user.login], T = U && U.tfa;
+  if (cfg.sec.modTfa === 'required') return res.status(400).json({ error: 'Стрімер вимагає код від усіх модерів — вимкнути не можна' });
+  if (!T || !T.on) return res.json({ ok: true, me: myTfaView(req.user) });
+  const c = String((req.body || {}).code || '');
+  let okc = twofa.totpCheck(T.secret, c, T.last) >= 0; if (!okc) { const i = twofa.useRecovery(T.recovery, c); okc = i >= 0; }
+  if (!okc) return res.status(401).json({ error: 'Введи код з автентифікатора або резервний код' });
+  U.tfa = null; persistSoon(); notifyMods();
+  res.json({ ok: true, me: myTfaView(req.user) });
+});
+app.post('/api/my2fa/recovery', requireUser, modOnly, (req, res) => {
+  const U = cfg.users[req.user.login], T = U && U.tfa;
+  if (!T || !T.on) return res.status(400).json({ error: 'Спершу підключи автентифікатор' });
+  const c = String((req.body || {}).code || '');
+  if (twofa.totpCheck(T.secret, c, T.last) < 0) return res.status(401).json({ error: 'Введи поточний код з автентифікатора' });
+  const r = twofa.newRecovery(); T.recovery = r.hashes; persistSoon();
+  res.json({ ok: true, codes: r.codes, me: myTfaView(req.user) });
+});
+// стрімер: модер загубив телефон → скинути його автентифікатор (і завершити його входи)
+app.post('/api/mods/:login/reset2fa', requireUser, requireBroadcaster, (req, res) => {
+  const U = cfg.users[String(req.params.login || '').toLowerCase()];
+  if (!U) return res.status(404).json({ error: 'Немає такого модера' });
+  U.tfa = null; U.tgen = (U.tgen || 0) + 1; persistSoon();
+  sendToUser(U.login, 'kicked', { why: 'стрімер скинув твій автентифікатор — увійди й підключи новий' });
+  if (typeof broadcastModsList === 'function') broadcastModsList();
+  res.json({ ok: true, mods: modsList() });
 });
 
 // ── 🗄 сейф файлів ──

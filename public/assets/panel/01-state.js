@@ -85,6 +85,7 @@
     initPrivOpt();
     initVoice();
     initModChat();
+    initMyTfa();
     initApp();
     initTemplates();
     initDraw();
