@@ -1135,3 +1135,15 @@
 .lay-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: 16px; max-width: calc(100vw - 24px); font-size: 13px; font-weight: 700; }
 .lay-bar .sp { flex: 1; }
 .mod .dev-box .dev-row, .mod .dev-box .btns, .mod .dev-box .hint { width: 100%; }
+/* 📱 v3.34.1 — телефон і вузьке вікно: у «Стрім і чат» чат одразу під стрімом, а швидкий дроп, розділи, шпаргалка й нагадування — нижче */
+@media (max-width: 1100px) {
+  .streamview:not(.sv-full) > .sv-left { display: contents; }
+  .streamview:not(.sv-full) .sv-player { order: 1; }
+  .streamview:not(.sv-full) > .sv-right { order: 2; margin-bottom: 18px; }
+  .streamview:not(.sv-full) .sv-left > .card:not(.sv-player) { order: 3; }
+}
+@media (max-width: 760px) {
+  .streamview:not(.sv-full) .sv-player { margin-bottom: 8px; }
+  .streamview:not(.sv-full) > .sv-right { margin-bottom: 12px; }
+  .streamview:not(.sv-full) .sv-right > .sv-chat { flex: none; height: max(320px, calc(100dvh - 400px)); }
+}
