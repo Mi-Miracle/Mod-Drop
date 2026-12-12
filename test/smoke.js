@@ -5,6 +5,8 @@
 // (свій Chrome: CHROME_PATH=/шлях/до/chrome node test/smoke.js)
 const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path'), os = require('os');
+const CALLS = path.join(os.tmpdir(), 'md-test-calls.log');
+try { fs.unlinkSync(CALLS); } catch {}
 const ROOT = path.join(__dirname, '..');
 const PORT = +process.env.TEST_PORT || 3399, BASE = `http://localhost:${PORT}`, PW = 'test-pass-123';
 const DATA = path.join(ROOT, 'data');
@@ -52,6 +54,29 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
   ib.ok ? ok('скринька глядачів вмикається') : fail('скринька: ' + JSON.stringify(ib));
   const tg = await (await post('/api/tg/settings', { token: '123456789:AAHfakefakefakefakefakefakefake12345', chat: '@test_chan', check: true }, ck)).json();
   tg.tg && tg.tg.bot ? ok('Telegram-бот перевіряється') : fail('Telegram: ' + JSON.stringify(tg));
+  // 🎬 анонс з постером: пошук (Steam, AniTube; закритий перевіркою сайт — посиланням), публікація з постером через бота
+  const get = u => fetch(BASE + u, { headers: { Cookie: ck } }).then(r => r.json());
+  const ps = await get('/api/tg/posters?type=game&q=' + encodeURIComponent('Hades'));
+  ps.results && ps.results.length === 2 && ps.results[0].src === 'Steam' && !ps.results.some(x => /Soundtrack/.test(x.title)) ? ok('постери ігор шукаються в Steam') : fail('постери Steam: ' + JSON.stringify(ps).slice(0, 300));
+  const pa = await get('/api/tg/posters?type=anime&q=' + encodeURIComponent('Наруто'));
+  const an1 = (pa.results || []).find(x => x.src === 'AniTube');
+  an1 && an1.title === 'Наруто: Ураганні хроніки' && /naruto\.jpg$/.test(an1.img) && pa.blocked.some(b => b.name === 'UAKino') && pa.links.some(l => /uakino/.test(l.url))
+    ? ok('аніме-постери з AniTube; сайт за перевіркою — посиланням, без обходу') : fail('постери аніме: ' + JSON.stringify(pa).slice(0, 400));
+  const pinf = await (await post('/api/tg/poster-info', { info: { steam: 1145350 } }, ck)).json();
+  pinf.year === '2025' && /rogue-like\.$/.test(pinf.about) ? ok('рік і опис гри підтягуються') : fail('інфо постера: ' + JSON.stringify(pinf));
+  const ann = await (await post('/api/tg/announce', { type: 'game', title: 'Hades II', year: '2025', date: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' }), time: '20:00', link: 'https://twitch.tv/test_channel', img: ps.results[0].img }, ck)).json();
+  const tgCalls = fs.existsSync(CALLS) ? fs.readFileSync(CALLS, 'utf8') : '';
+  ann.ok && /TGPHOTO @test_chan 🎮 <b>Граємо в «Hades II»<\/b> \(2025\)\n\n🗓 сьогодні о 20:00\n\n🔴 Приєднуйтесь: https:\/\/twitch\.tv\/test_channel \d+/.test(tgCalls) ? ok('анонс з постером публікується (картинка файлом, підпис за шаблоном)') : fail('анонс: ' + JSON.stringify(ann) + ' ' + tgCalls.split('\n').filter(l => /TGPHOTO/.test(l)).join(' | '));
+  const bad = await (await post('/api/tg/announce', { type: 'game', title: 'x', caption: 'я'.repeat(1100), img: ps.results[0].img }, ck)).json();
+  /задовгий/.test(bad.error || '') ? ok('задовгий підпис під картинкою не відправляється') : fail('задовгий підпис: ' + JSON.stringify(bad));
+  // ✈️ від свого акаунту: без входу публікувати не можна, неправильні ключі відсіюються до звернення в Telegram
+  await post('/api/tg/settings', { mode: 'user' }, ck);
+  const nu = await (await post('/api/tg/announce', { type: 'game', title: 'Hades' }, ck)).json();
+  const uc = await (await post('/api/tg/user/code', { apiId: '12', apiHash: 'nothex', phone: '+380501234567' }, ck)).json();
+  /увійди/.test(nu.error || '') && /api_hash/.test(uc.error || '') ? ok('режим «від мого акаунту»: без входу не публікує, ключі перевіряються') : fail('акаунт: ' + JSON.stringify(nu) + JSON.stringify(uc));
+  const sm = await get('/api/state');
+  sm.tg.mode === 'user' && !JSON.stringify(sm.tg).includes('session') ? ok('сесія акаунту не потрапляє в панель') : fail('стан tg: ' + JSON.stringify(sm.tg.user));
+  await post('/api/tg/settings', { mode: 'bot' }, ck);
   const bk = await (await post('/api/tg/backup', { find: true, now: true }, ck)).json();
   bk.ok ? ok('автобекап у Telegram надсилається') : fail('автобекап: ' + JSON.stringify(bk));
   await post('/api/duels/settings', { enabled: true }, ck);

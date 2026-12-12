@@ -9,6 +9,7 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, opt = {}) => {
   const u = String(url), m = (opt.method || 'GET').toUpperCase();
   if (/^https?:\/\/(localhost|127\.\d+\.\d+\.\d+)(:\d+)?\//.test(u)) return realFetch(url, opt);   // інші копії програми (спільний стрім) і сама програма
+  if (process.env.MOCK_REAL_WEB && /steampowered|steamstatic|anitube|wikipedia|wikimedia|kino-teatr|uakino|itunes|mzstatic/.test(u)) return realFetch(url, opt);   // для скріншотів зі справжніми постерами
   let body = null; try { body = opt.body && typeof opt.body === 'string' ? JSON.parse(opt.body) : null; } catch {}
   if (u.includes('id.twitch.tv/oauth2/token')) return J({ access_token: 'tok', expires_in: 3600, refresh_token: 'r1' });
   if (u.includes('/helix/streams')) { const l = fs.existsSync(liveFile) ? JSON.parse(fs.readFileSync(liveFile, 'utf8')) : null; return J({ data: l ? [l] : [] }); }
@@ -21,11 +22,17 @@ globalThis.fetch = async (url, opt = {}) => {
     if (meth === 'getMe') return J({ ok: true, result: { id: 777, username: 'mimi_announce_bot' } });
     if (meth === 'getChat') return J({ ok: true, result: { id: -100123, type: 'channel', title: 'МіМі — анонси' } });
     if (meth === 'getChatMember') return J({ ok: true, result: { status: 'administrator', can_post_messages: true } });
-    if (meth === 'sendPhoto' || meth === 'sendMessage') return J({ ok: true, result: { message_id: ++msgId } });
+    if (meth === 'sendPhoto' || meth === 'sendMessage') { const fd = opt.body; if (fd && fd.get) log('TGPHOTO', fd.get('chat_id'), fd.get('caption'), fd.get('photo') && fd.get('photo').size); return J({ ok: true, result: { message_id: ++msgId, chat: { id: -100123, username: 'test_chan' } } }); }
     if (meth === 'getUpdates') return J({ ok: true, result: [{ update_id: 1, message: { chat: { id: 555111, type: 'private', first_name: 'Mi', username: 'mi_miracle' }, text: '/start' } }] });
     if (meth === 'sendDocument') { const fd = opt.body; const doc = fd && fd.get && fd.get('document'); log('TGDOC', fd && fd.get('chat_id'), doc && doc.name, doc && doc.size); return J({ ok: true, result: { message_id: ++msgId } }); }
     return J({ ok: true, result: true });
   }
+  // 🎬 пошук постерів: Steam, AniTube (сторінка результатів як на справжньому сайті), Вікіпедія, сам постер
+  if (u.includes('store.steampowered.com/api/storesearch')) return J({ items: [{ id: 1145350, name: 'Hades II' }, { id: 1145360, name: 'Hades' }, { id: 9, name: 'Hades Soundtrack' }] });
+  if (u.includes('store.steampowered.com/api/appdetails')) return J({ 1145350: { data: { release_date: { date: '25 вер. 2025' }, short_description: 'Чарівливе продовження відомого rogue-like. Друге речення.' } } });
+  if (u.includes('anitube.in.ua/index.php')) return new Response(`<html><title>Пошук</title><div class="story"><h2><a href="https://anitube.in.ua/14-nar-2-season.html">Наруто: Ураганні хроніки</a></h2><div class="story_c_l"><a href="https://anitube.in.ua/14-nar-2-season.html"><span class="story_post"><img data-src="/uploads/mini/full-news-poster/8/naruto.jpg"></a></span></div></div><a href="/"><img src="/templates/logo.png" alt="AniTube"></a><script src="/cdn-cgi/challenge-platform/x.js"></script></html>`, { status: 200, headers: { 'Content-Type': 'text/html' } });
+  if (/wikipedia\.org|itunes\.apple\.com|uakino|kino-teatr/.test(u)) return u.includes('uakino') ? new Response('<html><title>Just a moment...</title></html>', { status: 403 }) : J({ query: { pages: {} }, results: [] });
+  if (/steamstatic\.com|anitube\.in\.ua\/uploads/.test(u)) { log('IMG', u); return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), { status: 200, headers: { 'Content-Type': 'image/png' } }); }
   if (u.includes('/helix/users')) return J({ data: [{ id: '123', login: 'mi_miracle', display_name: 'Mi_Miracle', profile_image_url: '' }] });
   log('OTHER', m, u.slice(0, 120));
   throw new Error('offline (mock)');

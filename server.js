@@ -17,6 +17,8 @@ const updater = require('./lib/updater');
 const rufilter = require('./lib/rufilter');
 const search = require('./lib/search');
 const { safeHttpUrl, parseTime, detectEmbed, fetchPreview, clamp, fetchImage } = require('./lib/media');
+const posters = require('./lib/posters');
+const tgUser = require('./lib/tguser');
 const { snapshot } = require('./lib/snapshot');
 const { DropLog } = require('./lib/log');
 const { Hotkeys } = require('./lib/hotkeys');
@@ -305,7 +307,16 @@ function sanitizeConfig(input, base) {
         pin: T.pin === true, silent: T.silent === true, delay: Math.min(15, Math.max(0, Math.round(Number(T.delay ?? 2)) || 0)), button: String(T.button ?? '📺 Дивитись стрім').slice(0, 40),
         liveText: String(T.liveText || TG_DEF_LIVE).slice(0, 900), endText: String(T.endText || TG_DEF_END).slice(0, 900),
         backup: (B => ({ on: B.on === true, chat: String(B.chat || '').replace(/[^\d-]/g, '').slice(0, 20), chatName: String(B.chatName || '').slice(0, 80), last: Number(B.last) || 0, error: String(B.error || '').slice(0, 200) }))(T.backup && typeof T.backup === 'object' ? T.backup : {}),
-        last: T.last && typeof T.last === 'object' ? { since: Number(T.last.since) || 0, chat: T.last.chat, id: Number(T.last.id) || 0, kind: T.last.kind === 'photo' ? 'photo' : 'text', ended: !!T.last.ended, failed: !!T.last.failed } : null }; }
+        last: T.last && typeof T.last === 'object' ? { since: Number(T.last.since) || 0, chat: T.last.chat, id: Number(T.last.id) || 0, kind: T.last.kind === 'photo' ? 'photo' : 'text', ended: !!T.last.ended, failed: !!T.last.failed, target: tgTarget(T.last.target) } : null,
+        // ✈️ від свого акаунту (GramJS): api_id/api_hash з my.telegram.org, сесія — повний доступ, тому лише тут, у зашифрованому конфігу
+        mode: T.mode === 'user' ? 'user' : 'bot',
+        user: (U => ({ apiId: String(U.apiId || '').replace(/\D/g, '').slice(0, 12), apiHash: String(U.apiHash || '').replace(/[^a-f0-9]/gi, '').slice(0, 40), session: String(U.session || '').slice(0, 2000),
+          me: U.me && typeof U.me === 'object' ? { id: String(U.me.id || ''), name: String(U.me.name || '').slice(0, 80), username: String(U.me.username || '').slice(0, 40) } : null,
+          target: tgTarget(U.target) }))(T.user && typeof T.user === 'object' ? T.user : {}),
+        // 🎬 анонс з постером
+        tmdbKey: String(T.tmdbKey || '').replace(/[^\w.-]/g, '').slice(0, 400),
+        ptpl: Object.fromEntries(Object.keys(posters.TEMPLATES).filter(k => T.ptpl && typeof T.ptpl[k] === 'string' && T.ptpl[k].trim()).map(k => [k, T.ptpl[k].slice(0, 1500)])),
+        ann: (A => ({ type: posters.TYPES[A.type] ? A.type : 'game', time: /^\d{1,2}:\d{2}$/.test(A.time) ? A.time : '20:00', link: String(A.link || '').slice(0, 200) }))(T.ann && typeof T.ann === 'object' ? T.ann : {}) }; }
     { const V = c.voice && typeof c.voice === 'object' ? c.voice : {}; c.voice = { subs: V.subs === true, cmds: V.cmds !== false, beep: V.beep !== false }; }
     { const D = c.duels && typeof c.duels === 'object' ? c.duels : {};
       const st = D.stats && typeof D.stats === 'object' ? D.stats : {};
@@ -993,9 +1004,54 @@ async function setRedemption(it, status) {
 // бот публікує пост у твій канал чи групу, коли ти виходиш в ефір, а після стріму сам переписує його на «стрім завершився»
 // @назва каналу, посилання t.me/… або числовий id (-100…)
 function tgChat(v) { let x = String(v || '').trim().replace(/^https?:\/\/(www\.)?t(elegram)?\.me\//i, '').replace(/[/?#].*$/, ''); if (!x) return ''; if (/^-?\d{5,20}$/.test(x)) return x; x = x.replace(/^@/, ''); return /^\w{4,40}$/.test(x) ? '@' + x : ''; }
+// канал для публікації від свого акаунту: id + access hash (так Telegram знаходить його без пошуку)
+function tgTarget(t) { return t && typeof t === 'object' && /^\d{1,20}$/.test(String(t.id)) && /^-?\d{1,25}$/.test(String(t.hash)) ? { id: String(t.id), hash: String(t.hash), title: String(t.title || '').slice(0, 120), username: String(t.username || '').replace(/[^\w]/g, '').slice(0, 40), broadcast: !!t.broadcast } : null; }
+const tgIsUser = () => cfg.tg.mode === 'user';
+const tgUOpts = () => ({ apiId: cfg.tg.user.apiId, apiHash: cfg.tg.user.apiHash, session: cfg.tg.user.session });
+// чи є куди публікувати (бот + канал або акаунт + вибраний канал)
+const tgReady = () => (tgIsUser() ? !!(cfg.tg.user.session && cfg.tg.user.target) : !!(cfg.tg.token && cfg.tg.chat));
+const tgNotReady = () => (tgIsUser() ? (cfg.tg.user.session ? 'Вибери канал, куди публікувати' : 'Спершу увійди у свій акаунт Telegram') : 'Спершу вкажи токен бота й канал');
+// сесію відкликали в Telegram (вихід з пристрою) — забуваємо її, щоб не пробувати знову
+function tgUserFail(e) {
+  if (/Сесію Telegram завершено/.test(e.message)) { cfg.tg.user.session = ''; cfg.tg.user.me = null; persistSoon(); }
+  return e;
+}
+// бот: надіслати фото файлом (постер, превʼю) — multipart, бо Telegram не завжди може сам завантажити чужу картинку
+async function tgApiFile(method, fields, field, file) {
+  const token = cfg.tg.token; if (!token) throw new UserError('Не вказано токен бота');
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null) fd.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+  fd.append(field, new Blob([file.buf], { type: file.type || 'image/jpeg' }), file.name || 'poster.jpg');
+  let r;
+  try { r = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: fd, signal: AbortSignal.timeout(60000) }); }
+  catch { throw new UserError('Немає звʼязку з Telegram'); }
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) { const d = String(j.description || r.status); throw new UserError(/caption is too long/i.test(d) ? 'Підпис задовгий (до 1024 символів)' : /can't parse entities/i.test(d) ? 'Помилка в HTML-розмітці шаблону: ' + d.replace(/^.*?: /, '') : /IMAGE_PROCESS_FAILED|wrong file|PHOTO_INVALID/i.test(d) ? 'Telegram не зміг узяти цю картинку — вибери інший постер' : 'Telegram: ' + d); }
+  return j.result;
+}
+// одна точка публікації для бота й акаунту. html — готова розмітка; photo — { buf, type } або null
+async function tgSend(html, { photo = null, button = '', link = '', silent = !!cfg.tg.silent } = {}) {
+  const T = cfg.tg;
+  if (tgIsUser()) {
+    // кнопки під постом можуть лише боти — від акаунту додаємо посилання в текст
+    const body = button && link && !html.includes(link) ? html + `\n\n👉 <a href="${tgEsc(link)}">${tgEsc(button)}</a>` : html;
+    try { const p = await tgUser.post(tgUOpts(), T.user.target, { html: body.slice(0, photo ? 1024 : 4096), image: photo && photo.buf, silent }); return { id: p.id, kind: p.kind, url: p.url, chat: 'user:' + T.user.target.id, target: T.user.target }; }
+    catch (e) { throw tgUserFail(e); }
+  }
+  const base = { chat_id: T.chat, parse_mode: 'HTML', disable_notification: silent, reply_markup: tgMarkup(button, link) };
+  const m = photo ? await tgApiFile('sendPhoto', { ...base, caption: html.slice(0, 1024) }, 'photo', photo)
+    : await tgApi('sendMessage', { ...base, text: html.slice(0, 4096), link_preview_options: { is_disabled: true } });
+  const url = m.chat && m.chat.username ? `https://t.me/${m.chat.username}/${m.message_id}` : m.chat ? `https://t.me/c/${String(m.chat.id).replace(/^-100/, '')}/${m.message_id}` : '';
+  return { id: m.message_id, kind: photo ? 'photo' : 'text', url, chat: T.chat };
+}
+async function tgPin(p, on = true) {
+  if (String(p.chat || '').startsWith('user:')) return tgUser.pin(tgUOpts(), p.target || cfg.tg.user.target, p.id, on);
+  return tgApi(on ? 'pinChatMessage' : 'unpinChatMessage', { chat_id: p.chat, message_id: p.id, disable_notification: true });
+}
 const TG_DEF_LIVE = '🔴 {channel} вже в ефірі!\n\n{title}\n🎮 {game}\n\nЗаходь 👉 {link}';
 const TG_DEF_END = '⚫ Стрім завершився — дякую всім, хто був!\n\n{title}\n🎮 {game} · ⏱ {duration}';
 let tgInfo = { bot: '', chatTitle: '', error: '', checking: false }, tgBusy = false;
+let tgLogin = { step: '', hint: '', viaApp: false, phone: '' };   // вхід в акаунт посередині: '' | 'code' | 'password'
 const tgEsc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 async function tgApi(method, body, token = cfg.tg.token) {
   if (!token) throw new UserError('Не вказано токен бота');
@@ -1027,27 +1083,26 @@ function tgMarkup(text, url) { return text && url ? { inline_keyboard: [[{ text:
 // перший рядок — жирний, решта як є
 const tgHtml = t => { const [a, ...b] = String(t).split('\n'); return '<b>' + tgEsc(a) + '</b>' + (b.length ? '\n' + tgEsc(b.join('\n')) : ''); };
 async function tgPost(text, { photo = false, button = true } = {}) {
-  const T = cfg.tg, base = { chat_id: T.chat, parse_mode: 'HTML', disable_notification: !!T.silent, reply_markup: button ? tgMarkup(T.button, tgLink()) : undefined };
+  const T = cfg.tg, btn = button ? T.button : '';
   if (photo) {
     const img = `https://static-cdn.jtvnw.net/previews-ttv/live_user_${cfg.channel}-1280x720.jpg?t=${Date.now()}`;
-    try { const m = await tgApi('sendPhoto', { ...base, photo: img, caption: tgHtml(text).slice(0, 1024) }); return { id: m.message_id, kind: 'photo' }; }
-    catch (e) { if (/токен|прав|не бачить|прибрали/.test(e.message)) throw e; }   // превʼю ще нема — шлемо текстом
+    let ph = null; try { ph = await fetchImage(img, 8 * 1024 * 1024); } catch {}   // превʼю ще нема — шлемо текстом
+    if (ph) return tgSend(tgHtml(text), { photo: ph, button: btn, link: tgLink() });
   }
-  const m = await tgApi('sendMessage', { ...base, text: tgHtml(text).slice(0, 4096), link_preview_options: { is_disabled: !!photo } });
-  return { id: m.message_id, kind: 'text' };
+  return tgSend(tgHtml(text), { button: btn, link: tgLink() });
 }
 // раз на хвилину (з pollLive): чи пора оголосити стрім
 async function tgTick() {
   const T = cfg && cfg.tg;
-  if (!T || !T.enabled || !T.token || !T.chat || tgBusy) return;
+  if (!T || !T.enabled || !tgReady() || tgBusy) return;
   if (liveSt.live && T.onLive && liveSt.since && (!T.last || T.last.since !== liveSt.since)) {
     if (Date.now() - liveSt.since < T.delay * 60000) return;
     if (Date.now() - liveSt.since > 2 * 3600000) return;   // програму запустили, коли стрім іде вже понад 2 год — не оголошуємо запізно
     tgBusy = true;
     try {
       const p = await tgPost(tgFill(T.liveText), { photo: T.photo });
-      T.last = { since: liveSt.since, chat: T.chat, id: p.id, kind: p.kind, ended: false };
-      if (T.pin) await tgApi('pinChatMessage', { chat_id: T.chat, message_id: p.id, disable_notification: true }).catch(e => console.warn('TG pin', e.message));
+      T.last = { since: liveSt.since, chat: p.chat, id: p.id, kind: p.kind, ended: false, target: p.target || null };
+      if (T.pin) await tgPin(p).catch(e => console.warn('TG pin', e.message));
       tgInfo.error = ''; console.log('📣 Анонс у Telegram опубліковано');
       chatSystem({ ...chanBy() }, '📣 Анонс стріму пішов у Telegram', { kind: 'alert' });
     } catch (e) { tgInfo.error = e.message; T.last = { since: liveSt.since, failed: true }; console.warn('📣 Telegram:', e.message); }
@@ -1061,16 +1116,23 @@ async function tgOnEnd(since, title, game) {
   const text = tgFill(T.endText, { duration: dur, vars: { title, game } });
   const vids = 'https://twitch.tv/' + cfg.channel + '/videos';
   try {
-    const mk = tgMarkup(T.button ? '🎞 Записи каналу' : '', vids);
-    if (T.last.kind === 'photo') await tgApi('editMessageCaption', { chat_id: T.last.chat, message_id: T.last.id, caption: tgHtml(text).slice(0, 1024), parse_mode: 'HTML', reply_markup: mk });
-    else await tgApi('editMessageText', { chat_id: T.last.chat, message_id: T.last.id, text: tgHtml(text).slice(0, 4096), parse_mode: 'HTML', reply_markup: mk, link_preview_options: { is_disabled: true } });
-    if (T.pin) await tgApi('unpinChatMessage', { chat_id: T.last.chat, message_id: T.last.id }).catch(() => {});
+    if (String(T.last.chat || '').startsWith('user:')) {
+      const tgt = T.last.target || T.user.target;
+      await tgUser.edit(tgUOpts(), tgt, T.last.id, (tgHtml(text) + (T.button ? `\n\n🎞 <a href="${tgEsc(vids)}">Записи каналу</a>` : '')).slice(0, T.last.kind === 'photo' ? 1024 : 4096)).catch(e => { throw tgUserFail(e); });
+      if (T.pin) await tgUser.pin(tgUOpts(), tgt, T.last.id, false).catch(() => {});
+    } else {
+      const mk = tgMarkup(T.button ? '🎞 Записи каналу' : '', vids);
+      if (T.last.kind === 'photo') await tgApi('editMessageCaption', { chat_id: T.last.chat, message_id: T.last.id, caption: tgHtml(text).slice(0, 1024), parse_mode: 'HTML', reply_markup: mk });
+      else await tgApi('editMessageText', { chat_id: T.last.chat, message_id: T.last.id, text: tgHtml(text).slice(0, 4096), parse_mode: 'HTML', reply_markup: mk, link_preview_options: { is_disabled: true } });
+      if (T.pin) await tgApi('unpinChatMessage', { chat_id: T.last.chat, message_id: T.last.id }).catch(() => {});
+    }
     T.last.ended = true; console.log('📣 Анонс у Telegram оновлено: стрім завершився');
   } catch (e) { tgInfo.error = e.message; console.warn('📣 Telegram (кінець):', e.message); }
   persistSoon(); broadcastPanels();
 }
 async function tgCheck() {
   const T = cfg.tg; tgInfo.bot = ''; tgInfo.chatTitle = '';
+  if (tgIsUser()) { tgInfo.error = ''; return; }
   if (!T.token) { tgInfo.error = ''; return; }
   tgInfo.checking = true;
   try {
@@ -1092,7 +1154,10 @@ function tgPublic() {
     button: T.button, liveText: T.liveText, endText: T.endText, defLive: TG_DEF_LIVE, defEnd: TG_DEF_END,
     bot: tgInfo.bot, chatTitle: tgInfo.chatTitle, error: tgInfo.error, checking: tgInfo.checking,
     last: T.last && !T.last.failed ? { since: T.last.since, ended: !!T.last.ended } : null, live: liveSt.live,
-    backup: { on: T.backup.on, has: !!T.backup.chat, chatName: T.backup.chatName, last: T.backup.last, error: T.backup.error } };
+    backup: { on: T.backup.on, has: !!T.backup.chat, chatName: T.backup.chatName, last: T.backup.last, error: T.backup.error },
+    mode: T.mode, ready: tgReady(),
+    user: { hasApp: !!(T.user.apiId && T.user.apiHash), apiId: T.user.apiId, logged: !!T.user.session, me: T.user.me, target: T.user.target, step: tgLogin.step, hint: tgLogin.hint, viaApp: tgLogin.viaApp, phone: tgLogin.phone },
+    poster: { types: posters.TYPES, tpl: { ...posters.TEMPLATES, ...T.ptpl }, defTpl: posters.TEMPLATES, hasTmdb: !!T.tmdbKey, ann: T.ann, sites: posters.SITES.map(x => ({ name: x.name, types: x.types })) } };
 }
 
 // ═════ 🎙 Голосовий помічник стрімера: команди під кнопку + субтитри для модерів ═════
@@ -1569,7 +1634,8 @@ const app = express();
 app.disable('x-powered-by');
 const jsonSmall = express.json({ limit: '64kb' });
 // резервна копія може бути великою — для неї свій ліміт (див. /setup/api/restore)
-app.use((req, res, next) => (req.path === '/setup/api/restore' ? next() : jsonSmall(req, res, next)));
+const jsonPoster = express.json({ limit: '15mb' });   // 🎬 свій постер у анонсі приходить як data:URL
+app.use((req, res, next) => (req.path === '/setup/api/restore' ? next() : req.path === '/api/tg/announce' ? jsonPoster(req, res, next) : jsonSmall(req, res, next)));
 
 // Запит прийшов саме з цього ПК (а не через ngrok / мережу)
 function isLocal(req) {
@@ -3307,18 +3373,22 @@ app.post('/api/tg/settings', requireUser, requireBroadcaster, async (req, res) =
   if (typeof b.button === 'string') T.button = b.button.trim().slice(0, 40);
   if (typeof b.liveText === 'string') T.liveText = b.liveText.slice(0, 900) || TG_DEF_LIVE;
   if (typeof b.endText === 'string') T.endText = b.endText.slice(0, 900) || TG_DEF_END;
+  if (b.mode === 'bot' || b.mode === 'user') { if (b.mode !== T.mode) { T.mode = b.mode; T.last = null; recheck = true; } }
+  if (typeof b.tmdbKey === 'string') T.tmdbKey = b.tmdbKey.trim().replace(/[^\w.-]/g, '').slice(0, 400);
+  if (b.ptpl && typeof b.ptpl === 'object') for (const [k, v] of Object.entries(b.ptpl)) if (posters.TEMPLATES[k] && typeof v === 'string') { if (v.trim() && v !== posters.TEMPLATES[k]) T.ptpl[k] = v.slice(0, 1500); else delete T.ptpl[k]; }
+  if (b.ann && typeof b.ann === 'object') { const A = b.ann; if (posters.TYPES[A.type]) T.ann.type = A.type; if (/^\d{1,2}:\d{2}$/.test(A.time || '')) T.ann.time = A.time; if (typeof A.link === 'string') T.ann.link = A.link.trim().slice(0, 200); }
   if (recheck || b.check) await tgCheck();
   persistSoon(); broadcastPanels();
   res.json({ ok: true, tg: tgPublic() });
 });
 app.post('/api/tg/post', requireUser, requireBroadcaster, async (req, res) => {
   const T = cfg.tg, kind = String((req.body || {}).kind || '');
-  if (!T.token || !T.chat) return res.status(400).json({ error: 'Спершу вкажи токен бота й канал' });
+  if (!tgReady()) return res.status(400).json({ error: tgNotReady() });
   try {
-    if (kind === 'test') { await tgApi('sendMessage', { chat_id: T.chat, text: '✅ Mod Drop підключено — сюди приходитимуть анонси стрімів 🌻', disable_notification: true }); tgInfo.error = ''; }
+    if (kind === 'test') { await tgSend('✅ Mod Drop підключено — сюди приходитимуть анонси стрімів 🌻', { silent: true }); tgInfo.error = ''; }
     else if (kind === 'live') {
       const p = await tgPost(tgFill(T.liveText), { photo: T.photo && liveSt.live });
-      if (liveSt.live) T.last = { since: liveSt.since, chat: T.chat, id: p.id, kind: p.kind, ended: false };
+      if (liveSt.live) T.last = { since: liveSt.since, chat: p.chat, id: p.id, kind: p.kind, ended: false, target: p.target || null };
       tgInfo.error = '';
     } else if (kind === 'custom') {
       const text = String((req.body || {}).text || '').trim().slice(0, 3500);
@@ -3328,6 +3398,115 @@ app.post('/api/tg/post', requireUser, requireBroadcaster, async (req, res) => {
   } catch (e) { tgInfo.error = e.message; persistSoon(); broadcastPanels(); return res.status(400).json({ error: e.message }); }
   persistSoon(); broadcastPanels();
   res.json({ ok: true });
+});
+// ✈️ вхід у свій акаунт Telegram: код → (пароль 2FA) → вибір каналу
+const tgErrOut = (res, e) => res.status(e instanceof UserError || e.tg || /Почни вхід|немає акаунту/.test(e.message) ? 400 : 500).json({ error: e.message });
+app.post('/api/tg/user/code', requireUser, requireBroadcaster, async (req, res) => {
+  const b = req.body || {}, U = cfg.tg.user;
+  const apiId = String(b.apiId || U.apiId || '').replace(/\D/g, ''), apiHash = String(b.apiHash || U.apiHash || '').trim();
+  const phone = String(b.phone || '').replace(/[^\d+]/g, '');
+  if (!/^\d{3,12}$/.test(apiId) || !/^[a-f0-9]{32}$/i.test(apiHash)) return res.status(400).json({ error: 'Встав api_id (число) і api_hash (32 символи) з my.telegram.org → API development tools' });
+  if (!/^\+?\d{9,15}$/.test(phone)) return res.status(400).json({ error: 'Номер телефону у форматі +380…' });
+  try {
+    const r = await tgUser.sendCode({ apiId, apiHash, phone: phone.startsWith('+') ? phone : '+' + phone });
+    U.apiId = apiId; U.apiHash = apiHash.toLowerCase(); persistSoon();
+    tgLogin = { step: 'code', hint: '', viaApp: r.viaApp, phone: phone.replace(/^(\+?\d{3})\d+(\d{2})$/, '$1•••••$2') };
+    broadcastPanels(); res.json({ ok: true, viaApp: r.viaApp });
+  } catch (e) { tgErrOut(res, e); }
+});
+async function tgLoggedIn(r) {
+  const U = cfg.tg.user;
+  U.session = r.session; U.me = r.me; tgLogin = { step: '', hint: '', viaApp: false, phone: '' };
+  // канал: якщо можна публікувати лише в одному — вибираємо його одразу
+  try { const list = await tgUser.targets(tgUOpts()); if (!U.target || !list.some(x => x.id === U.target.id)) U.target = list.length === 1 ? tgTarget(list[0]) : null; } catch {}
+  if (!cfg.tg.enabled) cfg.tg.enabled = true;
+  cfg.tg.mode = 'user'; persistSoon(); broadcastPanels();
+  chatSystem({ ...chanBy() }, `✈️ Telegram: увійшов як ${r.me ? r.me.name : 'акаунт'} — анонси підуть від твого імені`, { kind: 'alert' });
+}
+app.post('/api/tg/user/signin', requireUser, requireBroadcaster, async (req, res) => {
+  const code = String((req.body || {}).code || '').replace(/\D/g, '');
+  if (!/^\d{4,8}$/.test(code)) return res.status(400).json({ error: 'Введи код з Telegram (5 цифр)' });
+  try {
+    const r = await tgUser.signIn(code);
+    if (r.password) { tgLogin.step = 'password'; tgLogin.hint = String(r.hint || '').slice(0, 60); broadcastPanels(); return res.json({ ok: true, password: true, hint: tgLogin.hint }); }
+    await tgLoggedIn(r); res.json({ ok: true, me: r.me });
+  } catch (e) { if (/Почни вхід|застарів/.test(e.message)) { tgLogin.step = ''; broadcastPanels(); } tgErrOut(res, e); }
+});
+app.post('/api/tg/user/password', requireUser, requireBroadcaster, async (req, res) => {
+  const pw = String((req.body || {}).password || '');
+  if (!pw) return res.status(400).json({ error: 'Введи пароль двоетапної перевірки' });
+  try { const r = await tgUser.password(pw); await tgLoggedIn(r); res.json({ ok: true, me: r.me }); }
+  catch (e) { tgErrOut(res, e); }
+});
+app.post('/api/tg/user/cancel', requireUser, requireBroadcaster, (req, res) => { tgUser.cancel(); tgLogin = { step: '', hint: '', viaApp: false, phone: '' }; broadcastPanels(); res.json({ ok: true }); });
+app.get('/api/tg/user/targets', requireUser, requireBroadcaster, async (req, res) => {
+  if (!cfg.tg.user.session) return res.status(400).json({ error: 'Спершу увійди у свій акаунт Telegram' });
+  try { res.json({ ok: true, list: (await tgUser.targets(tgUOpts())).map(x => ({ id: x.id, title: x.title, username: x.username, broadcast: x.broadcast })) }); }
+  catch (e) { tgUserFail(e); persistSoon(); broadcastPanels(); tgErrOut(res, e); }
+});
+app.post('/api/tg/user/target', requireUser, requireBroadcaster, async (req, res) => {
+  const id = String((req.body || {}).id || '');
+  try {
+    const t = (await tgUser.targets(tgUOpts())).find(x => x.id === id);
+    if (!t) return res.status(400).json({ error: 'Цього каналу немає серед тих, де ти можеш публікувати' });
+    cfg.tg.user.target = tgTarget(t); cfg.tg.last = null; persistSoon(); broadcastPanels(); res.json({ ok: true, tg: tgPublic() });
+  } catch (e) { tgErrOut(res, e); }
+});
+app.post('/api/tg/user/logout', requireUser, requireBroadcaster, async (req, res) => {
+  const U = cfg.tg.user;
+  if (U.session) await tgUser.logout(tgUOpts()).catch(() => {});
+  U.session = ''; U.me = null; U.target = null; if (cfg.tg.mode === 'user') cfg.tg.last = null;
+  tgLogin = { step: '', hint: '', viaApp: false, phone: '' };
+  persistSoon(); broadcastPanels(); res.json({ ok: true, tg: tgPublic() });
+});
+
+// 🎬 анонс з постером: пошук постера, картинка для передпоказу, публікація
+app.get('/api/tg/posters', requireUser, requireBroadcaster, async (req, res) => {
+  const type = posters.TYPES[req.query.type] ? String(req.query.type) : 'game', q = String(req.query.q || '').trim().slice(0, 120);
+  if (!q) return res.status(400).json({ error: 'Напиши назву' });
+  try { const r = await posters.search(type, q, { tmdbKey: cfg.tg.tmdbKey }); res.json({ ok: true, ...r, links: posters.links(type, q) }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/tg/poster-info', requireUser, requireBroadcaster, async (req, res) => {
+  try { res.json({ ok: true, ...(await posters.info((req.body || {}).info)) }); } catch { res.json({ ok: true }); }
+});
+const posterCache = new Map();   // url → { buf, type } (для передпоказу й публікації без повторного завантаження)
+async function posterImage(url) {
+  const u = safeHttpUrl(url); if (!u) throw new UserError('Погане посилання на картинку');
+  if (posterCache.has(u)) return posterCache.get(u);
+  let img;
+  try { img = await fetchImage(u, 10 * 1024 * 1024); } catch { throw new UserError('Не вдалося завантажити цю картинку — вибери інший постер або свій файл'); }
+  posterCache.set(u, img); if (posterCache.size > 40) posterCache.delete(posterCache.keys().next().value);
+  return img;
+}
+app.get('/api/tg/poster-img', requireUser, requireBroadcaster, async (req, res) => {
+  try { const img = await posterImage(String(req.query.u || '')); res.set('Content-Type', img.type).set('Cache-Control', 'private, max-age=600').send(img.buf); }
+  catch { res.status(404).end(); }
+});
+app.post('/api/tg/announce', requireUser, requireBroadcaster, async (req, res) => {
+  const b = req.body || {}, T = cfg.tg;
+  if (!tgReady()) return res.status(400).json({ error: tgNotReady() });
+  const type = posters.TYPES[b.type] ? b.type : 'other', title = String(b.title || '').trim().slice(0, 150);
+  if (!title && !b.caption) return res.status(400).json({ error: 'Напиши назву' });
+  let html = typeof b.caption === 'string' && b.caption.trim() ? b.caption.trim().slice(0, 4096)
+    : posters.caption(T.ptpl[type] || posters.TEMPLATES[type], { type, title, year: String(b.year || '').slice(0, 4), date: String(b.date || ''), time: String(b.time || '').slice(0, 5), note: String(b.note || '').slice(0, 500), about: String(b.about || '').slice(0, 400), link: String(b.link || '').slice(0, 200) });
+  html = posters.safeHtml(html);
+  let photo = null;
+  try {
+    if (typeof b.upload === 'string' && b.upload.startsWith('data:image/')) {
+      const m = b.upload.match(/^data:(image\/(?:png|jpe?g|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+      if (!m) throw new UserError('Свій постер: потрібна картинка PNG, JPG чи WEBP');
+      photo = { buf: Buffer.from(m[2], 'base64'), type: m[1], name: 'poster.' + m[1].split('/')[1].replace('jpeg', 'jpg') };
+      if (photo.buf.length > 10 * 1024 * 1024) throw new UserError('Картинка завелика — до 10 МБ');
+    } else if (b.img) photo = await posterImage(String(b.img));
+    if (posters.textLen(html) > (photo ? 1024 : 4096)) throw new UserError(`Текст задовгий для Telegram: ${posters.textLen(html)} з ${photo ? 1024 : 4096} символів${photo ? ' (з картинкою)' : ''}`);
+    const p = await tgSend(html, { photo, silent: b.silent != null ? !!b.silent : !!T.silent });
+    let pinErr = '';
+    if (b.pin) await tgPin(p).catch(e => { pinErr = e.message; });
+    T.ann = { type, time: /^\d{1,2}:\d{2}$/.test(b.time || '') ? b.time : T.ann.time, link: typeof b.link === 'string' ? b.link.trim().slice(0, 200) : T.ann.link };
+    tgInfo.error = ''; persistSoon(); broadcastPanels();
+    res.json({ ok: true, url: p.url || '', pinErr });
+  } catch (e) { res.status(e instanceof UserError || e.tg ? 400 : 500).json({ error: e.message }); }
 });
 // ⚔️ дуелі: налаштування (стрімер), запуск і зупинка з панелі (модери)
 app.post('/api/duels/settings', requireUser, (req, res) => {

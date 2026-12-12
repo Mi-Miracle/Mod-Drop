@@ -784,30 +784,61 @@
 
       <div class="glass card" id="tgBox" data-group="tg">
         <div class="card-title">📣 Анонси в Telegram <span class="sub" id="tgSub"></span></div>
-        <div class="hint" style="margin:0 0 12px">Коли ти виходиш в ефір, бот сам публікує пост у твій канал чи групу: назва стріму, гра, превʼю й кнопка «Дивитись». Після стріму він переписує цей пост на «стрім завершився» з тривалістю.</div>
+        <div class="hint" style="margin:0 0 12px">Коли ти виходиш в ефір, Mod Drop сам публікує пост у твій канал чи групу: назва стріму, гра, превʼю й посилання «Дивитись». Після стріму він переписує цей пост на «стрім завершився» з тривалістю. Публікувати можна через бота або від твого власного акаунту, як ніби ти сам написав з Telegram.</div>
+        <div class="seg tg-mode" id="tgMode"><button type="button" data-v="user">👤 Від мого акаунту</button><button type="button" data-v="bot">🤖 Через бота</button></div>
+        <div id="tgUserBox">
+          <details class="tg-how" id="tgUHow"><summary>Як увійти (один раз)</summary>
+            <ol><li>Відкрий <a href="https://my.telegram.org/apps" target="_blank" rel="noopener">my.telegram.org/apps</a>, увійди своїм номером і створи застосунок: назва будь-яка, наприклад «Mod Drop», платформа «Desktop». Telegram дасть <b>api_id</b> (число) і <b>api_hash</b>.</li>
+            <li>Встав їх нижче разом зі своїм номером і натисни «Надіслати код». Код прийде в Telegram від офіційного акаунту Telegram.</li>
+            <li>Якщо в тебе стоїть хмарний пароль (двоетапна перевірка), програма попросить і його.</li>
+            <li>Вибери канал, куди публікувати. Нічого не потрібно додавати чи робити адміністратором: пост іде від тебе.</li></ol>
+            <div class="dim" style="margin-top:6px">Сесія зберігається лише у твоєму зашифрованому конфігу на цьому ПК. Модерам вона не видна. Вийти можна тут або в Telegram: Налаштування → Пристрої → «Mod Drop».</div></details>
+          <div id="tgUStart">
+            <div class="grid2"><div><label class="lbl">api_id</label><input class="input" id="tgApiId" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="1234567"></div>
+              <div><label class="lbl">api_hash</label><input class="input" id="tgApiHash" data-secret="nocopy" autocomplete="off" spellcheck="false" placeholder="0123456789abcdef…"></div></div>
+            <label class="lbl" style="margin-top:8px">Номер телефону</label>
+            <div class="tg-row"><input class="input" id="tgPhone" type="tel" autocomplete="off" placeholder="+380…" data-secret="nocopy"><button class="btn primary" type="button" id="tgSendCode">✉️ Надіслати код</button></div>
+          </div>
+          <div id="tgUCode" hidden>
+            <label class="lbl" id="tgCodeLbl">Код з Telegram</label>
+            <div class="tg-row"><input class="input" id="tgCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="12345"><button class="btn primary" type="button" id="tgSignIn">Увійти</button><button class="btn ghost" type="button" id="tgUCancel">Скасувати</button></div>
+          </div>
+          <div id="tgUPass" hidden>
+            <label class="lbl" id="tgPassLbl">Хмарний пароль (двоетапна перевірка)</label>
+            <div class="tg-row"><input class="input" id="tgPass" type="password" autocomplete="current-password"><button class="btn primary" type="button" id="tgPassOk">Увійти</button><button class="btn ghost" type="button" id="tgUCancel2">Скасувати</button></div>
+          </div>
+          <div id="tgUIn" hidden>
+            <div class="tg-me"><span class="ava">👤</span><div class="t"><b id="tgMeName"></b><span id="tgMeUser"></span></div><button class="btn ghost" type="button" id="tgLogout">Вийти</button></div>
+            <label class="lbl" style="margin-top:10px">Куди публікувати</label>
+            <div class="tg-row"><select class="input" id="tgTarget"><option value="">— вибери канал чи групу —</option></select><button class="btn ghost" type="button" id="tgTargetsLoad" title="Оновити список">↻</button></div>
+            <div class="btns" style="margin-top:10px"><button class="btn ghost" type="button" id="tgTestU">✉️ Тестове повідомлення</button></div>
+          </div>
+        </div>
+        <div id="tgBotBox">
         <details class="tg-how"><summary>Як підключити за 2 хвилини</summary>
           <ol><li>У Telegram відкрий <b>@BotFather</b> → <code>/newbot</code> → придумай назву. Він дасть <b>токен</b>, скопіюй його сюди.</li>
           <li>Додай цього бота в свій канал (або групу) <b>адміністратором</b> з правом публікувати повідомлення.</li>
           <li>Впиши нижче <b>@назву каналу</b> (для закритого каналу — його числовий id, що починається з -100) і натисни «Перевірити».</li></ol></details>
-        <div class="row-switch"><div class="t"><b>Публікувати анонси</b><span id="tgSt">…</span></div><label class="switch"><input type="checkbox" id="tgOn"><span></span></label></div>
         <div class="grid2">
           <div><label class="lbl">Токен бота</label><input class="input" id="tgToken" data-secret="nocopy" autocomplete="off" spellcheck="false" placeholder="123456789:AAH…"></div>
           <div><label class="lbl">Канал чи група</label><input class="input" id="tgChat" autocomplete="off" spellcheck="false" placeholder="@mychannel"></div>
         </div>
         <div class="btns" style="margin-top:10px"><button class="btn primary" type="button" id="tgSave">🔌 Зберегти й перевірити</button><button class="btn ghost" type="button" id="tgTest">✉️ Тестове повідомлення</button></div>
+        </div>
+        <div class="row-switch" style="margin-top:8px"><div class="t"><b>Публікувати анонси</b><span id="tgSt">…</span></div><label class="switch"><input type="checkbox" id="tgOn"><span></span></label></div>
         <div class="ib-err" id="tgErr" hidden></div>
         <div class="section-h" style="margin-top:14px">Коли і як</div>
         <div class="row-switch"><div class="t"><b>🔴 Пост, коли почався стрім</b><span>Програма перевіряє ефір щохвилини</span></div><label class="switch"><input type="checkbox" id="tgLive"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>⏳ Затримка</b><span>Щоб Twitch встиг зробити превʼю, а ти — поміняти назву стріму</span></div><select class="input" id="tgDelay" style="width:auto"></select></div>
         <div class="row-switch"><div class="t"><b>🖼 З превʼю стріму</b><span>Кадр з ефіру над текстом. Якщо превʼю ще нема — піде просто текст</span></div><label class="switch"><input type="checkbox" id="tgPhoto"><span></span></label></div>
-        <div class="row-switch"><div class="t"><b>⚫ Переписати після стріму</b><span>Пост стане «стрім завершився», а кнопка поведе на записи</span></div><label class="switch"><input type="checkbox" id="tgEnd"><span></span></label></div>
-        <div class="row-switch"><div class="t"><b>📌 Закріпити, поки йде стрім</b><span>Бот закріпить анонс і відкріпить після стріму (потрібне право закріплювати)</span></div><label class="switch"><input type="checkbox" id="tgPin"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>⚫ Переписати після стріму</b><span>Пост стане «стрім завершився», а посилання поведе на записи</span></div><label class="switch"><input type="checkbox" id="tgEnd"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>📌 Закріпити, поки йде стрім</b><span>Анонс закріпиться і відкріпить після стріму (потрібне право закріплювати)</span></div><label class="switch"><input type="checkbox" id="tgPin"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>🔕 Без звуку</b><span>Підписники отримають пост тихо</span></div><label class="switch"><input type="checkbox" id="tgSilent"><span></span></label></div>
         <div class="section-h" style="margin-top:14px">Текст</div>
         <div class="hint" style="margin:0 0 8px">Підставляється само: <code>{title}</code> назва стріму, <code>{game}</code> гра, <code>{link}</code> посилання, <code>{channel}</code> канал, <code>{time}</code> час старту, <code>{duration}</code> тривалість. Перший рядок буде жирним.</div>
         <label class="lbl">Коли почався стрім</label><textarea class="input" id="tgLiveText" rows="5" maxlength="900"></textarea>
         <label class="lbl" style="margin-top:8px">Після стріму</label><textarea class="input" id="tgEndText" rows="3" maxlength="900"></textarea>
-        <div class="grid2" style="margin-top:8px"><div><label class="lbl">Кнопка під постом</label><input class="input" id="tgBtn" maxlength="40" placeholder="порожньо — без кнопки"></div>
+        <div class="grid2" style="margin-top:8px"><div><label class="lbl" id="tgBtnLbl">Кнопка під постом</label><input class="input" id="tgBtn" maxlength="40" placeholder="порожньо — без кнопки"></div>
           <div style="align-self:end"><div class="btns"><button class="btn primary" type="button" id="tgSaveText">💾 Зберегти текст</button><button class="btn ghost" type="button" id="tgReset" title="Повернути стандартний текст">↺</button></div></div></div>
         <div class="tg-pv" id="tgPv"></div>
         <div class="section-h" style="margin-top:14px">Надіслати зараз</div>
@@ -816,12 +847,47 @@
         <textarea class="input" id="tgCustom" rows="3" maxlength="3500" placeholder="Сьогодні о 20:00 проходимо фінального боса! Приходьте 🌻"></textarea>
         <div class="btns" style="margin-top:8px"><button class="btn" type="button" id="tgCustomSend">✈️ Опублікувати</button></div>
         <div class="section-h" style="margin-top:18px">🗄 Автобекап у твій приватний чат</div>
+        <div class="hint" id="tgBakBotNote" hidden style="margin:0 0 8px">⚠️ Автобекап надсилає бот, тож для нього потрібен токен бота: перемкнись на «🤖 Через бота», додай токен і повернись. Анонси й далі йтимуть від твого акаунту.</div>
         <div class="hint" style="margin:0 0 8px">Раз на добу той самий бот надсилає тобі в особисті резервну копію налаштувань, журналу й чату модерів. Копія зашифрована майстер-паролем: без нього її не прочитає ні бот, ні Telegram. Якщо ПК зламається — завантажуєш файл і відновлюєш усе на сторінці налаштувань.</div>
         <div class="tg-bak-steps" id="tgBakSteps"><b>1.</b> Відкрий свого бота в Telegram і натисни <b>Start</b> (або напиши <code>/start</code>). <b>2.</b> Натисни кнопку нижче.</div>
         <div class="btns" style="margin-top:8px"><button class="btn primary" type="button" id="tgBakFind">🔎 Знайти мій чат</button><button class="btn ghost" type="button" id="tgBakForget" hidden>✕ Відв'язати</button></div>
         <div class="row-switch" id="tgBakRow" hidden><div class="t"><b>Щодня надсилати копію</b><span id="tgBakSt">…</span></div><label class="switch"><input type="checkbox" id="tgBakOn"><span></span></label></div>
         <div class="btns" id="tgBakNowRow" hidden style="margin-top:8px"><button class="btn" type="button" id="tgBakNow">🗄 Надіслати копію зараз</button></div>
         <div class="ib-err" id="tgBakErr" hidden></div>
+      </div>
+
+      <div class="glass card" id="tgAnnBox" data-group="tg">
+        <div class="card-title">🎬 Анонс з постером <span class="sub">гра, фільм, серіал чи аніме заздалегідь</span></div>
+        <div class="hint" style="margin:0 0 12px">Пишеш назву, дату й час, і Mod Drop сам знаходить постер: для ігор у Steam, для кіно, серіалів і аніме на українських сайтах (AniTube, UAKino, Кіно-Театр), у Вікіпедії та Apple TV. Пост іде туди ж, куди й анонси стріму: від твого акаунту чи через бота.</div>
+        <div class="seg tg-types" id="anType"></div>
+        <div class="an-top">
+          <div><label class="lbl">Назва</label><div class="tg-row"><input class="input" id="anTitle" maxlength="150" placeholder="Hades II, Дюна, Магічна битва…"><button class="btn primary" type="button" id="anFind">🔎 Знайти постер</button></div></div>
+          <div class="an-dt"><div><label class="lbl">Дата</label><input class="input" type="date" id="anDate"></div><div><label class="lbl">Час</label><input class="input" type="time" id="anTime" value="20:00"></div></div>
+        </div>
+        <div class="an-top">
+          <div><label class="lbl">Примітка <span class="dim">необовʼязково</span></label><input class="input" id="anNote" maxlength="300" placeholder="Проходимо з вебкою, без спойлерів у чаті 🙏"></div>
+          <div><label class="lbl">Посилання</label><input class="input" id="anLink" maxlength="200" placeholder="https://twitch.tv/…"></div>
+        </div>
+        <div class="an-res" id="anRes"></div>
+        <div class="an-own"><span class="dim">Свій постер:</span><label class="btn ghost" style="cursor:pointer">📁 Файл<input type="file" id="anFile" accept="image/png,image/jpeg,image/webp" hidden></label><input class="input" id="anUrl" placeholder="або встав посилання на картинку чи Ctrl+V"><button class="btn ghost" type="button" id="anNoImg" title="Пост без картинки">🚫 Без картинки</button></div>
+        <div class="an-wrap">
+          <div><div class="section-h">Як виглядатиме</div><div class="tg-pv"><div class="tg-bub" id="anPv"></div></div><div class="dim" id="anLen" style="margin-top:6px"></div></div>
+          <div><div class="section-h" style="display:flex;align-items:center;gap:8px">Текст поста<span style="flex:1"></span><button class="btn ghost sm" type="button" id="anTplBtn">✏️ Шаблон</button></div>
+            <textarea class="input" id="anCap" rows="9" maxlength="4096"></textarea>
+            <div class="dim" style="margin-top:4px">Можна правити просто тут. <code>&lt;b&gt;</code> жирний, <code>&lt;i&gt;</code> курсив.</div>
+            <div id="anTplBox" hidden style="margin-top:10px">
+              <label class="lbl" id="anTplLbl">Шаблон</label><textarea class="input" id="anTpl" rows="7" maxlength="1500"></textarea>
+              <div class="dim" style="margin:4px 0 8px">Змінні: <code>{title}</code> назва, <code>{year}</code> рік, <code>{about}</code> опис, <code>{date}</code> «сьогодні» / «завтра» / «у середу, 10 грудня», <code>{time}</code>, <code>{note}</code>, <code>{link}</code>, <code>{emoji}</code>. Рядок з порожньою змінною зникає сам.</div>
+              <div class="btns"><button class="btn primary" type="button" id="anTplSave">💾 Зберегти шаблон</button><button class="btn ghost" type="button" id="anTplReset">↺ Стандартний</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="row-switch"><div class="t"><b>📌 Закріпити анонс</b><span>Пост повисить угорі каналу</span></div><label class="switch"><input type="checkbox" id="anPin"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🔕 Без звуку</b><span>Підписники отримають пост тихо</span></div><label class="switch"><input type="checkbox" id="anSilent"><span></span></label></div>
+        <div class="btns" style="margin-top:10px"><button class="btn primary" type="button" id="anSend">✈️ Опублікувати анонс</button><a class="btn ghost" id="anSent" hidden target="_blank" rel="noopener">↗ Відкрити пост</a></div>
+        <details class="tg-how" style="margin-top:12px"><summary>🔑 Ключ TMDB (необовʼязково)</summary>
+          <div class="hint" style="margin:8px 0">З безкоштовним ключем <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDB</a> постери й описи фільмів, серіалів і аніме шукаються ще й там, українською.</div>
+          <div class="tg-row"><input class="input" id="anTmdb" data-secret="nocopy" autocomplete="off" spellcheck="false" placeholder="ключ API або Read Access Token"><button class="btn ghost" type="button" id="anTmdbSave">💾 Зберегти</button></div></details>
       </div>
 
       <div class="glass card" id="coopBox" data-group="coop">

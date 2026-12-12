@@ -938,3 +938,34 @@
 .pet-st { font-size: 12.5px; opacity: .8; }
 .pet-btns { grid-column: 1 / -1; margin-top: 4px; }
 .pet-btns .btn { padding: 7px 10px; font-size: 13px; }
+
+/* ✈️ Telegram від акаунту + 🎬 анонс з постером */
+.tg-mode { margin: 0 0 12px; }
+.tg-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .tg-row .input { flex: 1 1 150px; min-width: 0; }
+.tg-me { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--glass2); }
+.tg-me .ava { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: #2b5278; font-size: 18px; }
+.tg-me .t { flex: 1; display: flex; flex-direction: column; } .tg-me .t span { font-size: 12.5px; color: var(--mute); }
+.tg-types { flex-wrap: wrap; }
+.an-res { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; margin-top: 12px; }
+.an-res:empty { display: none; }
+.an-res .r { position: relative; padding: 0; border: 2px solid transparent; border-radius: 12px; overflow: hidden; background: var(--glass2); cursor: pointer; text-align: left; color: var(--text); font: inherit; }
+.an-res .r.on { border-color: var(--sun); box-shadow: 0 0 0 3px rgba(255,197,49,.3); }
+.an-res .r .im { position: relative; width: 100%; padding-top: 145%; background: #0003; }
+.an-res .r.sq .im { padding-top: 100%; }
+.an-res .r img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.an-res .r .src { position: absolute; left: 6px; top: 6px; padding: 1px 6px; border-radius: 6px; background: rgba(0,0,0,.72); color: #fff; font-size: 10.5px; font-weight: 800; }
+.an-res .r .tt { padding: 6px 8px 8px; font-size: 12px; font-weight: 800; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.an-res .r .tt i { font-style: normal; color: var(--mute); font-weight: 700; }
+.an-res .msg { grid-column: 1 / -1; font-size: 13px; color: var(--mute); }
+.an-res .msg a { color: var(--sky, #60a5fa); font-weight: 800; }
+.an-own { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; } .an-own .input { flex: 1; min-width: 180px; }
+.an-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 14px 0 6px; }
+#tgAnnBox { grid-column: 1 / -1; container-type: inline-size; }
+#tgAnnBox .an-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 12px; margin-top: 10px; }
+#tgAnnBox .an-dt { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #tgAnnBox .an-dt .input { min-width: 0; }
+#tgAnnBox.dropping { outline: 3px dashed var(--sun); outline-offset: -6px; }
+.tg-bub .tg-img { display: block; width: 100%; max-height: 460px; object-fit: cover; background: #0004; }
+.tg-bub .tg-tx a { color: #6ab3f3; } .tg-bub .tg-tx blockquote { margin: 4px 0; padding-left: 8px; border-left: 3px solid #6ab3f3; }
+.btn.sm { padding: 5px 10px; font-size: 12px; }
+.an-res .r.load .im::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #fff2, transparent); animation: anShim 1.2s infinite; }
+@keyframes anShim { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
