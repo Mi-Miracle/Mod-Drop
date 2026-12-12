@@ -22,8 +22,9 @@
   let view = 'drops';
   function setView(v, save = true) {
     if ($('viewTabs').hidden) v = 'drops';
-    view = v === 'manage' && !$('viewTabs').querySelector('[data-v=manage]').hidden ? 'manage' : v === 'stream' ? 'stream' : 'drops';
+    view = v === 'manage' && !$('viewTabs').querySelector('[data-v=manage]').hidden ? 'manage' : v === 'stream' ? 'stream' : v === 'music' && !$('vtMusic').hidden ? 'music' : 'drops';
     document.querySelector('.main').hidden = view !== 'drops';
+    $('musicView').hidden = view !== 'music'; if (view === 'music') srOpen();
     $('streamView').hidden = view !== 'stream';
     if (view === 'stream') openStreamView(); else closeStreamView();
     $('manage').hidden = view !== 'manage';
@@ -32,6 +33,7 @@
     setTimeout(refreshFrame);
     document.body.classList.toggle('view-manage', view === 'manage');
     document.body.classList.toggle('view-stream', view === 'stream');
+    document.body.classList.toggle('view-music', view === 'music');
     for (const b of $$('#viewTabs button')) b.classList.toggle('on', b.dataset.v === view);
     if (save) { try { localStorage.setItem('md_view', view); } catch {} }
   }
@@ -69,9 +71,9 @@
   // супер-модератор: ті самі налаштування, що в стрімера, але без ключів, людей і особистого вікна
   function initSuperMod() {
     initViews();
-    try { initDuelCfg(); initWordsCfg(); initCrocCfg(); initGuessCfg(); initPetCfg(); initQuizCfg(); } catch (e) { console.warn(e); }
+    try { initDuelCfg(); initWordsCfg(); initCrocCfg(); initGuessCfg(); initPetCfg(); initQuizCfg(); initGames2Cfg(); initBot(); } catch (e) { console.warn(e); }
     MDSecret.enhance($('manage'));
-    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox', 'coopBox', 'discordBox', 'secWatch']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
+    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox', 'coopBox', 'discordBox', 'secWatch', 'dntBox', 'appBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
     $('setupLink').hidden = true; $('setupTop').hidden = true;
     const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = '⭐ супер-модератор';
     const note = document.createElement('div'); note.className = 'hint'; note.style.margin = '0 0 10px';

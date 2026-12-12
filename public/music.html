@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<script src="/assets/live.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mod Drop — музика</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* 🎵 Плеєр замовлень музики. В OBS: Джерело → Браузер, 600×340, «Керувати аудіо через OBS» — тоді гучність музики окремо в мікшері. */
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; }
+  #vidWrap { position: fixed; left: 0; top: 0; width: 100vw; height: calc(100vh - 86px); }
+  #vidWrap.hide { left: -10000px; width: 400px; height: 225px; }   /* тільки звук: відео поза кадром, але грає */
+  #vid { width: 100%; height: 100%; }
+  .np { position: fixed; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; background: rgba(244,236,219,.96); color: #2b1d13;
+    box-shadow: 0 0 0 3px #c8172b, 0 0 0 6px rgba(244,236,219,.96), 0 10px 26px rgba(0,0,0,.4); transition: opacity .5s, transform .5s; }
+  .np.off { opacity: 0; transform: translateY(30px); }
+  .np img { width: 64px; height: 48px; border-radius: 8px; object-fit: cover; flex: none; }
+  .np .t { flex: 1; min-width: 0; }
+  .np b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np span { display: block; font-size: 13px; color: #6a5544; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np .bar { height: 5px; border-radius: 3px; background: rgba(110,72,30,.18); margin-top: 6px; overflow: hidden; }
+  .np .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffc531, #c8172b); transition: width 1s linear; }
+  .np .eq { font-size: 26px; flex: none; animation: eq 1.2s ease-in-out infinite; } @keyframes eq { 50% { transform: scale(1.2) rotate(-8deg); } }
+  .np.paused .eq { animation: none; opacity: .5; }
+  .gate { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10,8,16,.75); color: #ffc531; font: 800 18px "Manrope", sans-serif; cursor: pointer; text-align: center; padding: 10px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="vidWrap" class="hide"><div id="vid"></div></div>
+<div class="np off" id="np"><div class="eq">🎵</div><img id="npImg" alt=""><div class="t"><b id="npT"></b><span id="npBy"></span><div class="bar"><i id="npBar"></i></div></div></div>
+<div class="gate" id="gate" hidden>🔊 Клацни, щоб увімкнути звук<br><small>(в OBS це не потрібно)</small></div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEY = new URLSearchParams(location.search).get('key') || '';
+  let player = null, ready = false, state = { cur: null, paused: false, volume: 60, video: false }, loaded = '', lastSent = 0;
+  const tag = document.createElement('script'); tag.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(tag);
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player('vid', { width: '100%', height: '100%', playerVars: { autoplay: 1, controls: 0, disablekb: 1, modestbranding: 1, rel: 0, playsinline: 1, iv_load_policy: 3 },
+      events: { onReady: () => { ready = true; apply(); }, onStateChange: e => { if (e.data === YT.PlayerState.ENDED) report('ended'); if (e.data === YT.PlayerState.PLAYING) $('gate').hidden = true; },
+        onError: () => report('error') } });
+  };
+  function report(st) {
+    if (!state.cur) return;
+    let t = 0, d = 0; try { t = player.getCurrentTime() || 0; d = player.getDuration() || 0; } catch {}
+    fetch('/music/progress?key=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: state.cur.id, t, d, state: st }) }).catch(() => {});
+  }
+  function apply() {
+    const c = state.cur;
+    $('vidWrap').classList.toggle('hide', !state.video);
+    if (!c) { $('np').classList.add('off'); if (ready && loaded) { try { player.stopVideo(); } catch {} loaded = ''; } return; }
+    $('npT').textContent = c.title; $('npBy').textContent = '🙋 ' + c.by.name + (c.channel ? ' · ' + c.channel : ''); $('npImg').src = `https://i.ytimg.com/vi/${c.vid}/mqdefault.jpg`;
+    $('np').classList.remove('off'); $('np').classList.toggle('paused', !!state.paused);
+    if (!ready) return;
+    try {
+      player.setVolume(state.volume);
+      if (loaded !== c.id) { loaded = c.id; player.loadVideoById({ videoId: c.vid, startSeconds: Math.floor(c.pos || 0) }); setTimeout(checkAudio, 2500); }
+      if (state.paused) player.pauseVideo(); else if (player.getPlayerState() === YT.PlayerState.PAUSED) player.playVideo();
+    } catch {}
+  }
+  function checkAudio() { try { if (state.cur && !state.paused && player.getPlayerState() !== YT.PlayerState.PLAYING && !/OBS\//.test(navigator.userAgent)) $('gate').hidden = false; } catch {} }
+  $('gate').onclick = () => { $('gate').hidden = true; try { player.playVideo(); } catch {} };
+  setInterval(() => {
+    if (!ready || !state.cur) return;
+    let t = 0, d = 0; try { t = player.getCurrentTime() || 0; d = player.getDuration() || 0; } catch {}
+    $('npBar').style.width = (d ? Math.min(100, t / d * 100) : 0).toFixed(1) + '%';
+    if (Date.now() - lastSent > 4000 && !state.paused) { lastSent = Date.now(); report('playing'); }
+  }, 1000);
+  function connect() {
+    const es = MDLive('/music/events?key=' + encodeURIComponent(KEY));
+    es.addEventListener('sr', e => { state = JSON.parse(e.data); apply(); });
+    es.onerror = () => { es.close(); setTimeout(connect, 3000); };
+  }
+  connect();
+})();
+</script>
+</body>
+</html>

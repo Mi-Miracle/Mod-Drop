@@ -151,6 +151,14 @@ const DEFAULTS = () => ({
   reminders: [],          // ⏰ нагадування стрімеру
   discord: null,          // 🎮 вебхук Discord
   bcLayout: null,         // 🧩 вигляд панелі стрімера
+  cmds: [],               // 🤖 свої команди чату
+  timers: [],             // ⏰ повідомлення бота за таймером
+  young: null,            // 🔗 фільтр посилань від молодих акаунтів
+  race: null,             // 🏁 перегони соняшників
+  geo: null,              // 🗺 мапа глядачів
+  ttt: null,              // ❌⭕ хрестики-нулики
+  dnt: null,              // 🍩 Donatello
+  sr: null,               // 🎵 замовлення музики
   pet: null,              // 🐣 тамагочі каналу
   lookV: 0,               // версія одноразових міграцій вигляду
   liteMode: 'auto',       // ⚡ легкий режим оверлею: auto — сам, коли OBS пропускає кадри; on — завжди; off — ніколи
@@ -366,7 +374,7 @@ function sanitizeConfig(input, base) {
       const bal = S.bal && typeof S.bal === 'object' ? S.bal : {}, n = (v, d, max = 10000) => Math.min(max, Math.max(0, Math.round(Number(v ?? d)) || 0));
       c.seeds = { enabled: S.enabled !== false, name: String(S.name || 'насінинки').replace(/\s+/g, ' ').trim().slice(0, 24) || 'насінинки', icon: String(S.icon || '🌻').slice(0, 4),
         perMin: n(S.perMin, 1, 100), liveOnly: S.liveOnly !== false, chat: S.chat !== false,
-        win: { duel: n(W.duel, 20), words: n(W.words, 30), croc: n(W.croc, 15), guess: n(W.guess, 25), quiz: n(W.quiz, 10), pet: n(W.pet, 2, 100) },
+        win: { duel: n(W.duel, 20), words: n(W.words, 30), croc: n(W.croc, 15), guess: n(W.guess, 25), quiz: n(W.quiz, 10), ttt: n(W.ttt, 5), pet: n(W.pet, 2, 100) },
         shop: (Array.isArray(S.shop) ? S.shop : SEED_SHOP()).filter(x => x && SHOP_KINDS[x.kind]).slice(0, 12).map(x => ({ title: String(x.title || SHOP_KINDS[x.kind]).replace(/\s+/g, ' ').trim().slice(0, 50), cost: n(x.cost, 100, 1e6), kind: x.kind })),
         bal: Object.fromEntries(Object.entries(bal).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 5000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), n: Math.max(0, Math.round(+v.n || 0)), at: Number(v.at) || 0 }])) }; }
     { const P = c.pet && typeof c.pet === 'object' ? c.pet : {};
@@ -419,6 +427,27 @@ function sanitizeConfig(input, base) {
       text: typeof D.text === 'string' ? D.text.slice(0, 500) : '', error: String(D.error || '').slice(0, 200), bakLast: Number(D.bakLast) || 0,
       last: D.last && typeof D.last === 'object' ? { since: Number(D.last.since) || 0, id: String(D.last.id || '').replace(/\D/g, '').slice(0, 25), ended: !!D.last.ended, failed: !!D.last.failed } : null }; }
   c.bcLayout = cleanLayout(c.bcLayout);
+  c.cmds = (Array.isArray(c.cmds) ? c.cmds : []).map(cleanCmd).filter(Boolean).slice(0, 100);
+  c.timers = (Array.isArray(c.timers) ? c.timers : []).map(cleanTimer).filter(Boolean).slice(0, 20);
+  c.young = cleanYoung(c.young);
+  { const R = c.race && typeof c.race === 'object' ? c.race : {};
+    c.race = { enabled: R.enabled !== false, bet: [30, 45, 60, 90, 120].includes(+R.bet) ? +R.bet : 60, max: Math.min(1e6, Math.max(1, Math.round(+R.max || 500))), chatStart: ['all', 'mods', 'off'].includes(R.chatStart) ? R.chatStart : 'mods', chat: R.chat !== false }; }
+  { const G = c.geo && typeof c.geo === 'object' ? c.geo : {}, P = G.pts && typeof G.pts === 'object' ? G.pts : {};
+    c.geo = { enabled: G.enabled !== false, chat: G.chat === true, secs: [5, 8, 10, 15, 20, 30].includes(+G.secs) ? +G.secs : 10,
+      pts: Object.fromEntries(Object.entries(P).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v.city === 'string').slice(-3000).map(([k, v]) => [k, { city: v.city.slice(0, 40), ua: !!v.ua, lon: +v.lon || 0, lat: +v.lat || 0, flag: String(v.flag || '').slice(0, 8), name: String(v.name || k).slice(0, 40), at: Number(v.at) || 0 }])) }; }
+  { const T = c.ttt && typeof c.ttt === 'object' ? c.ttt : {}; c.ttt = { enabled: T.enabled !== false, secs: [10, 15, 20, 30].includes(+T.secs) ? +T.secs : 20, chat: T.chat !== false }; }
+  { const D = c.dnt && typeof c.dnt === 'object' ? c.dnt : {};
+    c.dnt = { enabled: D.enabled === true && typeof D.token === 'string' && !!D.token, token: typeof D.token === 'string' ? D.token.slice(0, 80) : '', nick: String(D.nick || '').slice(0, 40), page: String(D.page || '').slice(0, 120),
+      goal: Math.max(0, Math.round(+D.goal || 0)), raised: Math.max(0, Math.round(+D.raised || 0)), label: String(D.label || '').slice(0, 60), bar: D.bar === true, pos: ['tl', 'tr', 'bl', 'br', 'top'].includes(D.pos) ? D.pos : 'tr',
+      alerts: D.alerts !== false, min: Math.max(0, Math.round(+D.min || 0)), tts: D.tts === true, primed: D.primed === true, seen: (Array.isArray(D.seen) ? D.seen : []).map(String).slice(-300),
+      recent: (Array.isArray(D.recent) ? D.recent : []).slice(0, 20).map(x => ({ name: String(x.name || '').slice(0, 40), amount: +x.amount || 0, cur: String(x.cur || 'UAH').slice(0, 5), comment: String(x.comment || '').slice(0, 200), at: Number(x.at) || 0 })) }; }
+  { const S = c.sr && typeof c.sr === 'object' ? c.sr : {}, n = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number.isFinite(+v) ? +v : d)));
+    const item = x => x && /^[\w-]{11}$/.test(x.vid || '') ? { id: String(x.id || rand(6)).replace(/[^\w]/g, 'x').slice(0, 12), vid: x.vid, title: String(x.title || '').slice(0, 140), channel: String(x.channel || '').slice(0, 80), dur: +x.dur || 0,
+      by: { login: String((x.by || {}).login || '').slice(0, 25), name: String((x.by || {}).name || '').slice(0, 40), color: hexColor((x.by || {}).color) }, at: Number(x.at) || 0, via: x.via === 'chat' ? 'chat' : 'panel', paid: +x.paid || 0, ...(x.playedAt ? { playedAt: +x.playedAt, skipped: !!x.skipped } : {}) } : null;
+    c.sr = { enabled: S.enabled === true, who: ['all', 'subs', 'vip', 'mods'].includes(S.who) ? S.who : 'all', cost: n(S.cost, 0, 0, 1e6), maxSec: n(S.maxSec, 480, 0, 3600), perUser: n(S.perUser, 2, 1, 20), queueMax: n(S.queueMax, 30, 1, 200),
+      voteSkip: n(S.voteSkip, 5, 0, 100), volume: n(S.volume, 60, 0, 100), video: S.video === true, chat: S.chat !== false,
+      block: (Array.isArray(S.block) ? S.block : []).map(x => String(x).toLowerCase().slice(0, 60)).filter(Boolean).slice(0, 200), banned: (Array.isArray(S.banned) ? S.banned : []).map(x => String(x).toLowerCase().replace(/[^a-z0-9_]/g, '')).filter(Boolean).slice(0, 300),
+      queue: (Array.isArray(S.queue) ? S.queue : []).map(item).filter(Boolean).slice(0, 200), history: (Array.isArray(S.history) ? S.history : []).map(item).filter(Boolean).slice(0, 50) }; }
   c.banned = (Array.isArray(c.banned) ? c.banned : []).filter(b => b && /^[a-z0-9_]{2,25}$/.test(b.login || '')).slice(-500).map(b => ({ login: b.login, at: Number(b.at) || 0 }));
   c.flagWords = [...new Set((Array.isArray(c.flagWords) ? c.flagWords : []).map(t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40)).filter(t => t.length >= 2))].slice(0, 150);
   c.banReasons = (Array.isArray(c.banReasons) ? c.banReasons : []).map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).slice(0, 20);
@@ -473,7 +502,7 @@ const SHOP_KINDS = { fx: '🌻 Соняшниковий дощ на екрані
 const SEED_SHOP = () => [{ title: '🌻 Соняшниковий дощ', cost: 100, kind: 'fx' }, { title: '💬 Маскот скаже твоє', cost: 150, kind: 'mascot' }, { title: '🍪 Нагодувати тамагочі', cost: 30, kind: 'pet' }, { title: '💛 Серця', cost: 60, kind: 'hearts' }];
 const guessLib = require('./lib/guessgame');
 // 🔑 права модерів: за замовчуванням дозволено все; стрімер знімає галочки
-const PERMS = { video: '🎬 Відео й аудіо', clip: '✂️ Кліп, мітка, скрін, повтор', draw: '✏️ Малювання', mascot: '🌻 Маскот', games: '🎮 Ігри чату', polls: '🗳 Голосування й прогнози', ban: '⛔ Бан, тайм-аут, режими чату', panic: '🚨 Паніка' };
+const PERMS = { video: '🎬 Відео й аудіо', clip: '✂️ Кліп, мітка, скрін, повтор', draw: '✏️ Малювання', mascot: '🌻 Маскот', games: '🎮 Ігри чату', polls: '🗳 Голосування й прогнози', ban: '⛔ Бан, тайм-аут, режими чату', panic: '🚨 Паніка', music: '🎵 Замовлення музики' };
 function can(user, perm) { if (!user || user.role === 'broadcaster') return true; const U = cfg.users[user.login]; return !(U && U.deny && U.deny.includes(perm)); }
 const needPerm = perm => (req, res, next) => (can(req.user, perm) ? next() : res.status(403).json({ error: '🔑 Стрімер вимкнув тобі це: ' + PERMS[perm].replace(/^\S+\s/, '') }));
 const TYPES = ['image', 'gif', 'video', 'audio', 'text', 'article'];
@@ -585,6 +614,7 @@ function urls() {
     panelLocal: localUrl() + '/',
     overlayLocal: `${localUrl()}/overlay?key=${k}`,
     overlayPublic: `${publicUrl()}/overlay?key=${k}`,
+    music: `${localUrl()}/music?key=${k}`,
     redirect: redirectUri(),
   };
 }
@@ -742,6 +772,7 @@ function publicState() {
     requests: activeRequests(),
     inbox: inboxPublic(),
     quiz: quizPublic(), discord: discordPublic(),
+    bot: botPublic(), race: racePublic(), geo: geoPublic(), ttt: tttPublic(), dnt: cfg ? dntPublicCfg() : null, sr: cfg ? srView(true) : null,
     duels: duelPublic(),
     words: wordsPublic(),
     croc: crocPublic(),
@@ -894,7 +925,7 @@ function cleanZones(z) {
 // що оверлей має знати про налаштування стрімера, показуючи дроп
 const screenFlags = () => ({ style: cfg.cardStyle, font: cfg.cardFont, ...(cfg.cardFont === 'custom' && cfg.customFont ? { fontV: cfg.customFont.v } : {}), season: seasonNow(), ...(cfg.countdownBar ? {} : { noBar: true }), ...(cfg.qrLinks ? {} : { noQr: true }), ...(cfg.avoidZones.length ? { zones: cfg.avoidZones } : {}) });
 // стрімерські дані (Telegram, голосовий помічник) модерам не надсилаємо
-const forMods = s => ({ ...s, tg: null, voice: s.voice ? { subsLive: s.voice.subsLive } : null });
+const forMods = s => ({ ...s, tg: null, dnt: null, voice: s.voice ? { subsLive: s.voice.subsLive } : null });
 function broadcastPanels() { const s = publicState(), m = forMods(s); for (const [c, u] of panelClients) sse(c, 'state', u && u.role === 'broadcaster' ? s : m); mascotSync(); petSync(); preloadSync(); }
 // ⚡ оверлей заздалегідь вантажить те, що стоїть першим у черзі, щоб воно з'явилось без затримки
 const preloadOf = i => ({ id: i.id, type: i.type, src: i.src || '', shot: i.shot || '', image: i.image || '', embed: i.embed ? { kind: i.embed.kind, id: i.embed.id } : null, direct: !!i.direct, local: !!i.local });
@@ -2151,7 +2182,7 @@ function sendHtml(res, html, extra = '') {
 }
 
 // 💛 «Подякувати автору»: лише ПУБЛІЧНА сторінка донату автора (без жодних ключів і токенів)
-const THANKS_URL = '';
+const THANKS_URL = 'https://donatello.to/Mi_Miracle';
 app.get('/thanks.json', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.json({ url: THANKS_URL }); });
 let thanksSvg = null;
 app.get('/thanks.svg', async (req, res) => {
@@ -2938,8 +2969,13 @@ async function onChatMessage(msg) {
   if (onCrocChat(msg)) return;   // 🐊 «Крокодил»: !крокодил і відгадки
   if (onGuessChat(msg)) return;  // 🎮 «Вгадай гру»
   if (onQuizChat(msg)) return;   // ❓ вікторина: !вікторина, !хтосказав і відповіді 1–4
+  if (onTttChat(msg)) return;    // ❌⭕ хрестики-нулики: цифри 1–9
+  if (onRaceChat(msg)) return;   // 🏁 !перегони, !ставка
+  if (onGeoChat(msg)) return;    // 🗺 !місто
+  if (onSrChat(msg)) return;     // 🎵 !sr, !song, !черга, !skip
   if (onSeedsChat(msg)) return;  // 🌻 насінинки: !насінинки, !топ, !магазин, !купити
   if (onPetChat(msg)) return;    // 🐣 !нагодувати, !погратись, !колискова, !маскот
+  if (onCmdChat(msg)) return;    // 🤖 свої команди (!пк, !розклад…) і !команда додати
   if (!cfg.chatCommands) return;
   const m = msg.text.trim().match(/^!(drop|dropskip)(?:\s+([\s\S]+))?$/i);
   if (!m) return;
@@ -3119,6 +3155,8 @@ function onChatEvent(ev) {
     if (cfg.flagWords.some(w => low.includes(w))) chatAlarm('flag', '🚩 Підозріле в чаті', `@${m.login}: ${m.text}`, 90000);
     const like = evasionOf(m.login);
     if (like) { m.evade = like; tchatSend({ evade: { id: m.id, login: m.login, like } }); chatAlarm('evade:' + m.login, '🕵️ Схоже на обхід бану', `@${m.login} дуже схожий на забаненого @${like}`, 10 * 60000); }
+    chatLines++;
+    youngCheck(m).catch(() => {});   // 🔗 посилання від молодого акаунта
     waveCheck(m);    // 🌊 хвиля однакових повідомлень
     sharedCheck(m);  // 🤝 забанений у партнера
   } else if (ev.command === 'CLEARMSG') {
@@ -4020,7 +4058,7 @@ app.post('/api/panic', requireUser, needPerm('panic'), (req, res) => {
   state.current = null; state.queue = [];
   broadcastOverlay('hide', { reason: 'panic' });
   clearDrawings();                       // стирає малюнки + шле overlay drawclear
-  duelStop(); wordStop(); crocStop(); guessStop(); quizStop();
+  duelStop(); wordStop(); crocStop(); guessStop(); quizStop(); raceStop(); tttStop(); clearTimeout(geoShowT); broadcastOverlay('geo', { show: false });
   broadcastOverlay('panic', { on: true });
   mascotSync(true);                      // маскот сховається (panic у mascotState)
   const by = byOf(req.user);
@@ -5916,6 +5954,7 @@ const NO_END_EVENT_DEFAULT = 60;
 const clampNum = (v, min, max, def) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n * 1000) / 1000)) : def; };
 
 async function buildItem(req) {
+  if (req.file) assertFileOk(req.file.path, req.file.mimetype);   // 🛡 що всередині файлу, а не лише розширення
   const b = req.body || {};
   const type = String(b.type || '');
   const by = byOfDrop(req.user);
@@ -6091,6 +6130,9 @@ app.get('/overlay/events', checkKey, (req, res) => {
   if (cg) sse(res, 'crocstart', cgView());
   if (gx) sse(res, 'guessstart', gxView());
   if (qz) sse(res, 'quizstart', qzView());
+  if (race) sse(res, 'race', raceView());
+  if (ttt) sse(res, 'ttt', tttView());
+  sse(res, 'dntbar', dntBar());
   sse(res, 'monobar', monoBar());
   sse(res, 'pet', petView());
   sse(res, 'field', fieldState());
@@ -6353,6 +6395,7 @@ function quizStart(by, opt = {}) {
   const Q = cfg.quiz;
   if (!Q.enabled) throw new UserError('Вікторину вимкнено (Налаштування дропу → 🎮 Ігри чату)');
   if (qz) throw new UserError('Раунд уже йде');
+  if (ttt && !ttt.result) throw new UserError('Зараз ідуть хрестики-нулики — цифри в чаті зайняті');
   let kind = 'quiz', q, opts, ok, quote = '', author = '';
   if (opt.who) {
     if (!Q.who) throw new UserError('«Хто це сказав?» вимкнено в налаштуваннях вікторини');
@@ -6751,10 +6794,671 @@ app.post('/api/me/layout', requireUser, (req, res) => {
 });
 const layoutOf = u => (u.role === 'broadcaster' ? cfg.bcLayout : (cfg.users[u.login] || {}).layout) || null;
 
+// ═════════════════════ v3.35 ═════════════════════
+
+// ── 🛡 Перевірка вмісту файлів: що всередині, а не лише розширення ──
+function sniffFile(file) {
+  let b; try { const fd = fs.openSync(file, 'r'); b = Buffer.alloc(64); fs.readSync(fd, b, 0, 64, 0); fs.closeSync(fd); } catch { return 'unknown'; }
+  const hex = b.toString('hex'), asc = b.toString('latin1'), at = (s, o = 0) => asc.slice(o, o + s.length) === s;
+  if (at('MZ') || hex.startsWith('7f454c46') || hex.startsWith('cafebabe') || hex.startsWith('feedface') || hex.startsWith('cffaedfe')) return 'program';
+  if (at('PK\x03\x04') || at('Rar!') || at('7z\xbc\xaf') || hex.startsWith('1f8b')) return 'archive';
+  if (at('#!') || /^\s*<(\?xml|svg|html|!doctype|script)/i.test(asc) || /^\s*(@echo|powershell|function |var |const )/i.test(asc)) return 'script';
+  if (hex.startsWith('89504e47') || hex.startsWith('ffd8ff') || at('GIF8') || (at('RIFF') && at('WEBP', 8))) return 'image';
+  if (at('ftyp', 4)) { const br = asc.slice(8, 12); return /avi[fs]|heic|heix|mif1|msf1/.test(br) ? 'image' : 'media'; }
+  if (hex.startsWith('1a45dfa3') || at('OggS') || at('fLaC') || at('ID3') || (at('RIFF') && at('WAVE', 8)) || /^fff[1-9a-f]/.test(hex)) return 'media';
+  return 'unknown';
+}
+function assertFileOk(file, mimetype) {
+  const k = sniffFile(file), want = String(mimetype || '').split('/')[0];
+  const bad = { program: 'це програма (.exe чи подібне)', archive: 'це архів', script: 'це скрипт чи сторінка' }[k];
+  const ok = want === 'image' ? k === 'image' : (want === 'video' || want === 'audio') ? k === 'media' : false;
+  if (ok) return;
+  try { fs.unlinkSync(file); } catch {}
+  console.warn(`🛡 Відхилено файл (${mimetype}): всередині — ${k}`);
+  throw new UserError(`🛡 Файл не схожий на ${want === 'image' ? 'картинку' : want === 'audio' ? 'аудіо' : 'відео'}${bad ? ': ' + bad + ', перейменований' : ' — вміст не збігається з розширенням'}. Такий не пропускаю`);
+}
+
+// ── 🤖 Бот чату: свої команди й повідомлення за таймером ──
+const CMD_WHO = ['all', 'subs', 'vip', 'mods'];
+const cleanCmdName = s => String(s || '').toLowerCase().replace(/^!+/, '').replace(/[^a-zа-яіїєґ0-9_]/gi, '').slice(0, 25);
+function cleanCmd(x) {
+  if (!x || typeof x !== 'object') return null;
+  const name = cleanCmdName(x.name), text = String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 450);
+  if (!name || !text) return null;
+  return { name, aliases: [...new Set((Array.isArray(x.aliases) ? x.aliases : String(x.aliases || '').split(/[\s,]+/)).map(cleanCmdName).filter(a => a && a !== name))].slice(0, 5),
+    text, who: CMD_WHO.includes(x.who) ? x.who : 'all', cd: Math.min(600, Math.max(0, Math.round(+x.cd || 0))), on: x.on !== false, uses: Math.max(0, Math.round(+x.uses || 0)) };
+}
+function cleanTimer(x) {
+  if (!x || typeof x !== 'object') return null;
+  const text = String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 450); if (!text) return null;
+  return { id: String(x.id || rand(6)).replace(/[^\w]/g, '').slice(0, 12), text, every: Math.min(180, Math.max(5, Math.round(+x.every || 20))), lines: Math.min(200, Math.max(0, Math.round(+x.lines ?? 5))), on: x.on !== false, last: Number(x.last) || 0 };
+}
+// команди, які вже зайняті іграми й програмою — свою з такою назвою не створиш
+const RESERVED = new Set(['drop', 'dropskip', 'дуель', 'duel', 'так', 'ні', 'слово', 'крокодил', 'гра', 'вгадай', 'guess', 'насінинки', 'баланс', 'seeds', 'топ', 'магазин', 'купити', 'buy', 'нагодувати', 'погратись', 'колискова', 'маскот',
+  'вікторина', 'quiz', 'хтосказав', 'хто', 'sr', 'пісня', 'замовити', 'song', 'щограє', 'черга', 'queue', 'моя', 'mysong', 'нете', 'wrongsong', 'далі', 'skip', 'voteskip', 'перегони', 'ставка', 'біг', 'місто', 'city', 'мапа', 'хрестики', 'команда', 'cmd']);
+let chatLines = 0;
+const userBadges = msg => String(msg.tags.badges || '');
+function whoOk(who, msg) {
+  if (who === 'all') return true;
+  const b = userBadges(msg), mod = msg.login === cfg.channel || /(^|,)(broadcaster|moderator)\//.test(b);
+  if (who === 'mods') return mod;
+  if (who === 'vip') return mod || /(^|,)vip\//.test(b);
+  if (who === 'subs') return mod || /(^|,)vip\//.test(b) || /(^|,)(subscriber|founder)\//.test(b);
+  return false;
+}
+const cmdUsed = new Map();
+function fillVars(text, msg, arg) {
+  const name = msg.tags['display-name'] || msg.login, target = String(arg || '').trim().split(/\s+/)[0].replace(/^@/, '') || name;
+  const up = liveSt.since ? Math.round((Date.now() - liveSt.since) / 60000) : 0;
+  return text.replace(/\{(\w+)(?::(\d+)-(\d+))?\}/g, (m, k, a, b) => {
+    if (k === 'user') return name; if (k === 'target') return target; if (k === 'channel') return cfg.channel;
+    if (k === 'game') return liveSt.game || '—'; if (k === 'title') return liveSt.title || '—';
+    if (k === 'uptime') return liveSt.live ? (up >= 60 ? `${Math.floor(up / 60)} год ${up % 60} хв` : `${up} хв`) : 'стрім не йде';
+    if (k === 'seeds') return String(seedsBal(msg.login));
+    if (k === 'random') { const lo = +a || 1, hi = +b || 100; return String(lo + Math.floor(Math.random() * (Math.max(lo, hi) - lo + 1))); }
+    return m;
+  });
+}
+function onCmdChat(msg) {
+  const t = msg.text.trim(); if (!t.startsWith('!')) return false;
+  const now = Date.now(), isMod = whoOk('mods', msg);
+  // модери керують командами просто з чату: !команда додати !пк Мій ПК: …  /  !команда видалити !пк
+  const adm = t.match(/^!(?:команда|cmd)\s+(додати|add|змінити|edit|видалити|del|remove)\s+!?(\S+)(?:\s+([\s\S]+))?$/i);
+  if (adm) {
+    if (!isMod) return true;
+    const name = cleanCmdName(adm[2]), act = adm[1].toLowerCase();
+    if (!name || RESERVED.has(name)) { botSay(`🤖 @${msg.login}: назва !${name || adm[2]} зайнята`); return true; }
+    const i = cfg.cmds.findIndex(c => c.name === name);
+    if (/^(видалити|del|remove)$/.test(act)) { if (i >= 0) cfg.cmds.splice(i, 1); botSay(i >= 0 ? `🤖 Команду !${name} видалено` : `🤖 Команди !${name} немає`); }
+    else { const c = cleanCmd({ ...(cfg.cmds[i] || {}), name, text: adm[3] }); if (!c) { botSay(`🤖 @${msg.login}: додай текст відповіді`); return true; } if (i >= 0) cfg.cmds[i] = c; else if (cfg.cmds.length < 100) cfg.cmds.push(c); botSay(`🤖 Команду !${name} ${i >= 0 ? 'змінено' : 'додано'}`); }
+    persistSoon(); broadcastPanels(); return true;
+  }
+  const m = t.match(/^!(\S+)(?:\s+([\s\S]*))?$/); if (!m) return false;
+  const key = cleanCmdName(m[1]), c = cfg.cmds.find(x => x.on && (x.name === key || x.aliases.includes(key)));
+  if (!c) return false;
+  if (!whoOk(c.who, msg)) return true;
+  if (!isMod && (now - (cmdUsed.get(c.name) || 0) < c.cd * 1000 || now - (cmdUsed.get(c.name + ':' + msg.login) || 0) < 5000)) return true;
+  cmdUsed.set(c.name, now); cmdUsed.set(c.name + ':' + msg.login, now); if (cmdUsed.size > 3000) cmdUsed.clear();
+  c.uses++; persistSoon();
+  botSay(fillVars(c.text.replace(/\{count\}/g, String(c.uses)), msg, m[2]));
+  return true;
+}
+// таймери: лише під час стріму, лише якщо в чаті хтось пише, і не частіше одного повідомлення на 2 хв
+let timerLast = 0, timerLines = 0;
+setInterval(() => {
+  if (!cfg || !cfg.timers.length || !liveSt.live || !duelCanChat()) return;
+  const now = Date.now(); if (now - timerLast < 2 * 60000) return;
+  const due = cfg.timers.filter(x => x.on && now - (x.last || 0) >= x.every * 60000 && chatLines - (x.lastLines || 0) >= x.lines).sort((a, b) => (a.last || 0) - (b.last || 0))[0];
+  if (!due) return;
+  due.last = now; due.lastLines = chatLines; timerLast = now; persistSoon();
+  botSay(fillVars(due.text, { login: cfg.channel, tags: {} }, ''));
+}, 30000);
+function botPublic() {
+  if (!cfg) return null;
+  return { cmds: cfg.cmds, timers: cfg.timers.map(({ lastLines, ...x }) => x), canChat: duelCanChat(), young: cfg.young };
+}
+app.post('/api/bot', requireUser, (q, r, n) => requireSettings(q, r, n), (req, res) => {
+  const b = req.body || {};
+  if (Array.isArray(b.cmds)) {
+    const list = b.cmds.map(cleanCmd).filter(Boolean), names = new Set();
+    for (const c of list) { if (RESERVED.has(c.name)) return res.status(400).json({ error: `Назва !${c.name} зайнята програмою` }); if (names.has(c.name)) return res.status(400).json({ error: `!${c.name} двічі` }); names.add(c.name); }
+    cfg.cmds = list.slice(0, 100).map(c => ({ ...c, uses: (cfg.cmds.find(o => o.name === c.name) || {}).uses || 0 }));
+  }
+  if (Array.isArray(b.timers)) cfg.timers = b.timers.map(cleanTimer).filter(Boolean).slice(0, 20).map(t => ({ ...t, last: (cfg.timers.find(o => o.id === t.id) || {}).last || 0 }));
+  if (b.young && typeof b.young === 'object') cfg.young = cleanYoung({ ...cfg.young, ...b.young });
+  persistSoon(); broadcastPanels(); res.json({ ok: true, bot: botPublic() });
+});
+
+// ── 🔗 Фільтр молодих акаунтів: посилання від акаунта, молодшого за N днів, одразу видаляється ──
+const cleanYoung = Y => ({ on: !!(Y && Y.on === true), days: [1, 3, 7, 14, 30, 90].includes(+(Y && Y.days)) ? +Y.days : 7, act: Y && Y.act === 'timeout' ? 'timeout' : 'delete',
+  allow: ((Y && Array.isArray(Y.allow)) ? Y.allow : []).map(l => String(l).toLowerCase().replace(/[^a-z0-9_]/g, '')).filter(Boolean).slice(-300) });
+const LINK_RE = /https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(com|ru|net|org|xyz|io|gg|top|site|online|shop|store|link|click|info|me|ly|ua|su|tk|live|pro)\b/i;
+const OK_LINKS = /(^|\.)(twitch\.tv|youtube\.com|youtu\.be|t\.me|instagram\.com|tiktok\.com|steampowered\.com|steamcommunity\.com|discord\.gg|monobank\.ua|send\.monobank\.ua|donatello\.to)(\/|$)/i;
+async function accountCreated(uid) {
+  if (!uid) return '';
+  if (createdCache.has(uid)) return createdCache.get(uid);
+  const H = await appHeaders(); if (!H) return '';
+  const r = await fetch('https://api.twitch.tv/helix/users?id=' + encodeURIComponent(uid), { headers: H, signal: AbortSignal.timeout(6000) });
+  const u = ((await r.json().catch(() => ({}))).data || [])[0]; const c = (u && u.created_at) || '';
+  createdCache.set(uid, c); if (createdCache.size > 5000) createdCache.delete(createdCache.keys().next().value);
+  return c;
+}
+async function youngCheck(m) {
+  const Y = cfg.young;
+  if (!Y.on || !m.login || !m.uid || (m.badges || []).some(b => SAFE_BADGES.includes(b)) || Y.allow.includes(m.login) || cfg.users[m.login]) return;
+  const links = (m.text.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9.-]+\.[a-z]{2,}(?:\/\S*)?/gi) || []).filter(u => LINK_RE.test(u));
+  if (!links.length || links.every(u => OK_LINKS.test(u.replace(/^https?:\/\//, '').replace(/^www\./, '')))) return;
+  let created = ''; try { created = await accountCreated(m.uid); } catch {}
+  if (!created) return;
+  const days = (Date.now() - Date.parse(created)) / 86400000;
+  if (days >= Y.days) return;
+  let done = '';
+  if (cfg.chatAuth[cfg.channel]) {
+    try {
+      if (Y.act === 'timeout') { await modActRaw({ login: cfg.channel }, { action: 'timeout', login: m.login, uid: m.uid, dur: 600, reason: 'Посилання від нового акаунта' }); done = 'timeout'; }
+      else { await modActRaw({ login: cfg.channel }, { action: 'delete', msgId: m.id }); done = 'delete'; }
+    } catch (e) { console.warn('🔗 фільтр посилань:', e.message); }
+  }
+  tchatSend({ young: { id: m.id, login: m.login, uid: m.uid, name: m.name, text: m.text.slice(0, 300), days: Math.max(0, Math.floor(days)), done, at: Date.now() } });
+  chatAlarm('young:' + m.login, '🔗 Посилання від нового акаунта', `@${m.login} (${Math.max(0, Math.floor(days))} дн): ${m.text.slice(0, 120)}`, 5 * 60000);
+}
+app.post('/api/tchat/young', requireUser, needPerm('ban'), tchatRoute(async (b, u) => {
+  const login = String(b.login || '').toLowerCase().replace(/[^a-z0-9_]/g, '');
+  if (!login) throw new UserError('Немає ніка');
+  if (b.action === 'allow') { if (!cfg.young.allow.includes(login)) cfg.young.allow.push(login); cfg.young.allow = cfg.young.allow.slice(-300); persistSoon(); return { allowed: true }; }
+  if (b.action === 'ban') return modAct(u, { action: 'ban', login, uid: b.uid, reason: 'Спам-посилання з нового акаунта' });
+  throw new UserError('Невідома дія');
+}));
+
+// ── 🌻 Перегони соняшників: ставки насінинками, забіг на оверлеї ──
+const RACERS = [{ n: 'Сонечко', e: '🌻', c: '#ffc531' }, { n: 'Ромашка', e: '🌼', c: '#f5f0e0' }, { n: 'Мальва', e: '🌸', c: '#ff8fb1' }, { n: 'Волошка', e: '💠', c: '#4f8cff' }];
+let race = null, raceLastEnd = 0, raceInfoAt = 0;
+const raceSay = t => (cfg.race.chat ? botSay(t) : Promise.resolve());
+function raceView() {
+  if (!race) return null;
+  const pots = RACERS.map((_, i) => [...race.bets.values()].filter(b => b.r === i).reduce((s, b) => s + b.n, 0));
+  return { phase: race.phase, endsAt: race.endsAt, racers: RACERS, pots, bettors: race.bets.size, plan: race.phase === 'run' || race.phase === 'done' ? race.plan : null, winner: race.phase === 'done' ? race.winner : null, by: race.by };
+}
+function racePublic() { if (!cfg) return null; const R = cfg.race; return { enabled: R.enabled, bet: R.bet, max: R.max, chatStart: R.chatStart, chat: R.chat, live: raceView(), seeds: cfg.seeds.enabled, icon: cfg.seeds.icon }; }
+function raceStart(by) {
+  if (!cfg.race.enabled) throw new UserError('Перегони вимкнено (Налаштування дропу → 🎮 Ігри чату)');
+  if (!cfg.seeds.enabled) throw new UserError('Для ставок потрібні увімкнені насінинки');
+  if (race) throw new UserError('Перегони вже йдуть');
+  const now = Date.now();
+  race = { phase: 'bet', bets: new Map(), by: by.name || by.login, endsAt: now + cfg.race.bet * 1000 };
+  race.timer = setTimeout(raceRun, cfg.race.bet * 1000);
+  broadcastOverlay('race', raceView()); broadcastPanels();
+  raceSay(`🏁 Перегони соняшників! Ставки ${cfg.race.bet} с: !ставка номер сума (1 🌻 Сонечко, 2 🌼 Ромашка, 3 🌸 Мальва, 4 💠 Волошка), напр. !ставка 2 50`);
+  return raceView();
+}
+// план забігу: 24 кроки, у кожного своя швидкість і випадкові пригоди (бджола, вітер, дощ)
+function racePlan() {
+  const N = 24, pos = RACERS.map(() => [0]), ev = [];
+  const base = RACERS.map(() => 3.2 + Math.random() * 1.4);
+  for (let t = 1; t <= N; t++) RACERS.forEach((_, i) => {
+    let step = base[i] + (Math.random() - .5) * 2.6;
+    if (Math.random() < .06) { step *= .15; ev.push({ t, r: i, k: Math.random() < .5 ? 'bee' : 'rain' }); }
+    else if (Math.random() < .05) { step *= 2.1; ev.push({ t, r: i, k: 'wind' }); }
+    pos[i].push(Math.min(100, pos[i][t - 1] + Math.max(.4, step)));
+  });
+  // хто першим дійшов до 100 (або найдалі) — той переміг; решта — по черзі
+  const fin = RACERS.map((_, i) => { const k = pos[i].findIndex(p => p >= 100); return k < 0 ? N + 1 + (100 - pos[i][N]) : k + (1 - (pos[i][k] - 100) / 10); });
+  const order = RACERS.map((_, i) => i).sort((a, b) => fin[a] - fin[b]);
+  // вирівнюємо фініш, щоб переможець точно був першим на екрані
+  const w = order[0]; pos[w][N] = 100; for (let t = 1; t <= N; t++) for (const i of order.slice(1)) pos[i][t] = Math.min(pos[i][t], pos[w][t] > 99 ? 97 - order.indexOf(i) * 3 : pos[i][t]);
+  return { steps: N, ms: 550, pos: pos.map(p => p.map(x => Math.round(x * 10) / 10)), ev, order };
+}
+function raceRun() {
+  if (!race || race.phase !== 'bet') return;
+  clearTimeout(race.timer);
+  if (!race.bets.size) { const r = race; race = null; raceLastEnd = Date.now(); broadcastOverlay('race', { phase: 'cancel' }); broadcastPanels(); raceSay('🏁 Ніхто не поставив — перегони скасовано'); return r; }
+  race.plan = racePlan(); race.winner = race.plan.order[0]; race.phase = 'run'; race.endsAt = Date.now() + race.plan.steps * race.plan.ms + 800;
+  broadcastOverlay('race', raceView()); broadcastPanels();
+  race.timer = setTimeout(raceFinish, race.plan.steps * race.plan.ms + 1200);
+}
+function raceFinish() {
+  if (!race || race.phase !== 'run') return;
+  const w = race.winner, all = [...race.bets.entries()], pool = all.reduce((s, [, b]) => s + b.n, 0), winBets = all.filter(([, b]) => b.r === w), winSum = winBets.reduce((s, [, b]) => s + b.n, 0);
+  const pays = [];
+  for (const [login, b] of winBets) { const won = Math.floor(pool * b.n / winSum); seedsAdd({ login, name: b.name }, won, 'race'); pays.push({ name: b.name, won }); }
+  pays.sort((a, b) => b.won - a.won);
+  race.phase = 'done'; race.result = { pool, pays: pays.slice(0, 5), winners: pays.length };
+  broadcastOverlay('race', { ...raceView(), result: race.result }); broadcastPanels();
+  raceSay(`🏁 Переміг ${RACERS[w].e} ${RACERS[w].n}! ${pays.length ? `Виграли ${pays.length}: ${pays.slice(0, 3).map(p => `@${p.name} +${p.won}`).join(', ')}` : `Ніхто на нього не ставив — банк ${pool} ${cfg.seeds.icon} забирає вітер 🌬`}`);
+  setTimeout(() => { race = null; raceLastEnd = Date.now(); broadcastPanels(); }, 9000);
+}
+function raceStop() {
+  if (!race) return;
+  clearTimeout(race.timer);
+  if (race.phase === 'bet' || race.phase === 'run') for (const [login, b] of race.bets) seedsAdd({ login, name: b.name }, b.n, 'refund');
+  race = null; raceLastEnd = Date.now(); broadcastOverlay('race', { phase: 'cancel' }); broadcastPanels();
+}
+function onRaceChat(msg) {
+  const R = cfg.race; if (!R.enabled) return false;
+  const t = msg.text.trim(), now = Date.now(), name = msg.tags['display-name'] || msg.login;
+  if (/^!(?:перегони|race)\s*$/i.test(t)) {
+    const say = s => { if (now - raceInfoAt > 20000) { raceInfoAt = now; raceSay(s); } };
+    if (race) { say('🏁 Перегони вже йдуть — !ставка номер сума'); return true; }
+    if (R.chatStart === 'off' || (R.chatStart === 'mods' && !whoOk('mods', msg))) return true;
+    if (!whoOk('mods', msg) && now - raceLastEnd < 5 * 60000) { say('🏁 Нові перегони — через кілька хвилин'); return true; }
+    try { raceStart({ login: msg.login, name }); } catch (e) { if (e instanceof UserError) say('🏁 ' + e.message); }
+    return true;
+  }
+  const m = t.match(/^!(?:ставка|біг|bet)\s+([1-4])\s+(\d{1,7}|все|all)\s*$/i);
+  if (!m) return false;
+  if (!race || race.phase !== 'bet') return true;
+  if (race.bets.has(msg.login)) { return true; }
+  const have = seedsBal(msg.login), n = /все|all/i.test(m[2]) ? Math.min(have, R.max) : Math.min(+m[2], R.max);
+  if (n < 1 || have < n) { if (now - raceInfoAt > 8000) { raceInfoAt = now; raceSay(`🏁 @${name}: бракує ${cfg.seeds.icon} (у тебе ${have})`); } return true; }
+  cfg.seeds.bal[msg.login].n -= n; persistSoon();
+  race.bets.set(msg.login, { r: +m[1] - 1, n, name });
+  clearTimeout(race.cntT); race.cntT = setTimeout(() => { if (race && race.phase === 'bet') broadcastOverlay('race', raceView()); }, 700);
+  return true;
+}
+app.post('/api/race', requireUser, needPerm('games'), (req, res) => {
+  const b = req.body || {};
+  try {
+    if (b.action === 'start') { raceStart(byOf(req.user)); chatSystem({ ...byOf(req.user), role: req.user.role }, `🏁 ${byOf(req.user).name} запускає перегони соняшників`, { kind: 'alert' }); }
+    else if (b.action === 'go') { if (!race || race.phase !== 'bet') throw new UserError('Зараз немає прийому ставок'); raceRun(); }
+    else if (b.action === 'stop') raceStop();
+    else if (b.action === 'settings') {
+      if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) throw new UserError('Тільки для стрімера');
+      const R = cfg.race;
+      if (typeof b.enabled === 'boolean') { R.enabled = b.enabled; if (!b.enabled) raceStop(); }
+      if (typeof b.chat === 'boolean') R.chat = b.chat;
+      if ([30, 45, 60, 90, 120].includes(+b.bet)) R.bet = +b.bet;
+      if (b.max != null) R.max = Math.min(1e6, Math.max(1, Math.round(+b.max || 0)));
+      if (['all', 'mods', 'off'].includes(b.chatStart)) R.chatStart = b.chatStart;
+      persistSoon();
+    } else throw new UserError('Невідома дія');
+    broadcastPanels(); res.json({ ok: true, race: racePublic() });
+  } catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
+});
+
+// ── 🗺 Мапа глядачів: !місто Львів → точка на мапі України на стрімі ──
+const geoLib = require('./lib/geo');
+let geoShowT = null, geoSayAt = new Map();
+const geoSay = t => (cfg.geo.chat ? botSay(t) : Promise.resolve());
+function geoView() {
+  const G = cfg.geo, pts = Object.values(G.pts);
+  const ua = new Map(), abroad = new Map();
+  for (const p of pts) { if (p.ua) { const x = ua.get(p.city) || { city: p.city, lon: p.lon, lat: p.lat, n: 0 }; x.n++; ua.set(p.city, x); } else { const x = abroad.get(p.city) || { city: p.city, flag: p.flag, n: 0 }; x.n++; abroad.set(p.city, x); } }
+  return { cities: [...ua.values()].sort((a, b) => b.n - a.n), abroad: [...abroad.values()].sort((a, b) => b.n - a.n), people: pts.length, border: geoLib.BORDER };
+}
+function geoPublic() { if (!cfg) return null; const G = cfg.geo; const v = geoView(); return { enabled: G.enabled, chat: G.chat, secs: G.secs, people: v.people, cities: v.cities.slice(0, 40), abroad: v.abroad }; }
+function geoShow(secs, hl) {
+  clearTimeout(geoShowT);
+  broadcastOverlay('geo', { ...geoView(), show: true, hl: hl || null, secs: secs || cfg.geo.secs });
+  geoShowT = setTimeout(() => broadcastOverlay('geo', { show: false }), (secs || cfg.geo.secs) * 1000);
+}
+function onGeoChat(msg) {
+  const G = cfg.geo; if (!G.enabled) return false;
+  const m = msg.text.trim().match(/^!(?:місто|city|звідки)(?:\s+([\s\S]{2,40}))?$/i);
+  if (!m) { if (/^!(?:мапа|map)\s*$/i.test(msg.text.trim())) { if (whoOk('mods', msg)) geoShow(); return true; } return false; }
+  const now = Date.now(), name = msg.tags['display-name'] || msg.login;
+  if (now - (geoSayAt.get(msg.login) || 0) < 10000) return true;
+  geoSayAt.set(msg.login, now); if (geoSayAt.size > 3000) geoSayAt = new Map();
+  if (!m[1]) { geoSay(`🗺 @${name}: напиши !місто Назва, напр. !місто Львів`); return true; }
+  const f = geoLib.find(m[1]);
+  if (!f) { geoSay(`🗺 @${name}: не знаю такого міста. Спробуй найближче велике`); return true; }
+  G.pts[msg.login] = { city: f.name, ua: f.ua, lon: f.lon, lat: f.lat, flag: f.flag || '', name, at: now };
+  const keys = Object.keys(G.pts); if (keys.length > 3000) keys.sort((a, b) => G.pts[a].at - G.pts[b].at).slice(0, keys.length - 3000).forEach(k => delete G.pts[k]);
+  persistSoon(); broadcastPanels();
+  geoShow(8, { city: f.name, name, ua: f.ua, flag: f.flag || '' });
+  return true;
+}
+app.post('/api/geo', requireUser, needPerm('games'), (req, res) => {
+  const b = req.body || {}, G = cfg.geo;
+  if (b.action === 'show') geoShow(+b.secs || 0);
+  else if (b.action === 'hide') { clearTimeout(geoShowT); broadcastOverlay('geo', { show: false }); }
+  else if (b.action === 'reset') { if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' }); G.pts = {}; persistSoon(); }
+  else if (b.action === 'settings') {
+    if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+    for (const k of ['enabled', 'chat']) if (typeof b[k] === 'boolean') G[k] = b[k];
+    if ([5, 8, 10, 15, 20, 30].includes(+b.secs)) G.secs = +b.secs;
+    persistSoon();
+  }
+  broadcastPanels(); res.json({ ok: true, geo: geoPublic() });
+});
+
+// ── ❌⭕ Хрестики-нулики: чат (❌) голосує за клітинку 1–9, стрімер (⭕) ходить кнопкою ──
+let ttt = null;
+const TTT_LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+const tttWin = b => { for (const l of TTT_LINES) if (b[l[0]] && b[l[0]] === b[l[1]] && b[l[0]] === b[l[2]]) return { who: b[l[0]], line: l }; return b.every(Boolean) ? { who: 'draw' } : null; };
+const tttSay = t => (cfg.ttt.chat ? botSay(t) : Promise.resolve());
+function tttView() { if (!ttt) return null; const votes = Array(9).fill(0); for (const v of ttt.votes.values()) votes[v]++; return { board: ttt.board, turn: ttt.turn, endsAt: ttt.endsAt, votes, voters: ttt.votes.size, result: ttt.result || null, by: ttt.by }; }
+function tttPublic() { if (!cfg) return null; return { enabled: cfg.ttt.enabled, secs: cfg.ttt.secs, chat: cfg.ttt.chat, live: tttView() }; }
+function tttPush() { broadcastOverlay('ttt', tttView() || { gone: true }); broadcastPanels(); }
+function tttStart(by) {
+  if (!cfg.ttt.enabled) throw new UserError('Хрестики-нулики вимкнено (Налаштування дропу → 🎮 Ігри чату)');
+  if (ttt && !ttt.result) throw new UserError('Гра вже йде');
+  if (qz) throw new UserError('Зараз іде вікторина — цифри в чаті зайняті');
+  clearTimeout(ttt && ttt.hideT);
+  ttt = { board: Array(9).fill(''), turn: 'chat', votes: new Map(), all: new Map(), by: by.name || by.login };
+  tttChatTurn(); tttSay(`❌⭕ Чат проти стрімера! Ваш хід — пишіть цифру клітинки 1–9 (рахунок як на телефоні: 1 — лівий верх). ${cfg.ttt.secs} с`);
+}
+function tttChatTurn() { ttt.turn = 'chat'; ttt.votes = new Map(); ttt.endsAt = Date.now() + cfg.ttt.secs * 1000; clearTimeout(ttt.timer); ttt.timer = setTimeout(tttChatMove, cfg.ttt.secs * 1000); tttPush(); }
+function tttChatMove() {
+  if (!ttt || ttt.turn !== 'chat') return;
+  const cnt = Array(9).fill(0); for (const v of ttt.votes.values()) cnt[v]++;
+  const free = ttt.board.map((x, i) => (x ? -1 : i)).filter(i => i >= 0);
+  const best = Math.max(...free.map(i => cnt[i]));
+  const pick = best > 0 ? free.filter(i => cnt[i] === best) : free;   // ніхто не голосував — випадкова клітинка
+  const cell = pick[Math.floor(Math.random() * pick.length)];
+  ttt.board[cell] = 'x';
+  for (const [l, v] of ttt.votes) ttt.all.set(l, v);
+  if (tttEnd()) return;
+  ttt.turn = 'streamer'; ttt.endsAt = 0; clearTimeout(ttt.timer); tttPush();
+}
+function tttEnd() {
+  const w = tttWin(ttt.board); if (!w) return false;
+  clearTimeout(ttt.timer); ttt.result = w; ttt.turn = 'done';
+  if (w.who === 'x' && cfg.seeds.enabled) for (const [login] of ttt.all) seedsAdd({ login, name: login }, cfg.seeds.win.ttt, 'ttt');
+  tttSay(w.who === 'x' ? `❌ Чат переміг стрімера!${cfg.seeds.enabled && cfg.seeds.win.ttt ? ` Кожному, хто голосував, +${cfg.seeds.win.ttt} ${cfg.seeds.icon}` : ''}` : w.who === 'o' ? '⭕ Стрімер переміг чат 😎' : '🤝 Нічия!');
+  tttPush(); ttt.hideT = setTimeout(() => { ttt = null; tttPush(); }, 10000);
+  return true;
+}
+function tttStop() { if (!ttt) return; clearTimeout(ttt.timer); clearTimeout(ttt.hideT); ttt = null; tttPush(); }
+function onTttChat(msg) {
+  if (!ttt || ttt.turn !== 'chat') return false;
+  const m = msg.text.trim().match(/^([1-9])$/); if (!m) return false;
+  const i = +m[1] - 1; if (ttt.board[i]) return true;
+  ttt.votes.set(msg.login, i);
+  clearTimeout(ttt.cntT); ttt.cntT = setTimeout(() => { if (ttt && ttt.turn === 'chat') broadcastOverlay('ttt', tttView()); }, 600);
+  return true;
+}
+app.post('/api/ttt', requireUser, (req, res) => {
+  const b = req.body || {};
+  try {
+    if (b.action === 'start') { if (!can(req.user, 'games')) throw new UserError('🔑 Стрімер вимкнув тобі ігри'); tttStart(byOf(req.user)); }
+    else if (b.action === 'move') {
+      if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) throw new UserError('Ходить стрімер 🙂');
+      const i = Math.round(+b.cell); if (!ttt || ttt.turn !== 'streamer' || !(i >= 0 && i < 9) || ttt.board[i]) throw new UserError('Зараз не твій хід або клітинка зайнята');
+      ttt.board[i] = 'o'; if (!tttEnd()) tttChatTurn();
+    } else if (b.action === 'stop') tttStop();
+    else if (b.action === 'settings') {
+      if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) throw new UserError('Тільки для стрімера');
+      for (const k of ['enabled', 'chat']) if (typeof b[k] === 'boolean') cfg.ttt[k] = b[k];
+      if ([10, 15, 20, 30].includes(+b.secs)) cfg.ttt.secs = +b.secs;
+      if (!cfg.ttt.enabled) tttStop();
+      persistSoon(); broadcastPanels();
+    } else throw new UserError('Невідома дія');
+    res.json({ ok: true, ttt: tttPublic() });
+  } catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
+});
+
+// ── 🎙 Голосові в чаті модерів (з текстом під ними, якщо встановлено офлайн-розпізнавання) ──
+app.post('/api/modchat/voice', requireUser, (req, res) => {
+  if (cfg.sec.e2e.on) return res.status(400).json({ error: '🔒 Чат модерів зашифровано — голосові там поки недоступні' });
+  const now = Date.now();
+  if (now - (lastChat.get(req.user.login) || 0) < 1500) return res.status(429).json({ error: 'Не так швидко 🙂' });
+  multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 2 } }).fields([{ name: 'audio', maxCount: 1 }, { name: 'wav', maxCount: 1 }])(req, res, async err => {
+    if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Голосове задовге' : 'Не вдалося прийняти запис' });
+    const a = req.files && req.files.audio && req.files.audio[0];
+    if (!a || !/^audio\/(webm|ogg|mp4|mpeg|aac|x-m4a)/.test(a.mimetype)) return res.status(400).json({ error: 'Немає запису' });
+    const ext = /ogg/.test(a.mimetype) ? '.ogg' : /mp4|m4a|aac/.test(a.mimetype) ? '.m4a' : /mpeg/.test(a.mimetype) ? '.mp3' : '.weba';
+    const name = `vm-${Date.now().toString(36)}-${rand(4).replace(/[^\w]/g, 'x')}${ext}`, file = path.join(UPLOAD_DIR, name);
+    fs.writeFileSync(file, a.buffer);
+    try { assertFileOk(file, 'audio/x'); } catch (e) { return res.status(400).json({ error: e.message }); }
+    vault.seal(name).catch(() => {});
+    lastChat.set(req.user.login, now);
+    const dur = Math.min(300, Math.max(0, Math.round(+req.body.dur || 0)));
+    const by = byOf(req.user);
+    const m = chatSystem({ ...by, role: req.user.role }, '', { audio: '/media/' + name, dur });
+    delete m.kind; modChat.saveSoon();
+    notify(subLogins().filter(l => l !== req.user.login && hasAccessNow(l)), 'chat', { title: `🎙 ${by.name}`, body: 'Голосове в чаті модерів', tag: 'md-chat', url: '/#chat' });
+    res.json({ ok: true, id: m.id });
+    // текст під голосовим: whisper (офлайн), якщо встановлено
+    const w = req.files.wav && req.files.wav[0];
+    if (w && isWav16k(w.buffer) && stt.ready()) {
+      try { const text = String(await stt.transcribe(w.buffer, { kind: 'sub' }) || '').trim().slice(0, 600); if (text) { m.trans = text; modChat.saveSoon(); broadcastChat({ upd: m }); discordModChat(by.name, '🎙 ' + text); } }
+      catch (e) { console.warn('🎙 розпізнавання голосового:', e.message); }
+    }
+  });
+});
+
+// ── 🖥 Автозапуск з Windows (ярлик у «Автозавантаженні») ──
+const startupLnk = () => path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Mod Drop.lnk');
+const autostartOn = () => process.platform === 'win32' && !!process.env.APPDATA && fs.existsSync(startupLnk());
+function launcherSettings(patch) {
+  const f = path.join(DATA_DIR, 'launcher.json'); let s = {}; try { s = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
+  if (patch) { s = { ...s, ...patch }; fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(f, JSON.stringify(s, null, 2)); }
+  return s;
+}
+function setAutostart(on) {
+  if (process.platform !== 'win32' || !process.env.APPDATA) throw new UserError('Автозапуск є лише на Windows');
+  const lnk = startupLnk();
+  if (!on) { try { fs.unlinkSync(lnk); } catch {} return; }
+  const exe = path.join(__dirname, 'ModDrop.exe'), target = fs.existsSync(exe) ? exe : path.join(__dirname, 'start.bat');
+  const ps = `$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:MD_LNK);$s.TargetPath=$env:MD_TGT;$s.WorkingDirectory=$env:MD_DIR;$s.WindowStyle=7;$s.Description='Mod Drop';$s.Save()`;
+  require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { env: { ...process.env, MD_LNK: lnk, MD_TGT: target, MD_DIR: __dirname }, windowsHide: true, timeout: 15000 });
+}
+app.get('/api/app', requireUser, requireBroadcaster, (req, res) => res.json({ win: process.platform === 'win32', local: isLocal(req), autostart: autostartOn(), appWindow: launcherSettings().appWindow !== false, tray: launcherSettings().tray !== false }));
+app.post('/api/app', requireUser, requireBroadcaster, (req, res) => {
+  if (!isLocal(req)) return res.status(403).json({ error: 'Змінити це можна лише на ПК, де працює програма' });
+  const b = req.body || {};
+  try {
+    if (typeof b.autostart === 'boolean') setAutostart(b.autostart);
+    const p = {}; for (const k of ['appWindow', 'tray']) if (typeof b[k] === 'boolean') p[k] = b[k];
+    if (Object.keys(p).length) { launcherSettings(p); if ('tray' in p) tellLauncher({ type: 'tray', on: p.tray }); }
+    res.json({ ok: true, autostart: autostartOn(), appWindow: launcherSettings().appWindow !== false, tray: launcherSettings().tray !== false });
+  } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося: ' + e.message }); }
+});
+// «Перезапустити» з трею: дописуємо збережене й виходимо з кодом 42 — запускач підніме програму знову
+process.on('message', async m => {
+  if (!m || m.type !== 'restart') return;
+  console.log('🔄 Перезапуск з трею…');
+  if (persistTimer && cfg && masterPassword) { clearTimeout(persistTimer); try { await store.save(cfg, masterPassword); } catch {} }
+  try { dropLog.flush(); modChat.flush(); } catch {}
+  await stopTunnel().catch(() => {}); process.exit(42);
+});
+// значок у треї показує стан — шлемо його запускачу раз на 20 с
+setInterval(() => {
+  if (!process.send) return;
+  const tip = !cfg ? 'Mod Drop · 🔒 заблоковано' : `Mod Drop · 📺 оверлей ${overlayClients.size ? '✓' : '—'} · 👥 ${[...panelClients.values()].filter(c => c.role === 'mod').length}${tunnel.status === 'on' ? ' · 🌍' : ''}`;
+  tellLauncher({ type: 'status', tip, url: localUrl() });
+}, 20000);
+
+// ── 💛 Donatello: алерти, озвучка й шкала збору (як банка Monobank) ──
+let dntErr = '', dntBusy = false;
+const DNT_API = 'https://donatello.to/api/v1/';
+async function dntCall(token, what) {
+  let r; try { r = await fetch(DNT_API + what, { headers: { 'X-Token': token, Accept: 'application/json' }, signal: AbortSignal.timeout(10000) }); } catch { throw new UserError('Немає зв\'язку з Donatello'); }
+  if (r.status === 401 || r.status === 403) throw new UserError('Donatello не прийняв токен — створи новий у профілі (розділ API)');
+  if (r.status === 404) throw new UserError('Donatello: заповни профіль і ввімкни API');
+  if (!r.ok) throw new UserError('Donatello: помилка ' + r.status);
+  return r.json();
+}
+const dntPublicCfg = () => { const D = cfg.dnt; return { enabled: D.enabled, hasToken: !!D.token, nick: D.nick, page: D.page, goal: D.goal, raised: D.raised, label: D.label, bar: D.bar, pos: D.pos, alerts: D.alerts, min: D.min, tts: D.tts, recent: D.recent, error: dntErr }; };
+const dntBar = () => { const D = cfg.dnt; return D.enabled && D.bar ? { title: D.label || 'Donatello', balance: D.raised, goal: D.goal, pos: D.pos, icon: '🍩' } : null; };
+function dntDonation(d, test) {
+  const D = cfg.dnt;
+  if (!test) { if (D.seen.includes(d.id)) return; D.seen.push(d.id); D.seen = D.seen.slice(-300); if (d.cur === 'UAH' || !d.cur) D.raised += d.amount; }
+  const comment = String(d.message || '').replace(/https?:\/\/\S+/gi, '🔗').slice(0, 200);
+  D.recent.unshift({ name: d.name, amount: d.amount, cur: d.cur || 'UAH', comment, at: Date.now() }); D.recent = D.recent.slice(0, 20);
+  persistSoon(); broadcastPanels(); broadcastOverlay('dntbar', dntBar());
+  const curSign = !d.cur || d.cur === 'UAH' ? '₴' : d.cur;
+  if (D.alerts && d.amount >= D.min) {
+    fireAlert({ kind: 'dnt', name: d.name, amount: d.amount, cur: curSign, message: comment, title: D.label }, true);
+    if (D.tts && comment) tts.speak(`${d.name} — ${d.amount} ${curSign === '₴' ? 'гривень' : curSign}. ${comment}`, cfg.ttsVoice, cfg.ttsRate).then(a => broadcastOverlay('voice', { src: a.src })).catch(() => {});
+  }
+  if (!test) { chatSystem(chanBy(), `🍩 Donatello: ${d.name} — ${d.amount} ${curSign}${comment ? ' — ' + comment : ''}`, { kind: 'alert' }); goalAdd('mono', d.amount); }
+  console.log(`🍩 Донат Donatello ${d.amount} ${curSign} від ${d.name}`);
+}
+async function dntPoll(force) {
+  const D = cfg && cfg.dnt; if (!D || !D.enabled || !D.token || dntBusy) return;
+  dntBusy = true;
+  try {
+    const j = await dntCall(D.token, 'donates?page=0&size=20');
+    const list = (j.content || []).map(x => ({ id: String(x.pubId || ''), name: String(x.clientName || 'Анонім').slice(0, 40), message: String(x.message || ''), amount: Math.round(+x.amount || 0), cur: String(x.currency || 'UAH').slice(0, 5) })).filter(x => x.id && x.amount > 0);
+    if (!D.primed) { D.seen = list.map(x => x.id); D.primed = true; }   // перший запуск: старі донати не показуємо
+    else for (const d of list.slice().reverse()) dntDonation(d);
+    dntErr = ''; persistSoon();
+  } catch (e) { dntErr = e.message; }
+  finally { dntBusy = false; }
+}
+setInterval(() => dntPoll().catch(() => {}), 20000);
+app.post('/api/dnt', requireUser, requireBroadcaster, async (req, res) => {
+  const b = req.body || {}, D = cfg.dnt;
+  try {
+    if (typeof b.token === 'string') {
+      let t = b.token.trim(); const m = t.match(/\/token\/([\w-]{16,80})/); if (m) t = m[1];   // можна вставити й посилання віджета — візьмемо з нього токен
+      if (!/^[\w-]{16,80}$/.test(t)) throw new UserError('Встав токен API з профілю Donatello');
+      const me = await dntCall(t, 'me');
+      Object.assign(D, { token: t, nick: String(me.nickname || '').slice(0, 40), page: String(me.page || '').slice(0, 120), enabled: true, primed: false, seen: [] });
+      await dntPoll(true);
+    }
+    for (const k of ['enabled', 'bar', 'alerts', 'tts']) if (typeof b[k] === 'boolean') D[k] = b[k];
+    if (['tl', 'tr', 'bl', 'br', 'top'].includes(b.pos)) D.pos = b.pos;
+    if (b.min != null) D.min = Math.max(0, Math.round(+b.min || 0));
+    if (b.goal != null) D.goal = Math.max(0, Math.round(+b.goal || 0));
+    if (b.raised != null) D.raised = Math.max(0, Math.round(+b.raised || 0));
+    if (typeof b.label === 'string') D.label = b.label.replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (b.test) dntDonation({ id: 't' + rand(6), name: 'Тестовий донатер', amount: 50, cur: 'UAH', message: 'Слава Україні! 🍩' }, true);
+    if (b.poll) await dntPoll(true);
+    if (b.forget === true) Object.assign(D, { token: '', nick: '', page: '', enabled: false, seen: [], primed: false });
+    persistSoon(); broadcastPanels(); broadcastOverlay('dntbar', dntBar());
+    res.json({ ok: true, dnt: dntPublicCfg() });
+  } catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
+});
+
+// ── 🎵 Замовлення музики (як Song Request у StreamElements) ──
+const SR_WHO = ['all', 'subs', 'vip', 'mods'];
+const ytId = s => { const m = String(s || '').match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/|music\.youtube\.com\/watch\?(?:.*&)?v=)([\w-]{11})/); return m ? m[1] : /^[\w-]{11}$/.test(String(s || '').trim()) ? String(s).trim() : ''; };
+const durSec = t => { const p = String(t || '').split(':').map(Number); if (!p.length || p.some(isNaN)) return 0; return p.reduce((a, x) => a * 60 + x, 0); };
+let srCur = null, srPaused = false, srVotes = new Set(), srInfoAt = 0, srSayAt = new Map();
+const srClients = new Set();
+const srSay = t => (cfg.sr.chat ? botSay(t) : Promise.resolve());
+const srItemView = x => x && ({ id: x.id, vid: x.vid, title: x.title, channel: x.channel, dur: x.dur, by: x.by, at: x.at, via: x.via });
+function srView(full) {
+  const S = cfg.sr;
+  return { enabled: S.enabled, cur: srCur ? { ...srItemView(srCur), pos: srCur.pos || 0, startedAt: srCur.startedAt } : null, paused: srPaused, queue: S.queue.map(srItemView), volume: S.volume, video: S.video, players: srClients.size,
+    votes: srVotes.size, need: S.voteSkip,
+    ...(full ? { who: S.who, cost: S.cost, maxSec: S.maxSec, perUser: S.perUser, queueMax: S.queueMax, voteSkip: S.voteSkip, chat: S.chat, block: S.block.join(', '), banned: S.banned, history: S.history.slice(0, 30), seeds: cfg.seeds.enabled, icon: cfg.seeds.icon } : {}) };
+}
+function srPush() {
+  const v = srView(true);
+  for (const [r, c] of panelClients) sse(r, 'sr', v);
+  for (const c of srClients) sse(c, 'sr', { cur: v.cur, paused: v.paused, volume: v.volume, video: v.video });
+}
+async function srResolve(q) {
+  const id = ytId(q);
+  let hit = null;
+  try {
+    const list = await search.youtube(id || q, 0);
+    hit = id ? list.find(x => x.id === id) : list.find(x => durSec(x.duration) > 0);
+  } catch {}
+  if (!hit && id) {
+    try { const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id), { signal: AbortSignal.timeout(6000) }); if (r.ok) { const j = await r.json(); hit = { id, title: String(j.title || '').slice(0, 140), channel: String(j.author_name || '').slice(0, 80), duration: '' }; } } catch {}
+  }
+  if (!hit) throw new UserError(id ? 'Не знайшов це відео на YouTube' : 'Нічого не знайшов на YouTube');
+  return { vid: hit.id, title: hit.title || 'Без назви', channel: hit.channel || '', dur: durSec(hit.duration) };
+}
+async function srAdd(q, who, via) {
+  const S = cfg.sr;
+  if (!S.enabled) throw new UserError('замовлення музики вимкнено');
+  if (S.banned.includes(who.login)) throw new UserError('тобі замовлення закрито');
+  if (S.queue.length >= S.queueMax) throw new UserError(`черга повна (${S.queueMax})`);
+  if (via === 'chat' && S.queue.filter(x => x.by.login === who.login).length >= S.perUser) throw new UserError(`у тебе вже ${S.perUser} в черзі`);
+  const t = await srResolve(q);
+  const hay = (t.title + ' ' + t.channel).toLowerCase();
+  if (cfg.filterRu && (rufilter.isRussianText(t.title) || rufilter.isRussianText(t.channel))) throw new UserError('🚫 російське не граємо');
+  if (S.block.some(w => w && (hay.includes(w) || t.vid === w))) throw new UserError('цей трек у списку заборонених');
+  if (S.maxSec && t.dur > S.maxSec) throw new UserError(`задовгий (${Math.round(t.dur / 60)} хв, можна до ${Math.round(S.maxSec / 60)} хв)`);
+  if (S.queue.some(x => x.vid === t.vid) || (srCur && srCur.vid === t.vid)) throw new UserError('цей трек уже в черзі');
+  if (via === 'chat' && S.history.slice(0, 5).some(x => x.vid === t.vid)) throw new UserError('цей трек щойно грав');
+  if (via === 'chat' && S.cost && cfg.seeds.enabled) {
+    const have = seedsBal(who.login); if (have < S.cost) throw new UserError(`треба ${S.cost} ${cfg.seeds.icon}, у тебе ${have}`);
+    cfg.seeds.bal[who.login].n -= S.cost;
+  }
+  const item = { id: rand(6).replace(/[^\w]/g, 'x'), ...t, by: { login: who.login, name: who.name || who.login, color: who.color || '' }, at: Date.now(), via, paid: via === 'chat' && S.cost && cfg.seeds.enabled ? S.cost : 0 };
+  S.queue.push(item); persistSoon();
+  if (!srCur && !srPaused) srNext(); else srPush();
+  return { item, pos: S.queue.indexOf(item) + 1 };
+}
+function srNext(reason) {
+  const S = cfg.sr;
+  if (srCur) { S.history.unshift({ ...srItemView(srCur), playedAt: Date.now(), skipped: !!reason }); S.history = S.history.slice(0, 50); }
+  srCur = S.queue.shift() || null; srVotes = new Set();
+  if (srCur) { srCur.startedAt = Date.now(); srCur.pos = 0; if (S.chat && srClients.size) srSay(`🎵 Зараз грає: ${srCur.title} — замовив @${srCur.by.name}`); }
+  persistSoon(); srPush();
+}
+function srRefund(x) { if (x && x.paid && cfg.seeds.enabled) seedsAdd(x.by, x.paid, 'refund'); }
+function onSrChat(msg) {
+  const S = cfg.sr; if (!S.enabled) return false;
+  const t = msg.text.trim(), now = Date.now(), name = msg.tags['display-name'] || msg.login;
+  const who = { login: msg.login, name, color: hexColor(msg.tags.color) || '' };
+  const rl = (k, ms) => { const key = msg.login + k; if (now - (srSayAt.get(key) || 0) < ms) return false; srSayAt.set(key, now); if (srSayAt.size > 3000) srSayAt = new Map(); return true; };
+  const req = t.match(/^!(?:sr|замовити|пісня|songrequest)\s+([\s\S]{2,200})$/i);
+  if (req) {
+    if (!whoOk(S.who, msg)) { if (rl('who', 30000)) srSay(`🎵 @${name}: замовляти можуть ${{ subs: 'підписники', vip: 'VIP і підписники', mods: 'лише модери' }[S.who] || 'не всі'}`); return true; }
+    if (!rl('req', 4000)) return true;
+    srAdd(req[1], who, 'chat').then(r => srSay(`🎵 @${name}: «${r.item.title}» — у черзі №${r.pos}${r.item.paid ? ` (−${r.item.paid} ${cfg.seeds.icon})` : ''}`)).catch(e => srSay(`🎵 @${name}: ${e instanceof UserError ? e.message : 'не вийшло'}`));
+    return true;
+  }
+  if (/^!(?:song|пісня|щограє|currentsong)\s*$/i.test(t)) { if (now - srInfoAt > 10000) { srInfoAt = now; srSay(srCur ? `🎵 Зараз: ${srCur.title} (замовив @${srCur.by.name}) — https://youtu.be/${srCur.vid}` : '🎵 Зараз нічого не грає'); } return true; }
+  if (/^!(?:черга|queue|songs)\s*$/i.test(t)) { if (now - srInfoAt > 10000) { srInfoAt = now; srSay(S.queue.length ? `🎵 У черзі ${S.queue.length}: ${S.queue.slice(0, 3).map((x, i) => `${i + 1}) ${x.title.slice(0, 40)}`).join(' · ')}` : '🎵 Черга порожня — замов: !sr назва або посилання'); } return true; }
+  if (/^!(?:моя|mysong|когомоя)\s*$/i.test(t)) { if (rl('my', 10000)) { const i = S.queue.findIndex(x => x.by.login === msg.login); srSay(i >= 0 ? `🎵 @${name}: твоя «${S.queue[i].title.slice(0, 50)}» — №${i + 1}` : `🎵 @${name}: у черзі твоїх немає`); } return true; }
+  if (/^!(?:нете|wrongsong|відмінити)\s*$/i.test(t)) {
+    for (let i = S.queue.length - 1; i >= 0; i--) if (S.queue[i].by.login === msg.login) { const [x] = S.queue.splice(i, 1); srRefund(x); persistSoon(); srPush(); if (rl('wrong', 5000)) srSay(`🎵 @${name}: прибрав «${x.title.slice(0, 50)}»`); return true; }
+    return true;
+  }
+  if (/^!(?:skip|далі|voteskip|скіп)\s*$/i.test(t)) {
+    if (!srCur) return true;
+    if (whoOk('mods', msg)) { srNext('skip'); return true; }
+    if (!S.voteSkip) return true;
+    srVotes.add(msg.login);
+    if (srVotes.size >= S.voteSkip) { srSay(`🎵 Чат проголосував: пропускаю «${srCur.title.slice(0, 50)}»`); srNext('vote'); }
+    else { srPush(); if (rl('vote', 8000)) srSay(`🎵 Голосів за пропуск: ${srVotes.size}/${S.voteSkip}`); }
+    return true;
+  }
+  return false;
+}
+// плеєр для OBS: окреме джерело «Браузер» → звук окремою доріжкою в мікшері OBS
+app.get('/music', (req, res) => sendPage(res, 'music.html'));
+app.get('/music/events', checkKey, (req, res) => {
+  ovWatch(req, 'overlay');
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  srClients.add(res); sse(res, 'sr', { cur: srCur ? { ...srItemView(srCur), pos: srCur.pos || 0 } : null, paused: srPaused, volume: cfg.sr.volume, video: cfg.sr.video });
+  if (!srCur && cfg.sr.queue.length && !srPaused) srNext(); else srPush();
+  req.on('close', () => { srClients.delete(res); srPush(); });
+});
+app.post('/music/progress', checkKey, (req, res) => {
+  const b = req.body || {};
+  if (!srCur || b.id !== srCur.id) return res.json({ ok: true, stale: true });
+  const t = Math.max(0, +b.t || 0), d = Math.max(0, +b.d || 0);
+  srCur.pos = t; if (!srCur.dur && d) srCur.dur = Math.round(d);
+  if (b.state === 'ended' || (cfg.sr.maxSec && t >= cfg.sr.maxSec + 2)) srNext();
+  else if (b.state === 'error') { srSay(`🎵 «${srCur.title.slice(0, 50)}» не грається на стрімі (автор заборонив вбудовування) — пропускаю`); srRefund(srCur); srNext('error'); }
+  else { clearTimeout(srPush.t); srPush.t = setTimeout(srPush, 3000); }
+  res.json({ ok: true });
+});
+app.get('/api/sr', requireUser, (req, res) => res.json(srView(true)));
+app.get('/api/sr/search', requireUser, needPerm('music'), async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 120); if (!q) return res.json({ results: [] });
+  try { let list = await search.youtube(q, 0); if (cfg.filterRu) list = list.filter(x => !rufilter.isRussianText(x.title) && !rufilter.isRussianText(x.channel)); res.json({ results: list.filter(x => durSec(x.duration) > 0).slice(0, 12).map(x => ({ vid: x.id, title: x.title, channel: x.channel, dur: durSec(x.duration) })) }); }
+  catch { res.status(502).json({ error: 'YouTube зараз не відповідає' }); }
+});
+app.post('/api/sr', requireUser, needPerm('music'), async (req, res) => {
+  const b = req.body || {}, S = cfg.sr, owner = req.user.role === 'broadcaster' || isSuper(req.user.login);
+  try {
+    if (b.action === 'add') { const r = await srAdd(String(b.q || b.vid || ''), byOf(req.user), 'panel'); chatSystem({ ...byOf(req.user), role: req.user.role }, `🎵 ${byOf(req.user).name} додав у чергу: ${r.item.title}`, { kind: 'alert' }); }
+    else if (b.action === 'skip') srNext('skip');
+    else if (b.action === 'pause') { srPaused = !srPaused; if (!srPaused && !srCur) srNext(); srPush(); }
+    else if (b.action === 'remove') { const i = S.queue.findIndex(x => x.id === b.id); if (i >= 0) { srRefund(S.queue[i]); S.queue.splice(i, 1); } srPush(); }
+    else if (b.action === 'up') { const i = S.queue.findIndex(x => x.id === b.id); if (i > 0) [S.queue[i - 1], S.queue[i]] = [S.queue[i], S.queue[i - 1]]; srPush(); }
+    else if (b.action === 'top') { const i = S.queue.findIndex(x => x.id === b.id); if (i > 0) S.queue.unshift(...S.queue.splice(i, 1)); srPush(); }
+    else if (b.action === 'clear') { if (!owner) throw new UserError('Очистити чергу може стрімер'); for (const x of S.queue) srRefund(x); S.queue = []; srPush(); }
+    else if (b.action === 'block') {
+      const x = b.id === (srCur && srCur.id) ? srCur : S.queue.find(y => y.id === b.id); if (!x) throw new UserError('Немає такого треку');
+      if (!S.block.includes(x.vid)) S.block.push(x.vid);
+      if (b.ban && x.by && x.by.login && !S.banned.includes(x.by.login)) S.banned.push(x.by.login);
+      if (x === srCur) srNext('skip'); else { S.queue = S.queue.filter(y => y !== x); srPush(); }
+    }
+    else if (b.action === 'unban') { S.banned = S.banned.filter(l => l !== String(b.login || '')); srPush(); }
+    else if (b.action === 'volume') { if (!owner) throw new UserError('Гучність — стрімер'); S.volume = Math.min(100, Math.max(0, Math.round(+b.v || 0))); srPush(); }
+    else if (b.action === 'settings') {
+      if (!owner) throw new UserError('Тільки для стрімера');
+      for (const k of ['enabled', 'chat', 'video']) if (typeof b[k] === 'boolean') S[k] = b[k];
+      if (SR_WHO.includes(b.who)) S.who = b.who;
+      const n = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(+v || 0)));
+      if (b.cost != null) S.cost = n(b.cost, 0, 1e6);
+      if (b.maxSec != null) S.maxSec = n(b.maxSec, 0, 3600);
+      if (b.perUser != null) S.perUser = n(b.perUser, 1, 20);
+      if (b.queueMax != null) S.queueMax = n(b.queueMax, 1, 200);
+      if (b.voteSkip != null) S.voteSkip = n(b.voteSkip, 0, 100);
+      if (typeof b.block === 'string') S.block = [...new Set(b.block.split(/[,\n]/).map(x => x.trim().toLowerCase()).filter(Boolean))].slice(0, 200);
+      if (!S.enabled) { for (const x of S.queue) srRefund(x); S.queue = []; srCur = null; }
+      srPush(); broadcastPanels();
+    } else throw new UserError('Невідома дія');
+    persistSoon(); res.json({ ok: true, sr: srView(true) });
+  } catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
+});
+
 function openBrowser(url) {
   if (process.env.NO_OPEN === '1') return;
-  const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`;
-  exec(cmd, () => {});
+  // 🖥 окремим вікном-застосунком (як встановлений застосунок), якщо в «Запуску» не вимкнено
+  require('./lib/appwin').openApp(url, launcherSettings().appWindow !== false);
 }
 
 const httpServer = app.listen(PORT, '0.0.0.0', async () => {
@@ -6806,6 +7510,6 @@ process.on('exit', () => { try { tunnel.proc && tunnel.proc.kill(); } catch {} t
 // ⚡ WebSocket для живих подій панелі, оверлею, «Тільки для тебе» й помічника (з відкатом на SSE у браузері)
 const { handleUpgrade } = require('./lib/wsbridge');
 httpServer.on('upgrade', (req, socket, head) => {
-  try { handleUpgrade(app, req, socket, head, { paths: ['/api/events', '/overlay/events', '/rehearsal/events', '/private/events', '/voice/events'] }); }
+  try { handleUpgrade(app, req, socket, head, { paths: ['/api/events', '/overlay/events', '/rehearsal/events', '/private/events', '/voice/events', '/music/events'] }); }
   catch (e) { console.warn('WS:', e.message); try { socket.destroy(); } catch {} }
 });

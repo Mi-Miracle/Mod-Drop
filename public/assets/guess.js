@@ -85,10 +85,11 @@
       };
     },
     // 💛 шкала збору Monobank
-    monoBar(d) {
-      let b = document.getElementById('monoBar');
+    monoBar(d, id = 'monoBar') {
+      let b = document.getElementById(id);
       if (!d) { if (b) b.remove(); return; }
-      if (!b) { b = document.createElement('div'); b.id = 'monoBar'; b.innerHTML = '<div class="mbar-h">💛 <span class="n"></span><span class="s"></span></div><div class="mbar-t"><i></i></div>'; document.body.appendChild(b); }
+      if (!b) { b = document.createElement('div'); b.id = id; b.innerHTML = '<div class="mbar-h"><span class="ic"></span> <span class="n"></span><span class="s"></span></div><div class="mbar-t"><i></i></div>'; document.body.appendChild(b); }
+      b.querySelector('.ic').textContent = d.icon || '💛';
       const old = +b.dataset.bal || 0;
       b.className = 'mbar ' + (d.pos || 'tl');
       b.querySelector('.n').textContent = d.title || 'Збір';

@@ -221,6 +221,7 @@
     drawWaves(); drawShared(); drawPunish();
   }
   function tcExtraEvent(d) {
+    if (d.young) onYoung(d.young);
     if (d.wave) { TCX.waves.set(d.wave.id, d.wave); drawWaves(); }
     if (d.sharedBans) { TCX.shared = d.sharedBans; drawShared(); }
     if ('shareAuto' in d) { TCX.auto = d.shareAuto; drawShared(); }

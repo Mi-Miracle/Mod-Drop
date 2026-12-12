@@ -67,7 +67,7 @@
     }
     return changed;
   }
-  const msgText = m => (m.enc ? (decTxt.has(m.id) ? decTxt.get(m.id) : '🔒 ' + tr('зашифроване повідомлення (потрібен ключ модерів)')) : m.text);
+  const msgText = m => (m.enc ? (decTxt.has(m.id) ? decTxt.get(m.id) : '🔒 ' + tr('зашифроване повідомлення (потрібен ключ модерів)')) : m.audio && !m.text ? '🎙 ' + tr('голосове') : m.text);
   function initE2eBar() {
     $('e2eForm').onsubmit = async e => {
       e.preventDefault();

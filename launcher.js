@@ -94,6 +94,8 @@ function run() {
     if (m.type === 'unlock' && typeof m.pw === 'string') pw = m.pw;
     else if (m.type === 'lock') pw = null;
     else if (m.type === 'ready' && pw) { try { child.send({ type: 'unlock', pw }); } catch {} }
+    else if (m.type === 'status') { if (typeof m.url === 'string' && /^http:\/\/localhost:\d+$/.test(m.url)) appUrl = m.url; if (typeof m.tip === 'string') { try { fs.writeFileSync(TIP, m.tip.slice(0, 63)); } catch {} } }
+    else if (m.type === 'tray') { if (m.on) trayOn(); else trayOff(); }
   });
   child.on('exit', (code, signal) => {
     child = null;
@@ -140,4 +142,24 @@ function exeSoon() {
     catch (e) { console.log('⚠️  ModDrop.exe:', e.message); }
   }, 20000);
 }
-autoUpdate().finally(() => { run(); exeSoon(); });
+// 🌻 значок у треї Windows: відкрити панель, налаштування, сховати консоль, перезапустити, вийти
+let tray = null, appUrl = 'http://localhost:' + (process.env.PORT || 3000);
+const TIP = path.join(DATA, 'tray.txt');
+function trayOn() {
+  if (tray || process.platform !== 'win32' || readSettings().tray === false) return;
+  try {
+    const { startTray } = require('./lib/tray'), { openApp } = require('./lib/appwin');
+    fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(TIP, 'Mod Drop');
+    const exe = path.join(__dirname, 'ModDrop.exe');
+    tray = startTray({ exe: fs.existsSync(exe) ? exe : '', ico: path.join(__dirname, 'public', 'assets', 'app.ico'), tipFile: TIP, onCmd: c => {
+      const asApp = readSettings().appWindow !== false;
+      if (c === 'open') openApp(appUrl + '/', asApp);
+      else if (c === 'setup') openApp(appUrl + '/setup', asApp);
+      else if (c === 'restart') { if (child) { try { child.send({ type: 'restart' }); } catch {} } }
+      else if (c === 'quit') { console.log('👋 Вихід з Mod Drop (з трею)'); trayOff(); stop(); }
+    } });
+  } catch (e) { console.log('⚠️  Значок у треї:', e.message); }
+}
+function trayOff() { if (tray) { tray.stop(); tray = null; } }
+process.on('exit', trayOff);
+autoUpdate().finally(() => { run(); exeSoon(); trayOn(); });

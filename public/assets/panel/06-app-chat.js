@@ -232,6 +232,7 @@
       }
     }
     if (d.remove) chatMsgs = chatMsgs.filter(m => m.id !== d.remove);
+    if (d.upd) chatMsgs = chatMsgs.map(m => (m.id === d.upd.id ? d.upd : m));
     drawChat();
     if (atBottom || (d.add && d.add.by.login === me.login) || d.messages) box.scrollTop = box.scrollHeight;
   }
@@ -260,6 +261,12 @@
       if (m.kind) d.classList.add('sys');
       const t = document.createElement('div'); t.className = 'mt'; linkify(t, msgText(m));
       if (m.enc) { d.classList.add('enc'); if (!decTxt.has(m.id)) t.classList.add('locked'); }
+      if (m.audio) {   // 🎙 голосове: плеєр і (якщо розпізнано) текст під ним
+        const au = document.createElement('audio'); au.className = 'maudio'; au.controls = true; au.preload = 'none'; au.src = m.audio;
+        t.appendChild(au);
+        const tr2 = document.createElement('div'); tr2.className = 'mtrans'; tr2.textContent = m.trans ? '📝 ' + m.trans : (m.dur ? `🎙 ${m.dur} с` : '');
+        t.appendChild(tr2);
+      }
       if (m.img) {
         const im = document.createElement('img'); im.className = 'mimg'; im.src = m.img; im.alt = 'скрін'; im.loading = 'lazy';
         im.onclick = () => window.open(m.img, '_blank');

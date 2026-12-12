@@ -48,6 +48,23 @@ globalThis.fetch = async (url, opt = {}) => {
   if (/steamstatic\.com|anitube\.in\.ua\/uploads/.test(u)) { log('IMG', u); return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), { status: 200, headers: { 'Content-Type': 'image/png' } }); }
   if (u.includes('recent-messages.robotty.de')) { log('HISTORY', u.split('/').pop()); return J({ messages: ['@badges=;color=#33AAFF;display-name=OldTimer;id=hist-1;tmi-sent-ts=' + (Date.now() - 600000) + ' :oldtimer!oldtimer@oldtimer.tmi.twitch.tv PRIVMSG #test_channel :привіт з минулого'] }); }
   if (u.includes('/helix/moderation/channels')) return J({ data: [], pagination: {} });
+  if (u.includes('/helix/users?id=')) { const id = (u.match(/id=(\d+)/) || [])[1]; return J({ data: [{ id, login: 'u' + id, created_at: new Date(Date.now() - 86400000).toISOString() }] }); }
+  // 🎵 пошук YouTube (для замовлень музики)
+  if (u.startsWith('https://www.youtube.com/results')) {
+    const q = decodeURIComponent((u.match(/search_query=([^&]+)/) || [])[1] || '').replace(/\+/g, ' ');
+    const V = (id, t, ch, len) => ({ videoRenderer: { videoId: id, title: { runs: [{ text: t }] }, ownerText: { runs: [{ text: ch }] }, lengthText: { simpleText: len } } });
+    const all = [V('aaaaaaaaaa1', 'Kalush Orchestra — Stefania', 'Kalush', '3:15'), V('bbbbbbbbbb2', 'Океан Ельзи — Обійми', 'OE', '4:02'), V('ccccccccccc', 'Это русская песня', 'Ру', '3:00'), V('ddddddddddd', '10 годин дощу', 'Rain', '10:00:00')];
+    const list = q.includes('aaaaaaaaaa1') ? [all[0]] : q.includes('bbbbbbbbbb2') ? [all[1]] : /русск/.test(q) ? [all[2]] : /дощ/.test(q) ? [all[3]] : all.slice(0, 2);
+    return new Response(`<html><script>var ytInitialData = ${JSON.stringify({ contents: list })};</script></html>`, { status: 200, headers: { 'Content-Type': 'text/html' } });
+  }
+  // 🍩 Donatello
+  if (u.startsWith('https://donatello.to/api/v1/')) {
+    if (opt.headers && opt.headers['X-Token'] === 'bad-token-0000000000') return J({ message: 'Unauthorized' }, 401);
+    if (u.includes('/me')) return J({ nickname: 'Mi_Miracle', pubId: 'p1', page: 'https://donatello.to/Mi_Miracle', isActive: true, isPublic: true, donates: { totalAmount: 0, totalCount: 0 } });
+    const f = require('path').join(require('os').tmpdir(), 'md-test-dnt.json');
+    const content = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : [{ pubId: 'd1', clientName: 'Старий', message: 'давно', amount: 10, currency: 'UAH', isPublished: true, createdAt: '2026-12-01 10:00:00' }];
+    return J({ content, page: 0, size: 20, num: content.length, first: true, last: true, total: content.length });
+  }
   if (u.includes('/helix/users')) {
     // test/security.js може «увійти» іншим акаунтом: логін лежить у тимчасовому файлі
     const lf = require('path').join(require('os').tmpdir(), 'md-test-twlogin.txt'), l = fs.existsSync(lf) ? fs.readFileSync(lf, 'utf8').trim() : '';

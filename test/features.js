@@ -341,6 +341,166 @@ function live(url, headers = {}) {
     check(!JSON.stringify(st2).includes('uTestToken') && !JSON.stringify(await (await mod.get('/api/state')).json()).includes('uTestToken'), 'токен Monobank ніде не світиться');
   }
 
+  // ═════ 🛡 перевірка вмісту файлу ═════
+  {
+    const fd = new FormData(); fd.append('type', 'image'); fd.append('file', new Blob([Buffer.concat([Buffer.from('MZ\x90\x00'), Buffer.alloc(200)])], { type: 'image/png' }), 'cat.png');
+    const r = await st.form('/api/show', fd), j = await r.json();
+    check(r.status === 400 && /програма/.test(j.error || ''), '.exe, перейменований на .png, не пропускається', JSON.stringify(j));
+    const fd2 = new FormData(); fd2.append('type', 'image'); fd2.append('file', new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')], { type: 'image/png' }), 'ok.png');
+    check((await (await st.form('/api/show', fd2)).json()).ok, 'справжня картинка проходить');
+  }
+
+  // ═════ 🤖 свої команди й таймери ═════
+  {
+    const bad = await st.post('/api/bot', { cmds: [{ name: '!sr', text: 'x' }] });
+    check(bad.status === 400, 'назву службової команди (!sr) зайняти не можна');
+    const r = await (await st.post('/api/bot', { cmds: [{ name: '!пк', aliases: ['pc'], text: 'Мій ПК: RTX ({count})', who: 'all', cd: 0 }], timers: [{ text: 'Підписуйтесь на Telegram', every: 15, lines: 3 }] })).json();
+    check(r.ok && r.bot.cmds[0].name === 'пк' && r.bot.cmds[0].aliases[0] === 'pc' && r.bot.timers.length === 1 && r.bot.timers[0].every === 15, 'команду й таймер збережено');
+    say('cmdfan', '!pc'); await sleep(700);
+    const s = await (await st.get('/api/state')).json();
+    check(s.bot.cmds[0].uses === 1, 'команда спрацювала з чату (через синонім)');
+    say('test_mod', '!команда додати !дс Наш Discord', 'moderator/1'); await sleep(700);
+    const s2 = await (await st.get('/api/state')).json();
+    check(s2.bot.cmds.some(c => c.name === 'дс' && c.text === 'Наш Discord'), 'модер додав команду просто з чату');
+    say('randomguy', '!команда видалити !дс'); await sleep(500);
+    check((await (await st.get('/api/state')).json()).bot.cmds.some(c => c.name === 'дс'), 'глядач команди не видаляє');
+  }
+
+  // ═════ 🔗 посилання від нового акаунта ═════
+  {
+    await st.post('/api/bot', { young: { on: true, days: 7 } });
+    say('freshspam', 'заходь за скінами http://free-skins.xyz/x');
+    const y = await pl.wait('tchat', 4000, d => d && d.young && d.young.login === 'freshspam');
+    check(y && y.young.days <= 1, 'посилання від акаунта віком 1 день — тривога модерам');
+    say('freshspam2', 'мій канал twitch.tv/freshspam2'); await sleep(1200);
+    check(!pl.evs.some(e => e.e === 'tchat' && e.d && e.d.young && e.d.young.login === 'freshspam2'), 'посилання на Twitch не чіпаємо');
+    const a = await (await st.post('/api/tchat/young', { login: 'freshspam', action: 'allow' })).json();
+    check(a.allowed, '«свій» — більше не перевіряємо');
+  }
+
+  // ═════ 🏁 перегони соняшників ═════
+  {
+    for (const l of ['racer1', 'racer2', 'racer3']) await st.post('/api/seeds/give', { login: l, n: 100 });
+    const r = await (await st.post('/api/race', { action: 'start' })).json();
+    check(r.ok && r.race.live && r.race.live.phase === 'bet', 'ставки відкрито');
+    check(!!(await ov.wait('race', 3000, d => d && d.phase === 'bet')), 'перегони на оверлеї');
+    say('racer1', '!ставка 1 50'); say('racer2', '!ставка 2 50'); say('racer3', '!ставка 3 все'); say('racer9x', '!ставка 2 10');
+    await sleep(900);
+    const s = await (await st.get('/api/state')).json();
+    check(s.race.live.bettors === 3 && s.race.live.pots[0] === 50 && s.race.live.pots[2] === 100, 'ставки прийнято («все» — усе, що є; без насінинок — ні)');
+    await st.post('/api/race', { action: 'go' });
+    const done = await ov.wait('race', 20000, d => d && d.phase === 'done' && d.result);
+    check(done && done.result.pool === 200, 'забіг відбувся, банк 200');
+    const s2 = await (await st.get('/api/state')).json(), bal = l => (s2.seeds.top.find(x => x.login === l) || { n: 0 }).n;
+    const total = bal('racer1') + bal('racer2') + bal('racer3');
+    check(total === 300 - 200 + (done.result.winners ? 200 : 0) || Math.abs(total - (done.result.winners ? 300 : 100)) <= 2, 'переможці забрали весь банк', JSON.stringify(done.result));
+    await sleep(9500);
+    await st.post('/api/seeds/give', { login: 'racer9', n: 30 });
+    await st.post('/api/race', { action: 'start' }); say('racer9', '!ставка 4 30'); await sleep(700);
+    await st.post('/api/race', { action: 'stop' }); await sleep(300);
+    const s3 = await (await st.get('/api/state')).json();
+    check((s3.seeds.top.find(x => x.login === 'racer9') || {}).n === 30 && !s3.race.live, 'скасування повертає ставки');
+  }
+
+  // ═════ 🗺 мапа глядачів ═════
+  {
+    say('lviv_guy', '!місто Львів');
+    const g = await ov.wait('geo', 3000, d => d && d.show && d.hl && d.hl.city === 'Львів');
+    check(g && g.cities.some(c => c.city === 'Львів' && c.n === 1), 'Львів на мапі');
+    say('kyiv_girl', '!місто киев'); say('abroad1', '!місто Варшава'); await sleep(800);
+    const s = await (await st.get('/api/state')).json();
+    check(s.geo.people === 3 && s.geo.cities.some(c => c.city === 'Київ') && s.geo.abroad.some(a => a.flag), 'Київ (навіть написаний «киев») і закордон з прапорцем');
+    const r = await (await st.post('/api/geo', { action: 'reset' })).json();
+    check(r.geo.people === 0, 'мапу обнулено');
+  }
+
+  // ═════ ❌⭕ хрестики-нулики ═════
+  {
+    await st.post('/api/ttt', { action: 'settings', secs: 10 });
+    const r = await (await st.post('/api/ttt', { action: 'start' })).json();
+    check(r.ok && r.ttt.live.turn === 'chat', 'гра почалась, хід чату');
+    say('tttA', '5'); say('tttB', '5'); say('tttC', '1');
+    const v = await ov.wait('ttt', 3000, d => d && d.votes && d.votes[4] === 2);
+    check(!!v, 'голоси чату видно на оверлеї');
+    const m = await ov.wait('ttt', 14000, d => d && d.turn === 'streamer');
+    check(m && m.board[4] === 'x', 'чат сходив у центр (більшість голосів)');
+    check((await mod.post('/api/ttt', { action: 'move', cell: 0 })).status === 400, 'за стрімера модер не ходить');
+    const mv = await (await st.post('/api/ttt', { action: 'move', cell: 0 })).json();
+    check(mv.ok && mv.ttt.live.board[0] === 'o' && mv.ttt.live.turn === 'chat', 'стрімер сходив кнопкою');
+    await st.post('/api/ttt', { action: 'stop' });
+  }
+
+  // ═════ 🎙 голосові в чаті модерів ═════
+  {
+    const fd = new FormData();
+    fd.append('audio', new Blob([Buffer.concat([Buffer.from('1a45dfa39f4286810142f7810142f2810442f381084282847765626d', 'hex'), Buffer.alloc(800)])], { type: 'audio/webm' }), 'voice'); fd.append('dur', '4');
+    const r = await (await mod.form('/api/modchat/voice', fd)).json();
+    check(r.ok, 'голосове надіслано', JSON.stringify(r));
+    await sleep(500);
+    check(pl.evs.some(e => /\/media\/vm-/.test(JSON.stringify(e.d || ''))), 'голосове прийшло в чат модерів');
+    const fd2 = new FormData(); fd2.append('audio', new Blob([Buffer.from('MZ' + 'x'.repeat(300))], { type: 'audio/webm' }), 'voice');
+    await sleep(1600);
+    check((await mod.form('/api/modchat/voice', fd2)).status === 400, 'програма під виглядом голосового — ні');
+  }
+
+  // ═════ 🍩 Donatello ═════
+  {
+    const DF = path.join(os.tmpdir(), 'md-test-dnt.json'); try { fs.unlinkSync(DF); } catch {}
+    check((await st.post('/api/dnt', { token: 'bad-token-0000000000' })).status === 400, 'чужий токен — зрозуміла помилка');
+    const r = await (await st.post('/api/dnt', { token: 'https://donatello.to/widget/abc/token/goodToken1234567890abcd' })).json();
+    check(r.ok && r.dnt.hasToken && r.dnt.nick === 'Mi_Miracle' && !JSON.stringify(r).includes('goodToken'), 'Donatello підключено (токен узято з посилання віджета й не показано)');
+    fs.writeFileSync(DF, JSON.stringify([{ pubId: 'd2', clientName: 'Олена', message: 'На каву!', amount: 75, currency: 'UAH', isPublished: true }, { pubId: 'd1', clientName: 'Старий', message: 'давно', amount: 10, currency: 'UAH' }]));
+    await st.post('/api/dnt', { poll: true, label: 'На пончики', goal: 1000 });
+    const al = await ov.wait('alert', 4000, d => d.kind === 'dnt');
+    check(al && al.amount === 75 && al.name === 'Олена', 'новий донат — алерт на оверлеї (старий не повторюється)');
+    const s = await (await st.get('/api/state')).json(), ms = await (await mod.get('/api/state')).json();
+    check(s.dnt.raised === 75 && !JSON.stringify(s).includes('goodToken') && ms.dnt === null, 'шкала збору росте; токен і донати не видно модерам');
+    await st.post('/api/dnt', { forget: true }); try { fs.unlinkSync(DF); } catch {}
+  }
+
+  // ═════ 🎵 замовлення музики ═════
+  {
+    check((await st.post('/api/sr', { action: 'add', q: 'Stefania' })).status === 400, 'поки вимкнено — не додається');
+    await st.post('/api/sr', { action: 'settings', enabled: true, cost: 0, voteSkip: 2 });
+    const a = await (await st.post('/api/sr', { action: 'add', q: 'Stefania' })).json();
+    check(a.ok && a.sr.cur && a.sr.cur.vid === 'aaaaaaaaaa1' && a.sr.cur.dur === 195, 'знайдено на YouTube і одразу грає');
+    say('songfan', '!sr https://youtu.be/bbbbbbbbbb2'); await sleep(1000);
+    let s = await (await st.get('/api/sr')).json();
+    check(s.queue.length === 1 && s.queue[0].by.login === 'songfan', 'замовлення з чату за посиланням стало в чергу');
+    say('rufan', '!sr русская песня'); say('rainfan', '!sr дощ'); await sleep(1000);
+    s = await (await st.get('/api/sr')).json();
+    check(s.queue.length === 1, 'російське й задовге (10 год) не беремо');
+    const srch = await (await st.get('/api/sr/search?q=' + encodeURIComponent('океан'))).json();
+    check(srch.results.length === 2 && srch.results[0].dur > 0, 'пошук у панелі');
+    const player = live('/music/events?key=' + KEY);
+    const p0 = await player.wait('sr', 4000, d => d && d.cur);
+    check(p0 && p0.cur.vid === 'aaaaaaaaaa1', 'плеєр для OBS отримав трек');
+    check((await fetch(BASE + '/music/progress?key=wrong', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status >= 400, 'плеєр без ключа нічого не змінює');
+    await fetch(BASE + '/music/progress?key=' + KEY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p0.cur.id, state: 'ended', t: 195, d: 195 }) });
+    const p1 = await player.wait('sr', 4000, d => d && d.cur && d.cur.vid === 'bbbbbbbbbb2');
+    check(!!p1, 'трек скінчився — плеєр перейшов до наступного');
+    say('v1', '!skip'); say('v2', '!skip'); await sleep(800);
+    s = await (await st.get('/api/sr')).json();
+    check(!s.cur && s.history[0].vid === 'bbbbbbbbbb2' && s.history[0].skipped, 'чат проголосував за пропуск (2 голоси)');
+    await st.post('/api/sr', { action: 'add', q: 'aaaaaaaaaa1' });
+    s = await (await st.get('/api/sr')).json();
+    const b = await (await st.post('/api/sr', { action: 'block', id: s.cur.id, ban: true })).json();
+    check(b.ok && b.sr.block.includes('aaaaaaaaaa1') && !b.sr.cur, 'трек заборонено й пропущено');
+    say('songfan2', '!sr aaaaaaaaaa1'); await sleep(900);
+    check(!(await (await st.get('/api/sr')).json()).queue.length, 'заборонений трек з чату не береться');
+    check((await (await mod.get('/api/state')).json()).sr.enabled, 'модер бачить вкладку музики');
+    try { player.ws.close(); } catch {}
+  }
+
+  // ═════ 🖥 запуск програми ═════
+  {
+    const a = await (await st.get('/api/app')).json();
+    check(typeof a.win === 'boolean' && typeof a.appWindow === 'boolean', 'налаштування запуску читаються');
+    check((await mod.get('/api/app')).status === 403, 'модерам — ні');
+    const t = await (await fetch(BASE + '/thanks.json')).json();
+    check(t.url === 'https://donatello.to/Mi_Miracle', 'кнопка «Подякувати» веде на сторінку Donatello');
+  }
+
   // ═════ 🎞 стискання відео ═════
   if (has('ffmpeg') && has('ffprobe')) {
     const f = path.join(os.tmpdir(), 'md-hevc.mov');
