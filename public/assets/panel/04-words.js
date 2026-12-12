@@ -40,6 +40,8 @@
     $('wcCd').onchange = e => save({ cooldown: +e.target.value }, tr('Збережено'));
     $('wcPos').onchange = e => save({ pos: e.target.value }, tr('Збережено'));
     $('wcAuto').onchange = e => save({ autoHint: e.target.checked }, tr('Збережено'));
+    $('wcStart').onchange = e => save({ chatStart: e.target.value }, tr('Збережено'));
+    $('wcGap').onchange = e => save({ chatGap: +e.target.value }, tr('Збережено'));
     $('wcChat').onchange = e => save({ chat: e.target.checked }, tr('Збережено'));
     $('wcExtraSave').onclick = () => save({ extra: $('wcExtra').value }).then(r => { if (!r) return; $('wcExtra').dataset.dirty = ''; toast(`${tr('Збережено слів')}: ${r.words.extra}`); });
     $('wcExtra').oninput = () => { $('wcExtra').dataset.dirty = '1'; };
@@ -47,10 +49,11 @@
   }
   function drawWordsCfg(s) {
     const W = s.words; if (!W || !$('wordCfgBox')) return;
-    $('wcOn').checked = W.enabled; $('wcMin').value = String(W.minutes); $('wcCd').value = String(W.cooldown); $('wcPos').value = W.pos; $('wcAuto').checked = W.autoHint; $('wcChat').checked = W.chat;
+    $('wcOn').checked = W.enabled; $('wcMin').value = String(W.minutes); $('wcCd').value = String(W.cooldown); $('wcPos').value = W.pos; $('wcAuto').checked = W.autoHint; $('wcStart').value = W.chatStart || 'all'; $('wcGap').value = String(W.chatGap ?? 2); $('wcChat').checked = W.chat;
     $('wcDict').textContent = `${tr('У вбудованому словнику')} ${W.dict} ${tr('слів')}${W.extra ? `, ${tr('твоїх')}: ${W.extra}` : ''}`;
     if (!$('wcExtra').dataset.dirty && W.extraList) $('wcExtra').value = W.extraList.join(' ');
     const tb = $('wcTop'); tb.innerHTML = '';
     if (!W.top.length) { tb.innerHTML = `<tr><td class="dim" colspan="4">${tr('Ще ніхто не вгадував')}</td></tr>`; return; }
     W.top.forEach((x, i) => { const r = document.createElement('tr'); for (const v of [['🥇', '🥈', '🥉'][i] || (i + 1) + '.', x.name, x.w, x.g]) { const td = document.createElement('td'); td.textContent = v; r.appendChild(td); } tb.appendChild(r); });
   }
+  Object.assign(I18N.en, {"у чаті": "in chat", "Хто може сам запустити раунд з випадковим словом": "Who can start a round with a random word", "усі глядачі": "all viewers", "лише модери": "mods only", "ніхто": "nobody", "⏳ Пауза між раундами": "⏳ Pause between rounds", "Для глядачів після кінця раунду (модерам не діє)": "For viewers after a round ends (not for mods)", "без паузи": "no pause"});

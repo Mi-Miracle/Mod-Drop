@@ -111,11 +111,37 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
   await say('v2', 'книга'); await sleep(2000);
   const ws2 = (await (await fetch(BASE + '/api/state', { headers: { Cookie: ck } })).json()).words;
   !ws2.live && ws2.top[0] && ws2.top[0].login === 'v2' && ws2.top[0].w === 1 ? ok('переможець визначається і потрапляє в таблицю') : fail('переможець: ' + JSON.stringify(ws2.top));
+  // 🔤 !слово у чаті сам запускає раунд з випадковим словом
+  await post('/api/words/settings', { chatGap: 0 }, ck);
+  await say('v4', '!слово'); await sleep(200);
+  const ws3 = (await (await fetch(BASE + '/api/state', { headers: { Cookie: ck } })).json()).words;
+  ws3.live && ws3.live.by === 'v4' ? ok('!слово в чаті запускає раунд') : fail('!слово: ' + JSON.stringify(ws3.live));
+  await post('/api/words/stop', {}, ck);
+  // 🐊 крокодил: база загадок, перевірка відповіді, запуск з чату, переможець
+  const CR = require(path.join(ROOT, 'lib', 'croc.js'));
+  CR.DB.length >= 150 && CR.DB.every(q => q.emoji && q.answers.length) && CR.check('Рибалка', ['рибалка']) && CR.check('мабуть це рибалко', ['рибалка']) && !CR.check('риба', ['рибалка']) && CR.check('Король-Лев', ['король лев'])
+    ? ok(`крокодил: ${CR.DB.length} загадок, відповіді прощають регістр, дефіс і одруківку`) : fail('крокодил: логіка');
+  await post('/api/croc/settings', { enabled: true, own: '🌻🎮 = мі міракл | стрім\nбез емодзі' }, ck);
+  const crs = async () => (await (await fetch(BASE + '/api/state', { headers: { Cookie: ck } })).json()).croc;
+  (await crs()).ownCount === 1 ? ok('свої загадки зберігаються (некоректні рядки відкидаються)') : fail('свої загадки');
+  await say('c1', '!крокодил'); await sleep(200);
+  const cr1 = await crs();
+  cr1.live && cr1.live.emoji ? ok('!крокодил у чаті показує загадку') : fail('!крокодил: ' + JSON.stringify(cr1.live));
+  await say('c2', 'щось зовсім не те'); await say('c3', cr1.live.answers[cr1.live.answers.length - 1].toUpperCase()); await sleep(200);
+  const cr2 = await crs();
+  !cr2.live && cr2.top[0] && cr2.top[0].login === 'c3' ? ok('крокодил: переможець визначається') : fail('крокодил переможець: ' + JSON.stringify(cr2));
+  await post('/api/croc/start', { emoji: '🌻🎮', answer: 'мі міракл' }, ck);
+  const cr3 = await crs(); cr3.live && cr3.live.answer === 'мі міракл' ? ok('модер загадує свою загадку з панелі') : fail('своя загадка з панелі');
+  await post('/api/croc/stop', {}, ck);
   // 🐣 тамагочі: шкали тануть, команди з чату доглядають, кулдаун, образа й повернення
   const PT = require(path.join(ROOT, 'lib', 'pet.js'));
   { const p = PT.fresh(); PT.decay(p, 60, 'normal'); const p2 = PT.fresh(); PT.decay(p2, 60, 'fast');
     PT.parse('!нагодувати') === 'feed' && PT.parse('!Погратись') === 'play' && PT.parse('!колискова') === 'sleep' && PT.parse('!маскот') === 'status' && PT.parse('нагодувати') === '' && p.food < 80 && p2.food < p.food
-      ? ok('логіка тамагочі: команди розпізнаються, шкали тануть зі швидкістю') : fail('логіка тамагочі'); }
+      ? ok('логіка тамагочі: команди розпізнаються, шкали тануть зі швидкістю') : fail('логіка тамагочі');
+    const q = PT.fresh(); q.fun = 50; q.food = 50; q.poop = 2;
+    const rc = PT.care(q, 'clean'), rp = PT.care(q, 'pet'), rw = PT.care(q, 'water'), rw2 = PT.care(q, 'water'), q2 = PT.fresh();
+    PT.parse('!прибрати') === 'clean' && PT.parse('!погладь') === 'pet' && PT.parse('!полити') === 'water' && rc.ok && q.poop === 1 && rp.ok && rw.ok && !rw2.ok && !PT.care(q2, 'clean').ok
+      ? ok('тамагочі: прибирання, погладжування й полив (поливати не частіше ніж раз на 4 хв)') : fail('тамагочі нові дії: ' + JSON.stringify({ rc, rp, rw, rw2, q })); }
   await post('/api/pet/settings', { enabled: true, cooldown: 60, liveOnly: false }, ck);
   const pst = async () => (await (await fetch(BASE + '/api/state', { headers: { Cookie: ck } })).json()).pet;
   const p0 = await pst();
@@ -130,6 +156,8 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
   const ck2 = await login('test_channel');
   const rs = await (await fetch(BASE + '/api/state', { headers: { Cookie: ck2 } })).json();
   rs.words.enabled && rs.words.top.length && rs.duels.enabled && rs.pet.enabled && rs.pet.top.length ? ok('після перезапуску налаштування ігор на місці') : fail('після перезапуску загубилось: words ' + rs.words.enabled + ', duels ' + rs.duels.enabled + ', pet ' + (rs.pet && rs.pet.enabled));
+  const th = await (await fetch(BASE + '/api/tchat', { headers: { Cookie: ck2 } })).json();
+  th.msgs && th.msgs.some(m => m.login === 'oldtimer' && m.hist) ? ok('«Стрім і чат»: підтягується історія чату до запуску') : fail('історія чату: ' + JSON.stringify((th.msgs || []).slice(0, 3)));
   await post('/api/words/start', {}, ck2);   // лишаємо раунд — оверлей і панелі мають його показати
   const ce = await fetch(`${BASE}/api/clienterr?key=${encodeURIComponent(KEY)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE }, body: JSON.stringify({ page: 'test', kind: 'error', msg: 'перевірка' }) });
   const cl = await (await fetch(BASE + '/api/clienterr', { headers: { Cookie: ck } })).json();

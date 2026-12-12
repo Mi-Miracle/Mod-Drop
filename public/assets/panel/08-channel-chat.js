@@ -202,6 +202,7 @@
     if (d.unbanDone) { const x = $('tlUnbans').querySelector(`[data-id="${CSS.escape(d.unbanDone)}"]`); if (x) x.remove(); tcUnbanCount(); }
     if (d.alarm) { toast(`${d.alarm.title}: ${d.alarm.body}`, d.alarm.kind !== 'raid'); if (window.MDStitch) MDStitch.play('rustle'); }
     if ('shield' in d) { TC.shield = d.shield; tcDrawRoom(); }
+    if (d.history && TC.loaded) tcLoad();   // підтягнулась історія чату до запуску програми
   }
   async function tcLoad() {
     try {

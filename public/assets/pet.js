@@ -34,6 +34,18 @@
   .pt-zz { position: absolute; right: 18px; top: 14px; font-size: 18px; font-weight: 900; color: #8ab8ff; opacity: 0; }
   .pt.nap .pt-zz { opacity: 1; animation: ptZ 2s ease-in-out infinite; } @keyframes ptZ { 50% { transform: translate(4px, -6px); opacity: .5; } }
   .pt.nap .pt-h .f { opacity: 0; }
+  .pt-poops { position: absolute; bottom: 22px; z-index: 58; pointer-events: none; display: flex; gap: 6px; font-size: 34px; }
+  .pt-poops span { animation: ptPoop .6s cubic-bezier(.3,1.6,.5,1); filter: drop-shadow(0 3px 4px rgba(0,0,0,.4)); }
+  .pt-poops span.flies::after { content: '〰'; position: absolute; margin: -18px 0 0 -26px; font-size: 16px; color: #7a5a2a; opacity: .7; animation: ptStink 1.4s ease-in-out infinite; }
+  @keyframes ptPoop { 0% { transform: translateY(-60px) scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+  @keyframes ptStink { 50% { transform: translate(4px, -8px); opacity: .2; } }
+  .pt-puff { position: absolute; z-index: 61; pointer-events: none; font-size: 30px; animation: ptPuff .9s ease-out forwards; }
+  @keyframes ptPuff { 0% { transform: scale(.4); opacity: 1; } 100% { transform: translateY(-50px) scale(1.6); opacity: 0; } }
+  .pt-fx { position: absolute; z-index: 61; pointer-events: none; font-size: 30px; animation: ptRise 1.6s ease-out forwards; }
+  @keyframes ptRise { 0% { transform: translate(0, 0) scale(.5); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(var(--dx), -140px) scale(1.2); opacity: 0; } }
+  .pt-drop { position: absolute; z-index: 61; pointer-events: none; font-size: 22px; animation: ptDrop 1.1s ease-in forwards; }
+  @keyframes ptDrop { 0% { transform: translateY(-120px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(40px); opacity: 0; } }
+  .pt-dirt { margin-top: 6px; font-size: 13px; font-weight: 800; color: #e9c79a; display: none; } .pt.dirty .pt-dirt { display: block; }
   .md-lite .pt-bg { box-shadow: inset 0 0 0 2px rgba(255,197,49,.18); } .md-lite .pt-fly { display: none; }`;
   const SIZES = { s: 150, m: 210, l: 290 };
   let styled = false;
@@ -48,9 +60,11 @@
       <div class="pt-r pt-food" title="Ситість"><span>🍯</span><div class="pt-bar"><i></i></div><b></b></div>
       <div class="pt-r pt-fun" title="Настрій"><span>⚽</span><div class="pt-bar"><i></i></div><b></b></div>
       <div class="pt-r pt-rest" title="Сон"><span>🌙</span><div class="pt-bar"><i></i></div><b></b></div>
+      <div class="pt-dirt"></div>
       <div class="pt-say"></div>
-      <div class="pt-cmd"><code>🍯 !нагодувати</code><code>⚽ !погратись</code><code>🌙 !колискова</code></div></div>`;
+      <div class="pt-cmd"><code>🍯 !нагодувати</code><code>⚽ !погратись</code><code>🌙 !колискова</code><code>🧹 !прибрати</code><code>💖 !погладити</code><code>💧 !полити</code></div></div>`;
     parent.appendChild(el);
+    const poops = document.createElement('div'); poops.className = 'pt-poops'; parent.appendChild(poops);
     let st = null, showT = 0, sayT = 0, peekUntil = 0;
     const mascot = () => (opts.mascot ? opts.mascot() : null);
 
@@ -61,6 +75,26 @@
       const off = st.mascot && !st.sulk ? 34 + w + 6 : 34;
       el.style.left = el.style.right = '';
       el.style[side] = off + 'px';
+      // купки — біля ніг маскота (або в кутку, якщо маскота не видно)
+      poops.style.left = poops.style.right = '';
+      poops.style[side] = (st.mascot && !st.sulk ? 34 + w * .62 : 40) + 'px';
+    }
+    function drawPoops() {
+      const n = st && st.enabled && st.show !== 'off' ? (st.poop || 0) : 0;
+      while (poops.children.length > n) poops.lastChild.remove();
+      while (poops.children.length < n) { const sp = document.createElement('span'); sp.textContent = '💩'; poops.appendChild(sp); }
+      [...poops.children].forEach((c, i) => c.classList.toggle('flies', i === 0 && n >= 2));
+      el.classList.toggle('dirty', n > 0);
+      el.querySelector('.pt-dirt').textContent = n ? `💩×${n} — ${n >= 2 ? 'фу-у, приберіть!' : 'треба прибрати'}` : '';
+    }
+    // ефекти над маскотом: серця, краплі, іскри
+    function fx(kind) {
+      if (!st) return;
+      const w = SIZES[st.size] || SIZES.m, right = st.corner === 'br', base = st.mascot && !st.sulk ? 34 + w * .3 : 90;
+      const put = (cls, txt, x, y, extra = {}) => { const d = document.createElement('div'); d.className = cls; d.textContent = txt; d.style.bottom = y + 'px'; d.style[right ? 'right' : 'left'] = x + 'px'; for (const [k, v] of Object.entries(extra)) d.style.setProperty(k, v); parent.appendChild(d); setTimeout(() => d.remove(), 1800); };
+      if (kind === 'pet') for (let i = 0; i < 6; i++) setTimeout(() => put('pt-fx', ['💖', '💛', '💕'][i % 3], base + Math.random() * w * .6, w * .7, { '--dx': (Math.random() * 60 - 30) + 'px' }), i * 120);
+      if (kind === 'water') for (let i = 0; i < 9; i++) setTimeout(() => put('pt-drop', '💧', base + Math.random() * w * .7, w * .9), i * 90);
+      if (kind === 'clean') { const p = poops.lastChild; const x = p ? p.getBoundingClientRect() : null; put('pt-puff', '✨', base + w * .4, 30); put('pt-fx', '🧹', base + w * .45, 40, { '--dx': '0px' }); }
     }
     function bars(prev) {
       for (const k of ['food', 'fun', 'rest']) {
@@ -86,7 +120,7 @@
     }
     function set(d) {
       const prev = st; st = d; if (!st) return refresh();
-      place(); bars(prev); refresh();
+      place(); bars(prev); refresh(); drawPoops();
     }
     function line(text, from, color) {
       const s = el.querySelector('.pt-say');
@@ -108,7 +142,17 @@
     function event(e) {
       if (!st || !st.enabled) return;
       const m = mascot(), mOn = m && st.mascot && !st.sulk;
-      if (e.kind === 'feed' || e.kind === 'play' || e.kind === 'sleep') {
+      if (e.kind === 'clean' || e.kind === 'pet' || e.kind === 'water') {
+        fx(e.kind);
+        if (typeof e.poop === 'number' && st) { st.poop = e.poop; drawPoops(); }
+        if (mOn) { setTimeout(() => m.react('cheer', 1600), 400); setTimeout(() => m.say(`${e.icon} ${e.line}`, { ms: 3000 }), 700); }
+        line(`${e.icon} ${e.line}`, e.name || '', e.color);
+        peek();
+      } else if (e.kind === 'poop') {
+        if (st) { st.poop = Math.min(3, (st.poop || 0) + 1); drawPoops(); }
+        if (mOn) m.say(e.line, { ms: 3500 });
+        line(e.line); peek(12000);
+      } else if (e.kind === 'feed' || e.kind === 'play' || e.kind === 'sleep') {
         fly(e.icon);
         const fx = el.querySelector('.f'); fx.classList.remove('pop'); void fx.offsetWidth; fx.classList.add('pop');
         if (mOn) {
@@ -125,7 +169,7 @@
       } else if (e.kind === 'sulk') { line(e.line); peek(); }
       else if (e.kind === 'back') { line(e.line); peek(10000); setTimeout(() => { const mm = mascot(); if (mm) { mm.react('cheer', 2600); mm.say('Я повернувся! 💛', { ms: 3000 }); } }, 900); }
     }
-    function hide() { peekUntil = 0; el.classList.add('hid'); }
+    function hide() { peekUntil = 0; el.classList.add('hid'); poops.innerHTML = ''; }
     return { set, event, hide, el };
   }
   window.MDPet = { create };

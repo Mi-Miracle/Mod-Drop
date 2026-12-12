@@ -16,6 +16,7 @@ const { Store } = require('./lib/store');
 const updater = require('./lib/updater');
 const rufilter = require('./lib/rufilter');
 const search = require('./lib/search');
+const crocLib = require('./lib/croc');
 const { safeHttpUrl, parseTime, detectEmbed, fetchPreview, clamp, fetchImage } = require('./lib/media');
 const posters = require('./lib/posters');
 const tgUser = require('./lib/tguser');
@@ -132,6 +133,7 @@ const DEFAULTS = () => ({
   duels: null,            // ⚔️ дуелі глядачів
   coop: null,             // 🤝 спільні дропи з партнерами
   words: null,            // 🔤 слово дня
+  croc: null,             // 🐊 крокодил (емодзі-загадки)
   pet: null,              // 🐣 тамагочі каналу
   lookV: 0,               // версія одноразових міграцій вигляду
   liteMode: 'auto',       // ⚡ легкий режим оверлею: auto — сам, коли OBS пропускає кадри; on — завжди; off — ніколи
@@ -329,14 +331,20 @@ function sanitizeConfig(input, base) {
     { const W = c.words && typeof c.words === 'object' ? c.words : {};
       const st = W.stats && typeof W.stats === 'object' ? W.stats : {};
       c.words = { enabled: W.enabled === true, minutes: Math.min(15, Math.max(1, Math.round(Number(W.minutes) || 5))), cooldown: Math.min(120, Math.max(0, Math.round(Number(W.cooldown ?? 15)) || 0)),
-        pos: W.pos === 'left' ? 'left' : 'right', chat: W.chat !== false, autoHint: W.autoHint !== false, extra: Array.isArray(W.extra) ? W.extra.map(String).filter(x => /^[\u0400-\u04ff]{5}$/.test(x)).slice(0, 500) : [],
+        pos: W.pos === 'left' ? 'left' : 'right', chat: W.chat !== false, autoHint: W.autoHint !== false, chatStart: ['all', 'mods', 'off'].includes(W.chatStart) ? W.chatStart : 'all', chatGap: Math.min(60, Math.max(0, Math.round(Number(W.chatGap ?? 2)) || 0)), extra: Array.isArray(W.extra) ? W.extra.map(String).filter(x => /^[\u0400-\u04ff]{5}$/.test(x)).slice(0, 500) : [],
         stats: Object.fromEntries(Object.entries(st).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), w: +v.w || 0, g: +v.g || 0, at: +v.at || 0 }])) }; }
+    { const K = c.croc && typeof c.croc === 'object' ? c.croc : {};
+      const st = K.stats && typeof K.stats === 'object' ? K.stats : {};
+      c.croc = { enabled: K.enabled === true, seconds: Math.min(300, Math.max(30, Math.round(Number(K.seconds) || 90))), chat: K.chat !== false, mascot: K.mascot !== false,
+        chatStart: ['all', 'mods', 'off'].includes(K.chatStart) ? K.chatStart : 'all', chatGap: Math.min(30, Math.max(0, Math.round(Number(K.chatGap ?? 1)) || 0)), rounds: Math.min(10, Math.max(1, Math.round(Number(K.rounds) || 1))),
+        own: crocLib.parseOwn(Array.isArray(K.own) ? K.own.map(x => `${x.emoji} = ${(x.answers || []).join(' | ')}`).join('\n') : ''), ownOnly: K.ownOnly === true,
+        stats: Object.fromEntries(Object.entries(st).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), w: +v.w || 0, at: Number(v.at) || 0 }])) }; }
     { const P = c.pet && typeof c.pet === 'object' ? c.pet : {};
       const st = P.stats && typeof P.stats === 'object' ? P.stats : {}, bar = (v, d) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.max(0, Math.min(100, +v)) : d);
       c.pet = { enabled: P.enabled === true, speed: ['slow', 'normal', 'fast'].includes(P.speed) ? P.speed : 'normal', cooldown: Math.min(600, Math.max(0, Math.round(Number(P.cooldown ?? 60)) || 0)),
         show: ['care', 'always', 'off'].includes(P.show) ? P.show : 'care', liveOnly: P.liveOnly !== false, chat: P.chat !== false, chatFun: P.chatFun !== false,
-        food: bar(P.food, 80), fun: bar(P.fun, 80), rest: bar(P.rest, 80), sulk: P.sulk === true, at: Number(P.at) || 0, born: Number(P.born) || 0,
-        stats: Object.fromEntries(Object.entries(st).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), f: +v.f || 0, p: +v.p || 0, s: +v.s || 0, at: +v.at || 0 }])) }; }
+        food: bar(P.food, 80), fun: bar(P.fun, 80), rest: bar(P.rest, 80), sulk: P.sulk === true, at: Number(P.at) || 0, born: Number(P.born) || 0, poop: Math.min(3, Math.max(0, Math.round(+P.poop || 0))), poopAt: Number(P.poopAt) || 0, wetAt: Number(P.wetAt) || 0,
+        stats: Object.fromEntries(Object.entries(st).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), f: +v.f || 0, p: +v.p || 0, s: +v.s || 0, c: +v.c || 0, h: +v.h || 0, w: +v.w || 0, at: +v.at || 0 }])) }; }
     c.inboxItems = Array.isArray(c.inboxItems) ? c.inboxItems.filter(x => x && x.id && x.status).slice(0, 80) : [];
     c.modDrops = c.modDrops && typeof c.modDrops === 'object' ? Object.fromEntries(Object.entries(c.modDrops).filter(([k, v]) => /^\w{1,40}$/.test(k) && Number.isFinite(v)).slice(0, 500)) : null;
     c.lookV = 1;
@@ -486,7 +494,7 @@ async function applyConfig(next, prev) {
 // гарячі клавіші й чат перезапускаємо лише тоді, коли змінилось щось своє
 function applyExtras(prev) {
   if (!prev || JSON.stringify(prev.hotkeys) !== JSON.stringify(cfg.hotkeys)) hotkeys.start(cfg.hotkeys);
-  if (cfg.channel) chat.start(cfg.channel); else chat.stop();   // чат читаємо завжди: він потрібен і для !drop, і для вкладки «Стрім і чат»
+  if (cfg.channel) { chat.start(cfg.channel); setTimeout(() => tchatHistory(), 2500); } else chat.stop();   // чат читаємо завжди: він потрібен і для !drop, і для вкладки «Стрім і чат»
   syncEventSub();
   pollWeather();
   if (!prev) setTimeout(probeObs, 3000);
@@ -592,7 +600,7 @@ function humanNgrokError(e) {
 
 function lockService() {
   clearTimeout(hideTimer); clearTimeout(advanceTimer);
-  hotkeys.stop(); chat.stop(); evs.stop(); dropLog.close(); modChat.close(); if (edb) edb.close();
+  hotkeys.stop(); chat.stop(); evs.stop(); stt.stopServer(); dropLog.close(); modChat.close(); if (edb) edb.close();
   for (const c of privateClients) { try { c.end(); } catch {} } privateClients.clear();
   for (const c of voiceClients) { try { c.end(); } catch {} } voiceClients.clear();
   cfg = null; masterPassword = null; adminToken = null; sessionMw = null;
@@ -622,6 +630,7 @@ function publicState() {
     inbox: inboxPublic(),
     duels: duelPublic(),
     words: wordsPublic(),
+    croc: crocPublic(),
     pet: petPublic(),
     coop: coopPublic(),
     tg: tgPublic(),
@@ -1297,17 +1306,17 @@ function duelChallenge(a, bLogin, clsWord) {
   if (duel.pending.some(p => p.b.login === b.login || p.a.login === a.login)) return duelSay(`@${a.name}, хтось уже чекає на відповідь — зачекай хвилинку`);
   if (duel.pending.length >= 5) return;
   duel.lastBy.set(a.login, now);
-  const p = { a: { ...a, cls: duelLib.classOf(clsWord) }, b, at: now };
+  const p = { a: { ...a, cls: '' }, b, at: now };   // клас бійця завжди випадковий
   p.timer = setTimeout(() => { duel.pending = duel.pending.filter(x => x !== p); broadcastPanels(); duelSay(`⌛ @${b.name} не прийняв виклик від @${a.name}`); }, D.accept * 1000);
   duel.pending.push(p); broadcastPanels();
   broadcastOverlay('duelcall', { a: a.name, b: b.name, ac: a.color || '', bc: b.color || '', sec: D.accept });
-  duelSay(`⚔️ @${a.name}${p.a.cls ? ' (' + clsTxt(p.a.cls) + ')' : ''} викликає @${b.name} на дуель! Пиши !так (можна з класом: !так лучник) або !ні — ${D.accept} с`);
+  duelSay(`⚔️ @${a.name} викликає @${b.name} на дуель! Пиши !так або !ні — ${D.accept} с. Класи бійців випадуть самі 🎲`);
 }
 function duelAccept(b, clsWord) {
   const p = duel.pending.find(x => x.b.login === b.login);
   if (!p) return;
   clearTimeout(p.timer); duel.pending = duel.pending.filter(x => x !== p);
-  duelStart({ ...p.a, cls: p.a.cls || duelLib.randomClass(Math.random) }, { ...p.b, name: b.name || p.b.name, color: b.color || p.b.color, cls: duelLib.classOf(clsWord) || duelLib.randomClass(Math.random) }, 'chat');
+  duelStart({ ...p.a, cls: duelLib.randomClass(Math.random) }, { ...p.b, name: b.name || p.b.name, color: b.color || p.b.color, cls: duelLib.randomClass(Math.random) }, 'chat');
 }
 function duelStart(a, b, via) {
   if (duel.live || duel.queue.length) {
@@ -1359,7 +1368,7 @@ function onDuelChat(msg) {
   if (DUEL_RE.decline.test(t)) { const p = duel.pending.find(x => x.b.login === who.login); if (p) { clearTimeout(p.timer); duel.pending = duel.pending.filter(x => x !== p); broadcastPanels(); duelSay(`🏳️ @${who.name} відмовився від дуелі з @${p.a.name}`); } return true; }
   if (DUEL_RE.top.test(t)) { if (Date.now() - (duel.topAt || 0) > 30000) { duel.topAt = Date.now(); const top = duelTop(3); duelSay(top.length ? '🏆 ' + top.map((x, i) => `${i + 1}. ${x.name} — ${x.r} (${x.w}/${x.l})`).join(' · ') : '🏆 Ще ніхто не бився — !дуель @нік'); } return true; }
   if (DUEL_RE.me.test(t)) { const s = duelStats()[who.login]; duelSay(s ? `@${who.name}: рейтинг ${s.r}, перемог ${s.w}, поразок ${s.l}, найдовша серія ${s.best}` : `@${who.name}, ти ще не бився — !дуель @нік`); return true; }
-  if (DUEL_RE.help.test(t)) { if (Date.now() - (duel.helpAt || 0) > 60000) { duel.helpAt = Date.now(); duelSay('⚔️ !дуель @нік [клас] → !так [клас] / !ні. Класи: ' + Object.values(duelLib.CLASSES).map(c => c.icon + ' ' + c.name.toLowerCase()).join(', ') + '. !рейтинг, !мій'); } return true; }
+  if (DUEL_RE.help.test(t)) { if (Date.now() - (duel.helpAt || 0) > 60000) { duel.helpAt = Date.now(); duelSay('⚔️ !дуель @нік → !так / !ні. Клас бійця випадає сам: ' + Object.values(duelLib.CLASSES).map(c => c.icon + ' ' + c.name.toLowerCase()).join(', ') + '. !рейтинг, !мій'); } return true; }
   return false;
 }
 
@@ -1439,7 +1448,7 @@ function wgView(full) {
 function wordsPublic() {
   if (!cfg) return null;
   const W = cfg.words;
-  return { enabled: W.enabled, minutes: W.minutes, cooldown: W.cooldown, pos: W.pos, chat: W.chat, autoHint: W.autoHint, canChat: duelCanChat(),
+  return { enabled: W.enabled, minutes: W.minutes, cooldown: W.cooldown, pos: W.pos, chat: W.chat, autoHint: W.autoHint, chatStart: W.chatStart, chatGap: W.chatGap, canChat: duelCanChat(),
     live: wgView(true), top: Object.entries(W.stats).filter(([, s]) => s.w > 0).map(([login, s]) => ({ login, ...s })).sort((a, b) => b.w - a.w || b.g - a.g).slice(0, 10), extra: W.extra.length, extraList: W.extra, dict: wordsLib.WORDS.length };
 }
 const wordSay = text => (cfg.words.chat ? botSay(text) : Promise.resolve());
@@ -1476,6 +1485,7 @@ function wordHint() {
   return { ok: true };
 }
 function wordEnd(winner) {
+  wgLastEnd = Date.now();
   if (!wg) return;
   clearTimeout(wg.timer); clearTimeout(wg.hintT);
   const r = wg; wg = null;
@@ -1493,9 +1503,9 @@ function wordEnd(winner) {
     chatSystem({ ...chanBy() }, `🔤 ${winner.name} вгадав слово «${r.answer.toUpperCase()}»`, { kind: 'alert' });
   } else if (winner === null) wordSay(`⌛ Ніхто не вгадав. Слово було: «${r.answer.toUpperCase()}»`);
 }
-function wordStop() { if (!wg) return; clearTimeout(wg.timer); clearTimeout(wg.hintT); const a = wg.answer; wg = null; broadcastOverlay('wordend', { answer: a, winner: null, stopped: true }); broadcastPanels(); }
+function wordStop() { if (!wg) return; wgLastEnd = Date.now(); clearTimeout(wg.timer); clearTimeout(wg.hintT); const a = wg.answer; wg = null; broadcastOverlay('wordend', { answer: a, winner: null, stopped: true }); broadcastPanels(); }
 // повідомлення в чаті під час раунду: слово з 5 літер (або !с слово) — це спроба
-let wordTopAt = 0;
+let wordTopAt = 0, wgLastEnd = 0, wgChatInfoAt = 0;
 function onWordChat(msg) {
   if (!cfg.words.enabled) return false;
   const t = msg.text.trim();
@@ -1505,6 +1515,18 @@ function onWordChat(msg) {
       const top = Object.values(cfg.words.stats).filter(x => x.w).sort((a, b) => b.w - a.w).slice(0, 3);
       wordSay(top.length ? `🔤 Найкращі відгадувачі: ${top.map((x, i) => `${['🥇', '🥈', '🥉'][i]} ${x.name} (${x.w})`).join(' · ')}` : '🔤 Ще ніхто не вгадав жодного слова');
     }
+    return true;
+  }
+  // !слово без слова — запустити раунд з випадковим словом (хто може — у налаштуваннях)
+  if (/^!(?:слово|w)\s*$/i.test(t)) {
+    const W = cfg.words, name = msg.tags['display-name'] || msg.login, now = Date.now();
+    const badges = msg.tags.badges || '', isMod = msg.login === cfg.channel || /(^|,)(broadcaster|moderator)\//.test(badges);
+    const say = text => { if (now - wgChatInfoAt > 20000) { wgChatInfoAt = now; wordSay(text); } };
+    if (wg) { say(`🔤 Раунд уже йде — пиши слова з 5 літер! Ще ${Math.max(1, Math.ceil((wg.endsAt - now) / 60000))} хв`); return true; }
+    if (W.chatStart === 'off' || (W.chatStart === 'mods' && !isMod)) return true;
+    const wait = W.chatGap * 60000 - (now - wgLastEnd);
+    if (!isMod && wait > 0) { say(`🔤 Новий раунд можна буде запустити через ${Math.ceil(wait / 60000)} хв`); return true; }
+    try { wordStart({ login: msg.login, name }); } catch {}
     return true;
   }
   if (!wg) return false;
@@ -1528,6 +1550,105 @@ function onWordChat(msg) {
   return true;
 }
 
+// ═════ 🐊 «Крокодил»: соняшник показує загадку з емодзі, чат вгадує, що це (🌊🐟🎣 → рибалка) ═════
+let cg = null, cgLastEnd = 0, cgInfoAt = 0, cgTopAt = 0;
+const cgRecent = [];
+const crocSay = text => (cfg.croc.chat ? botSay(text) : Promise.resolve());
+const crocPool = () => (cfg.croc.ownOnly && cfg.croc.own.length ? cfg.croc.own : [...crocLib.DB, ...cfg.croc.own]);
+function cgView(full) {
+  if (!cg) return null;
+  return { emoji: cg.q.emoji, mask: crocLib.mask(cg.q.answers[0], cg.hint), hint: cg.hint, endsAt: cg.endsAt, startedAt: cg.startedAt, round: cg.round, rounds: cg.rounds, by: cg.by,
+    tries: cg.tries, mascot: cfg.croc.mascot && cfg.mascot.enabled, ...(full ? { answer: cg.q.answers[0], answers: cg.q.answers } : {}) };
+}
+function crocPublic() {
+  if (!cfg) return null;
+  const K = cfg.croc;
+  return { enabled: K.enabled, seconds: K.seconds, chat: K.chat, mascot: K.mascot, chatStart: K.chatStart, chatGap: K.chatGap, rounds: K.rounds, ownOnly: K.ownOnly, canChat: duelCanChat(),
+    own: K.own.map(x => `${x.emoji} = ${x.answers.join(' | ')}`).join('\n'), ownCount: K.own.length, dict: crocLib.DB.length, live: cgView(true),
+    top: Object.entries(K.stats).filter(([, s]) => s.w > 0).map(([login, s]) => ({ login, ...s })).sort((a, b) => b.w - a.w || b.at - a.at).slice(0, 10) };
+}
+function crocStart(by, opt = {}) {
+  if (cg) throw new UserError('Загадка вже на екрані — дочекайся кінця або зупини');
+  let q;
+  if (opt.emoji) {
+    q = crocLib.parseOwn(`${opt.emoji} = ${opt.answer || ''}`)[0];
+    if (!q) throw new UserError('Своя загадка: емодзі й відповідь (можна кілька через |)');
+  } else q = crocLib.pick(crocPool(), cgRecent);
+  cgRecent.push(q.emoji); if (cgRecent.length > 60) cgRecent.shift();
+  const now = Date.now(), round = opt.round || 1, rounds = opt.rounds || cfg.croc.rounds;
+  cg = { q, by: by.name || by.login, startedAt: now, endsAt: now + cfg.croc.seconds * 1000, hint: 0, tries: 0, round, rounds, custom: !!opt.emoji, last: new Map() };
+  cg.timer = setTimeout(() => crocEnd(null), cfg.croc.seconds * 1000);
+  cg.h1 = setTimeout(() => crocHint(true), cfg.croc.seconds * 400);
+  cg.h2 = setTimeout(() => crocHint(true), cfg.croc.seconds * 750);
+  broadcastOverlay('crocstart', cgView());
+  broadcastPanels();
+  crocSay(`🐊 Крокодил${rounds > 1 ? ` (${round}/${rounds})` : ''}! Що загадав соняшник: ${q.emoji} — пишіть відповідь у чат, ${cfg.croc.seconds} с`);
+  return { ok: true };
+}
+function crocHint(auto) {
+  if (!cg) { if (auto) return; throw new UserError('Зараз загадки немає'); }
+  if (cg.hint >= 2) { if (auto) return; throw new UserError('Більше підказок немає'); }
+  cg.hint++;
+  const mask = crocLib.mask(cg.q.answers[0], cg.hint);
+  broadcastOverlay('crochint', { mask, hint: cg.hint }); broadcastPanels();
+  crocSay(`💡 Підказка: ${mask}`);
+  return { ok: true };
+}
+function crocClear() { clearTimeout(cg.timer); clearTimeout(cg.h1); clearTimeout(cg.h2); }
+function crocEnd(winner) {
+  if (!cg) return;
+  crocClear();
+  const r = cg; cg = null; cgLastEnd = Date.now();
+  if (winner) {
+    const S = cfg.croc.stats, s = S[winner.login] || (S[winner.login] = { name: winner.name, w: 0 });
+    s.name = winner.name; s.w++; s.at = Date.now();
+    const keys = Object.keys(S); if (keys.length > 2000) keys.sort((a, b) => (S[a].at || 0) - (S[b].at || 0)).slice(0, keys.length - 2000).forEach(k => delete S[k]);
+    persistSoon();
+  }
+  const secs = Math.round((Date.now() - r.startedAt) / 1000), answer = r.q.answers[0];
+  broadcastOverlay('crocend', { emoji: r.q.emoji, answer, winner: winner ? { name: winner.name, color: winner.color || '' } : null, secs, tries: r.tries });
+  broadcastPanels();
+  if (winner) crocSay(`🏆 @${winner.name} вгадав: ${r.q.emoji} — це «${answer}»! Перемог: ${cfg.croc.stats[winner.login].w}`);
+  else crocSay(`⌛ Ніхто не вгадав. ${r.q.emoji} — це «${answer}»`);
+  // серія раундів: наступна загадка за кілька секунд
+  if (r.round < r.rounds && cfg.croc.enabled) cg_next = setTimeout(() => { cg_next = null; try { crocStart({ name: r.by }, { round: r.round + 1, rounds: r.rounds }); } catch {} }, 7000);
+}
+let cg_next = null;
+function crocStop() {
+  clearTimeout(cg_next); cg_next = null;
+  if (!cg) return;
+  crocClear(); const r = cg; cg = null; cgLastEnd = Date.now();
+  broadcastOverlay('crocend', { emoji: r.q.emoji, answer: r.q.answers[0], winner: null, stopped: true }); broadcastPanels();
+}
+function onCrocChat(msg) {
+  if (!cfg.croc.enabled) return false;
+  const t = msg.text.trim(), now = Date.now();
+  const name = msg.tags['display-name'] || msg.login;
+  if (/^!(?:крокодили|croctop)\s*$/i.test(t)) {
+    if (now - cgTopAt > 20000) {
+      cgTopAt = now;
+      const top = Object.values(cfg.croc.stats).filter(x => x.w).sort((a, b) => b.w - a.w).slice(0, 3);
+      crocSay(top.length ? `🐊 Найкращі відгадувачі: ${top.map((x, i) => `${['🥇', '🥈', '🥉'][i]} ${x.name} (${x.w})`).join(' · ')}` : '🐊 Ще ніхто не вгадав жодної загадки');
+    }
+    return true;
+  }
+  if (/^!(?:крокодил|croc|емодзі|емоджі)\s*$/i.test(t)) {
+    const K = cfg.croc, isMod = msg.login === cfg.channel || /(^|,)(broadcaster|moderator)\//.test(msg.tags.badges || '');
+    const say = text => { if (now - cgInfoAt > 20000) { cgInfoAt = now; crocSay(text); } };
+    if (cg) { say(`🐊 Загадка вже на екрані: ${cg.q.emoji} — пиши відповідь!`); return true; }
+    if (K.chatStart === 'off' || (K.chatStart === 'mods' && !isMod)) return true;
+    const wait = K.chatGap * 60000 - (now - cgLastEnd);
+    if (!isMod && wait > 0) { say(`🐊 Нову загадку можна буде попросити через ${Math.ceil(wait / 60000)} хв`); return true; }
+    try { crocStart({ login: msg.login, name }); } catch {}
+    return true;
+  }
+  if (!cg || t.startsWith('!') || t.length > 80) return false;
+  if (now - (cg.last.get(msg.login) || 0) < 1500) return false;   // анти-флуд: не частіше ніж раз на 1,5 с
+  cg.last.set(msg.login, now); cg.tries++;
+  if (crocLib.check(t, cg.q.answers)) { crocEnd({ login: msg.login, name, color: hexColor(msg.tags.color) || '' }); return true; }
+  return false;   // звичайне повідомлення — нехай іде далі (у чат, !drop тощо)
+}
+
 // ═════ 🐣 Тамагочі каналу: соняшник голодніє, нудьгує й втомлюється, а чат доглядає за ним командами ═════
 const petLib = require('./lib/pet');
 let petNapUntil = 0, petNapT = null, petLastTick = Date.now(), petComplainAt = 0, petChatAt = 0, petFunAt = 0, petFunGot = 0, petSentKey = '';
@@ -1537,12 +1658,12 @@ const petSay = text => (cfg.pet.chat ? botSay(text) : Promise.resolve());
 // чи тануть шкали зараз: за замовчуванням лише під час стріму (якщо статус стріму невідомий — коли прийом дропів увімкнено)
 const petTicking = () => cfg.pet.enabled && (!cfg.pet.liveOnly || (liveSt.checkedAt ? liveSt.live : state.enabled));
 function petTop(n = 10) {
-  return Object.entries(cfg.pet.stats).map(([login, s]) => ({ login, ...s, n: s.f + s.p + s.s })).filter(x => x.n > 0).sort((a, b) => b.n - a.n || b.at - a.at).slice(0, n);
+  return Object.entries(cfg.pet.stats).map(([login, s]) => ({ login, ...s, n: s.f + s.p + s.s + (s.c || 0) + (s.h || 0) + (s.w || 0) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n || b.at - a.at).slice(0, n);
 }
 function petView() {
   if (!cfg) return null;
   const P = cfg.pet, top = petTop(1)[0];
-  return { enabled: P.enabled, show: P.show, food: Math.round(P.food), fun: Math.round(P.fun), rest: Math.round(P.rest), sulk: P.sulk, nap: petNapping(), napUntil: petNapUntil,
+  return { enabled: P.enabled, show: P.show, food: Math.round(P.food), fun: Math.round(P.fun), rest: Math.round(P.rest), poop: P.poop || 0, sulk: P.sulk, nap: petNapping(), napUntil: petNapUntil,
     mood: petLib.mood(P), need: petLib.need(P), ticking: petTicking(), corner: cfg.mascot.corner, size: cfg.mascot.size, mascot: cfg.mascot.enabled, gardener: top ? top.name : '' };
 }
 function petPublic() {
@@ -1552,7 +1673,7 @@ function petPublic() {
 }
 // оверлею — лише коли щось помітно змінилось (шкали округлено до 1%)
 function petSync(force) {
-  const v = petView(), k = JSON.stringify([v.enabled, v.show, v.food, v.fun, v.rest, v.sulk, v.nap, v.corner, v.size, v.mascot]);
+  const v = petView(), k = JSON.stringify([v.enabled, v.show, v.food, v.fun, v.rest, v.poop, v.sulk, v.nap, v.corner, v.size, v.mascot]);
   if (!force && k === petSentKey) return;
   petSentKey = k; broadcastOverlay('pet', v);
 }
@@ -1582,6 +1703,7 @@ function petTick() {
   if (petNapping()) P.rest = petLib.clamp(P.rest + min * 6);   // поки спить — відпочиває
   P.at = now;
   if (!P.sulk && petLib.shouldSulk(P)) petSulk(true);
+  if (petLib.poopTick(P, now)) broadcastOverlay('petevent', { kind: 'poop', line: P.poop >= 2 ? 'Фу-у… тут вже ' + P.poop + ' купки 💩 Хтось !прибрати?' : 'Ой… 💩 Хтось !прибрати?' });
   // скаржиться, коли щось на межі (не частіше ніж раз на 8 хв)
   const nd = petLib.need(P);
   if (!P.sulk && nd && now - petComplainAt > 8 * 60000) {
@@ -1593,7 +1715,7 @@ function petTick() {
 }
 let petPanelT = null, petPanelKey = '';
 function petPanelsSoon() {   // панелям — не частіше, ніж змінюється кожні 5 %
-  const P = cfg.pet, k = [P.food, P.fun, P.rest].map(v => Math.floor(v / 5)).join(',') + P.sulk;
+  const P = cfg.pet, k = [P.food, P.fun, P.rest].map(v => Math.floor(v / 5)).join(',') + P.sulk + P.poop;
   if (k === petPanelKey) return; petPanelKey = k;
   clearTimeout(petPanelT); petPanelT = setTimeout(broadcastPanels, 400);
 }
@@ -1607,13 +1729,14 @@ function petCare(kind, who) {
   if (petNapping() && kind !== 'sleep') return { ok: false, why: 'nap' };
   const r = petLib.care(P, kind);
   if (!r.ok) {
-    if (r.why === 'full' || r.why === 'awake' || r.why === 'tired' || (kind === 'sleep' && petNapping())) {
-      const line = { full: kind === 'feed' ? 'Я вже наївся! 🫃' : 'Я вже награвся, дякую!', awake: 'Я зовсім не хочу спати!', tired: 'Я такий втомлений… краще !колискова' }[r.why] || 'Я вже сплю… ш-ш';
+    if (['full', 'awake', 'tired', 'clean', 'wet'].includes(r.why) || (kind === 'sleep' && petNapping())) {
+      const line = { full: kind === 'feed' ? 'Я вже наївся! 🫃' : kind === 'pet' ? 'Я й так щасливий! 💛' : 'Я вже награвся, дякую!', awake: 'Я зовсім не хочу спати!', tired: 'Я такий втомлений… краще !колискова', clean: 'Тут і так чисто ✨', wet: 'Я ще мокрий після поливу 💦' }[r.why] || 'Я вже сплю… ш-ш';
       broadcastOverlay('petevent', { kind: 'no', line, name: who.name, color: who.color || '' });
     }
     return r;
   }
   P.at = Date.now();
+  if (kind === 'feed') petLib.afterFeed(P, Date.now());
   if (kind === 'sleep') {
     petNapUntil = Date.now() + 30000; clearTimeout(petNapT);
     petNapT = setTimeout(() => { petNapUntil = 0; mascotSync(); petSync(true); broadcastOverlay('petevent', { kind: 'wake', line: 'Виспався! 🌞' }); broadcastPanels(); }, 30000);
@@ -1621,10 +1744,10 @@ function petCare(kind, who) {
   }
   if (who.login) {
     const S = P.stats, s = S[who.login] || (S[who.login] = { name: who.name, f: 0, p: 0, s: 0, at: 0 });
-    s.name = who.name; s[kind === 'feed' ? 'f' : kind === 'play' ? 'p' : 's']++; s.at = Date.now();
+    s.name = who.name; const sk = { feed: 'f', play: 'p', sleep: 's', clean: 'c', pet: 'h', water: 'w' }[kind]; s[sk] = (s[sk] || 0) + 1; s.at = Date.now();
     const keys = Object.keys(S); if (keys.length > 2000) keys.sort((a, b) => S[a].at - S[b].at).slice(0, keys.length - 2000).forEach(k => delete S[k]);
   }
-  broadcastOverlay('petevent', { kind, icon: r.icon, item: r.item, act: r.act || '', line: `${r.line}${kind === 'sleep' ? '' : ', ' + who.name}!`, name: who.name, color: who.color || '' });
+  broadcastOverlay('petevent', { kind, icon: r.icon, item: r.item, act: r.act || '', line: ['sleep', 'clean'].includes(kind) ? r.line : `${r.line.replace(/[!.…]$/, '')}, ${who.name}!`, name: who.name, color: who.color || '', poop: P.poop || 0 });
   if (P.sulk && petLib.canReturn(P)) petSulk(false);
   petSync(true); persistSoon(); broadcastPanels();
   return { ok: true, ...r };
@@ -1644,7 +1767,7 @@ function onPetChat(msg) {
   if (k === 'status') {
     if (now - petChatAt < 20000) return true; petChatAt = now;
     const P = cfg.pet, m = petLib.mood(P), top = petTop(3);
-    petSay(`🌻 ${m.face} Ситість ${Math.round(P.food)}% · Настрій ${Math.round(P.fun)}% · Сон ${Math.round(P.rest)}%${P.sulk ? ' · образився й сховався 🥺' : ''}${top.length ? ` · Найкращі садівники: ${top.map((x, i) => `${['🥇', '🥈', '🥉'][i]} ${x.name}`).join(' ')}` : ''} · Догляд: !нагодувати !погратись !колискова`);
+    petSay(`🌻 ${m.face} Ситість ${Math.round(P.food)}% · Настрій ${Math.round(P.fun)}% · Сон ${Math.round(P.rest)}%${P.poop ? ' · 💩×' + P.poop : ''}${P.sulk ? ' · образився й сховався 🥺' : ''}${top.length ? ` · Найкращі садівники: ${top.map((x, i) => `${['🥇', '🥈', '🥉'][i]} ${x.name}`).join(' ')}` : ''} · Догляд: !нагодувати !погратись !колискова !прибрати !погладити !полити`);
     return true;
   }
   if (now - (petLast.get(login) || 0) < cfg.pet.cooldown * 1000) return true;   // кулдаун на глядача — мовчки
@@ -2280,6 +2403,7 @@ async function onChatMessage(msg) {
   if (!cfg) return;
   if (onDuelChat(msg)) return;   // ⚔️ !дуель, !так, !рейтинг…
   if (onWordChat(msg)) return;   // 🔤 спроба в «Слові дня»
+  if (onCrocChat(msg)) return;   // 🐊 «Крокодил»: !крокодил і відгадки
   if (onPetChat(msg)) return;    // 🐣 !нагодувати, !погратись, !колискова, !маскот
   if (!cfg.chatCommands) return;
   const m = msg.text.trim().match(/^!(drop|dropskip)(?:\s+([\s\S]+))?$/i);
@@ -2406,20 +2530,49 @@ const MOD_SCOPES = ['user:write:chat', 'moderator:read:followers', 'moderator:ma
   'moderator:manage:announcements', 'moderator:manage:shoutouts', 'moderator:manage:shield_mode', 'moderator:manage:warnings'];
 const tchat = { msgs: [], room: {}, shield: null };
 const BADGE_KEYS = ['broadcaster', 'moderator', 'vip', 'subscriber', 'founder', 'partner', 'staff', 'artist-badge', 'turbo', 'premium'];
+function tchatMsg(t, login, raw) {
+  let text = raw, action = false;
+  const am = text.match(/^\u0001ACTION ([\s\S]*)\u0001$/); if (am) { text = am[1]; action = true; }
+  return {
+    id: t.id || rand(8), uid: t['user-id'] || '', login, name: t['display-name'] || login, color: hexColor(t.color) || '',
+    badges: String(t.badges || '').split(',').map(b => b.split('/')[0]).filter(b => BADGE_KEYS.includes(b)),
+    text: text.slice(0, 600), emotes: String(t.emotes || '').slice(0, 2000), ts: Number(t['tmi-sent-ts']) || Date.now(),
+    ...(action ? { action: true } : {}), ...(t['first-msg'] === '1' ? { first: true } : {}),
+    ...(t['reply-parent-msg-id'] ? { reply: { id: t['reply-parent-msg-id'], login: t['reply-parent-user-login'] || '', text: String(t['reply-parent-msg-body'] || '').slice(0, 140) } } : {}),
+  };
+}
+// 🕘 історія чату до запуску програми — як у звичайному чаті Twitch. Twitch сам її не віддає, тож беремо з відкритого
+// сервісу recent-messages.robotty.de (ним користуються Chatterino й інші клієнти). Ці повідомлення не запускають ігор і команд
+let tchatHistAt = 0, tchatHistCh = '', tchatHistP = null;
+function tchatHistory(force) {
+  const ch = cfg && cfg.channel; if (!ch) return Promise.resolve();
+  if (!force && tchatHistCh === ch && Date.now() - tchatHistAt < 10 * 60000) return tchatHistP || Promise.resolve();
+  tchatHistCh = ch; tchatHistAt = Date.now();
+  tchatHistP = (async () => {
+    const r = await fetch(`https://recent-messages.robotty.de/api/v2/recent-messages/${encodeURIComponent(ch)}?limit=150`, { headers: { 'User-Agent': 'ModDrop' }, signal: AbortSignal.timeout(6000) });
+    const j = await r.json().catch(() => ({}));
+    const old = [];
+    for (const line of j.messages || []) {
+      const p = require('./lib/chat').parsePrivmsg(String(line));
+      if (!p || p.channel !== ch) continue;
+      const m = tchatMsg(p.tags, p.login, p.text);
+      if (p.tags['rm-deleted'] === '1') m.del = true;
+      m.hist = true;
+      if (!tchat.msgs.some(x => x.id === m.id)) old.push(m);
+    }
+    if (!old.length) return;
+    tchat.msgs = [...old, ...tchat.msgs].sort((a, b) => a.ts - b.ts).slice(-250);
+    tchatSend({ history: true });   // панелі перечитають список
+  })().catch(e => { console.warn('🕘 історія чату:', e.message); });
+  return tchatHistP;
+}
 function tchatPush(m) { tchat.msgs.push(m); if (tchat.msgs.length > 250) tchat.msgs.splice(0, tchat.msgs.length - 250); }
 function tchatSend(data) { for (const res of panelClients.keys()) sse(res, 'tchat', data); }
 function onChatEvent(ev) {
   const t = ev.tags || {};
   if (ev.command === 'PRIVMSG') {
-    let text = ev.text, action = false;
-    const am = text.match(/^\u0001ACTION ([\s\S]*)\u0001$/); if (am) { text = am[1]; action = true; }
-    const m = {
-      id: t.id || rand(8), uid: t['user-id'] || '', login: ev.login, name: t['display-name'] || ev.login, color: hexColor(t.color) || '',
-      badges: String(t.badges || '').split(',').map(b => b.split('/')[0]).filter(b => BADGE_KEYS.includes(b)),
-      text: text.slice(0, 600), emotes: String(t.emotes || '').slice(0, 2000), ts: Number(t['tmi-sent-ts']) || Date.now(),
-      ...(action ? { action: true } : {}), ...(t['first-msg'] === '1' ? { first: true } : {}),
-      ...(t['reply-parent-msg-id'] ? { reply: { id: t['reply-parent-msg-id'], login: t['reply-parent-user-login'] || '', text: String(t['reply-parent-msg-body'] || '').slice(0, 140) } } : {}),
-    };
+    const m = tchatMsg(t, ev.login, ev.text);
+    if (tchat.msgs.some(x => x.id === m.id)) return;   // уже прийшло з історії
     tchatPush(m); tchatSend({ add: m });
     chatSpeedCheck(m.ts);
     const low = m.text.toLowerCase();
@@ -2616,8 +2769,8 @@ async function modActRaw(user, { action, msgId, uid, login, dur, reason }) {
   return { done: action, uid: id, dur: d };
 }
 
-app.get('/api/tchat', requireUser, (req, res) => res.json({ msgs: tchat.msgs.slice(-150), room: tchat.room, shield: tchat.shield, me: tchatMe(req.user.login), status: chat.status, channel: cfg.channel,
-  notes: cfg.modNotes, quick: cfg.quickReplies, flags: cfg.flagWords, log: cfg.modLog.slice(-60), reasons: cfg.banReasons, held: [...amHeld.values()], poll, pollTemplates: cfg.pollTemplates, canPoll: canPredict(req.user) }));
+app.get('/api/tchat', requireUser, async (req, res) => { await Promise.race([tchatHistory(), new Promise(r => setTimeout(r, 3500))]); res.json({ msgs: tchat.msgs.slice(-150), room: tchat.room, shield: tchat.shield, me: tchatMe(req.user.login), status: chat.status, channel: cfg.channel,
+  notes: cfg.modNotes, quick: cfg.quickReplies, flags: cfg.flagWords, log: cfg.modLog.slice(-60), reasons: cfg.banReasons, held: [...amHeld.values()], poll, pollTemplates: cfg.pollTemplates, canPoll: canPredict(req.user) }); });
 // 👤 картка глядача: вік акаунта, скільки фоловить, що писав і що з ним робили
 app.get('/api/tchat/user', requireUser, async (req, res) => {
   const login = String(req.query.login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 25);
@@ -3285,7 +3438,7 @@ app.post('/api/panic', requireUser, (req, res) => {
   state.current = null; state.queue = [];
   broadcastOverlay('hide', { reason: 'panic' });
   clearDrawings();                       // стирає малюнки + шле overlay drawclear
-  duelStop(); wordStop();
+  duelStop(); wordStop(); crocStop();
   broadcastOverlay('panic', { on: true });
   mascotSync(true);                      // маскот сховається (panic у mascotState)
   const by = byOf(req.user);
@@ -3557,7 +3710,7 @@ app.post('/api/duels/start', requireUser, (req, res) => {
     login = String(login || '').toLowerCase().replace(/^@/, '').trim();
     if (!/^[a-z0-9_]{3,25}$/.test(login)) throw new UserError('Нік Twitch: латиниця, цифри й _ (3–25 символів)');
     const i = chatterInfo(login, 600) || { login, name: login, color: '' };
-    return { ...i, cls: duelLib.CLASSES[cls] ? cls : duelLib.randomClass(Math.random) };
+    return { ...i, cls: duelLib.randomClass(Math.random) };
   };
   try {
     const A = pick(b.a, b.ca), B = pick(b.b, b.cb);
@@ -3653,6 +3806,28 @@ app.get('/coop/join', (req, res) => res.type('html').send(`<!doctype html><meta 
 <h2>🤝 Запрошення на спільний стрім</h2><p>Це запрошення для <b>стрімера-партнера</b>. Скопіюй це посилання повністю й встав у своїй панелі Mod Drop: <b>Налаштування дропу → 🤝 Спільний стрім → Приєднатися</b>.</p>
 <p style="opacity:.7">Запрошення діє 30 хвилин і спрацьовує один раз.</p></div>`));
 // 🔤 Слово дня: запуск / підказка / стоп (модери), налаштування (стрімер)
+app.post('/api/croc/start', requireUser, (req, res) => {
+  if (!cfg.croc.enabled) return res.status(400).json({ error: 'Гру вимкнено (Налаштування дропу → 🎮 Ігри чату)' });
+  const b = req.body || {};
+  try { res.json(crocStart(byOf(req.user), { emoji: String(b.emoji || '').trim(), answer: String(b.answer || '').trim(), rounds: b.rounds ? Math.min(10, Math.max(1, +b.rounds || 1)) : undefined })); }
+  catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
+});
+app.post('/api/croc/hint', requireUser, (req, res) => { try { res.json(crocHint()); } catch (e) { res.status(400).json({ error: e.message }); } });
+app.post('/api/croc/skip', requireUser, (req, res) => { if (cg) crocEnd(null); res.json({ ok: true }); });
+app.post('/api/croc/stop', requireUser, (req, res) => { crocStop(); res.json({ ok: true }); });
+app.post('/api/croc/settings', requireUser, (req, res) => {
+  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  const b = req.body || {}, K = cfg.croc;
+  if (typeof b.enabled === 'boolean') { K.enabled = b.enabled; if (!b.enabled) crocStop(); }
+  if (b.seconds != null) K.seconds = Math.min(300, Math.max(30, Math.round(+b.seconds || 90)));
+  if (b.rounds != null) K.rounds = Math.min(10, Math.max(1, Math.round(+b.rounds || 1)));
+  for (const k of ['chat', 'mascot', 'ownOnly']) if (typeof b[k] === 'boolean') K[k] = b[k];
+  if (['all', 'mods', 'off'].includes(b.chatStart)) K.chatStart = b.chatStart;
+  if (b.chatGap != null) K.chatGap = Math.min(30, Math.max(0, Math.round(+b.chatGap || 0)));
+  if (typeof b.own === 'string') K.own = crocLib.parseOwn(b.own);
+  if (b.resetStats === true) K.stats = {};
+  persistSoon(); broadcastPanels(); res.json({ ok: true, croc: crocPublic() });
+});
 app.post('/api/words/start', requireUser, (req, res) => {
   if (!cfg.words.enabled) return res.status(400).json({ error: 'Гру вимкнено (Налаштування дропу → 🎮 Ігри чату)' });
   try { res.json(wordStart(byOf(req.user), String((req.body || {}).word || '').trim())); } catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
@@ -3668,6 +3843,8 @@ app.post('/api/words/settings', requireUser, (req, res) => {
   if (['right', 'left'].includes(b.pos)) { W.pos = b.pos; broadcastOverlay('wordpos', { pos: W.pos }); }
   if (typeof b.chat === 'boolean') W.chat = b.chat;
   if (typeof b.autoHint === 'boolean') W.autoHint = b.autoHint;
+  if (['all', 'mods', 'off'].includes(b.chatStart)) W.chatStart = b.chatStart;
+  if (b.chatGap != null) W.chatGap = Math.min(60, Math.max(0, Math.round(+b.chatGap || 0)));
   if (typeof b.extra === 'string') W.extra = [...new Set(b.extra.split(/[\s,;]+/).map(wordsLib.norm).filter(wordsLib.isWord))].slice(0, 500);
   if (b.reset === true) W.stats = {};
   persistSoon(); broadcastPanels(); res.json({ ok: true, words: wordsPublic() });
@@ -3675,7 +3852,7 @@ app.post('/api/words/settings', requireUser, (req, res) => {
 // 🐣 Тамагочі: догляд з панелі (стрімер і модери), налаштування (стрімер / супер-модер)
 app.post('/api/pet/care', requireUser, (req, res) => {
   const kind = String((req.body || {}).kind || '');
-  if (!['feed', 'play', 'sleep'].includes(kind)) return res.status(400).json({ error: 'Невідома дія' });
+  if (!['feed', 'play', 'sleep', 'clean', 'pet', 'water'].includes(kind)) return res.status(400).json({ error: 'Невідома дія' });
   try { res.json(petCare(kind, { login: '', name: req.user.name || req.user.login, color: req.user.role === 'broadcaster' ? (cfg.broadcasterColor || '') : userColor(req.user.login) })); }
   catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
 });
@@ -4685,6 +4862,7 @@ app.get('/overlay/events', checkKey, (req, res) => {
   sse(res, 'mascot', mascotState());
   sse(res, 'lite', { mode: cfg.liteMode });
   if (wg) sse(res, 'wordsync', wgView()); else sse(res, 'wordpos', { pos: cfg.words.pos });
+  if (cg) sse(res, 'crocstart', cgView());
   sse(res, 'pet', petView());
   sse(res, 'field', fieldState());
   sse(res, 'goal', goalState());
@@ -4865,4 +5043,4 @@ process.on('SIGINT', async () => {
   try { dropLog.flush(); modChat.flush(); } catch {}
   await stopTunnel(); process.exit(0);
 });
-process.on('exit', () => { try { tunnel.proc && tunnel.proc.kill(); } catch {} });
+process.on('exit', () => { try { tunnel.proc && tunnel.proc.kill(); } catch {} try { stt.stopServer(); } catch {} });

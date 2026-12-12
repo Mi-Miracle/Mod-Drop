@@ -93,6 +93,7 @@
       <button class="btn qb" type="button" id="rpBtn" title="Показати повтор останніх секунд ефіру">⏪ <span>Повтор</span></button>
       <button class="btn qb" type="button" id="duelBtn" hidden title="Дуель глядачів унизу стріму">⚔️ <span>Дуель</span></button>
       <button class="btn qb" type="button" id="wordBtn" hidden title="Слово дня: чат разом вгадує слово з 5 літер">🔤 <span>Слово</span></button>
+      <button class="btn qb" type="button" id="crocBtn" hidden title="Крокодил: соняшник показує загадку з емодзі, чат вгадує">🐊 <span>Крокодил</span></button>
       <button class="btn qb" type="button" id="predBtn" hidden title="Прогноз Twitch на бали каналу">🎲 <span>Прогноз</span></button>
       <button class="btn qb" type="button" id="mascotTgl" hidden title="Показати / сховати маскота-соняшника на стрімі">🌻 <span>Маскот</span></button>
       <button class="btn qb" type="button" id="mascotBtn" hidden title="Маскот-соняшник скаже твій текст на стрімі">💬 <span>Сказати</span></button>
@@ -124,9 +125,9 @@
       <div class="pred-h">⚔️ <b>Дуель</b><span class="dim" id="duelSub"></span><span class="sp"></span><button class="btn ghost" type="button" id="duelStop" hidden>⏹ Зупинити</button><button class="btn ghost icon" type="button" id="duelX" title="Сховати">✕</button></div>
       <form id="duelForm" autocomplete="off" class="duel-form">
         <datalist id="duelDl"></datalist>
-        <div class="duel-side"><input class="input" id="duelA" list="duelDl" placeholder="нік першого" maxlength="25" required><select class="input" id="duelCa"></select></div>
+        <div class="duel-side"><input class="input" id="duelA" list="duelDl" placeholder="нік першого" maxlength="25" required></div>
         <div class="duel-vs">VS</div>
-        <div class="duel-side"><input class="input" id="duelB" list="duelDl" placeholder="нік другого" maxlength="25" required><select class="input" id="duelCb"></select></div>
+        <div class="duel-side"><input class="input" id="duelB" list="duelDl" placeholder="нік другого" maxlength="25" required></div>
         <div class="btns"><button class="btn ghost" type="button" id="duelRand" title="Двоє випадкових із тих, хто писав у чат за пів години">🎲 Випадкові з чату</button><button class="btn primary" type="submit">⚔️ У бій!</button></div>
       </form>
     </div>
@@ -141,6 +142,23 @@
         <input class="input" id="wordOwn" maxlength="5" placeholder="своє слово (необов'язково)" style="flex:1;min-width:160px">
         <button class="btn primary" type="submit">🔤 Почати раунд</button>
       </form>
+    </div>
+    <div class="glass predbox" id="crocBox" hidden>
+      <div class="pred-h">🐊 <b>Крокодил</b><span class="dim" id="crocSub"></span><span class="sp"></span><button class="btn ghost icon" type="button" id="crocX" title="Сховати">✕</button></div>
+      <div id="crocLive" hidden>
+        <div class="croc-emo" id="crocEmo"></div>
+        <div class="croc-mask" id="crocMask"></div>
+        <div class="word-ans">Відповідь: <b id="crocAns" class="word-hid" title="Натисни, щоб побачити">•••</b> <span class="dim">(глядачі не бачать)</span></div>
+        <div class="btns"><button class="btn ghost" type="button" id="crocHint">💡 Підказка</button><button class="btn ghost" type="button" id="crocSkip">⏭ Розкрити</button><button class="btn ghost" type="button" id="crocStop">⏹ Зупинити</button></div>
+      </div>
+      <div id="crocIdle">
+        <div class="btns" style="margin-bottom:8px"><button class="btn primary" type="button" id="crocRand">🎲 Випадкова загадка</button><button class="btn ghost" type="button" id="crocSeries">🔁 Серія з 5</button></div>
+        <form id="crocForm" autocomplete="off" class="pred-row">
+          <input class="input" id="crocEm" maxlength="40" placeholder="свої емодзі: 🌊🐟" style="width:130px">
+          <input class="input" id="crocAn" maxlength="120" placeholder="відповідь (варіанти через |)" style="flex:1;min-width:140px">
+          <button class="btn ghost" type="submit">🐊 Загадати</button>
+        </form>
+      </div>
     </div>
     <div class="glass predbox" id="predBox" hidden>
       <div class="pred-h">🎲 <b id="predTitle">Прогноз</b><span class="dim" id="predSub"></span><span class="sp"></span><button class="btn ghost icon" type="button" id="predX" title="Сховати">✕</button></div>
@@ -376,6 +394,13 @@
           <button class="btn danger" id="hideBtn" disabled>✕ Прибрати</button>
         </div>
 
+        <div class="glass card" id="chatBox">
+          <div class="card-title">🤫 Чат модерів <span id="chatUnread"></span><span class="sub">глядачі не бачать</span>
+            <button class="btn ghost" id="chatClear" hidden style="margin-left:auto;padding:5px 10px;font-size:12px">Очистити</button></div>
+          <div class="mchat" id="mchat"></div>
+          <form class="mform" id="mform" autocomplete="off"><textarea class="input" id="mtext" rows="1" maxlength="500" placeholder="Напиши модерам…" title="Enter — надіслати, Shift+Enter — новий рядок"></textarea><button class="btn sky" type="submit">➤</button></form>
+        </div>
+
         <div class="glass card reh" id="rehearseBox" hidden>
           <div class="card-title">🎭 Репетиція <span class="sub">тренуйся — на стрім не йде</span><button class="btn ghost" id="rehExit" style="margin-left:auto;padding:5px 10px;font-size:12px">Вийти</button></div>
           <iframe id="rehearseFrame" title="Репетиція"></iframe>
@@ -406,13 +431,6 @@
           <div class="qpaused" id="qPaused" hidden>⏸ Черга на паузі: нове чекає, поки стрімер не продовжить</div>
           <ul class="qlist" id="qList"></ul>
           <div class="qempty" id="qEmpty"><i class="ill-slot" data-ill="sleepy"></i>Порожньо. Якщо на екрані вже щось є, нове стане сюди й покажеться слідом.</div>
-        </div>
-
-        <div class="glass card" id="chatBox">
-          <div class="card-title">🤫 Чат модерів <span id="chatUnread"></span><span class="sub">глядачі не бачать</span>
-            <button class="btn ghost" id="chatClear" hidden style="margin-left:auto;padding:5px 10px;font-size:12px">Очистити</button></div>
-          <div class="mchat" id="mchat"></div>
-          <form class="mform" id="mform" autocomplete="off"><textarea class="input" id="mtext" rows="1" maxlength="500" placeholder="Напиши модерам…" title="Enter — надіслати, Shift+Enter — новий рядок"></textarea><button class="btn sky" type="submit">➤</button></form>
         </div>
 
         <div class="glass card appbox" id="appBox">
@@ -925,8 +943,8 @@
         <div class="row-switch"><div class="t"><b>💬 Відповідати в чат</b><span id="dcChatSt"></span></div><label class="switch"><input type="checkbox" id="dcChat"><span></span></label></div>
         <div class="section-h" style="margin-top:14px">Команди для глядачів</div>
         <table class="duel-cmds">
-          <tr><td>!дуель @нік [клас]</td><td>кинути виклик (клас — за бажанням)</td></tr>
-          <tr><td>!так [клас] · !ні</td><td>прийняти чи відмовитись</td></tr>
+          <tr><td>!дуель @нік</td><td>кинути виклик (клас бійця випадає сам)</td></tr>
+          <tr><td>!так · !ні</td><td>прийняти чи відмовитись</td></tr>
           <tr><td>!рейтинг · !мій</td><td>топ-3 і своя статистика</td></tr>
           <tr><td>!дуелі</td><td>підказка й список класів</td></tr>
         </table>
@@ -944,12 +962,32 @@
         <div class="row-switch"><div class="t"><b>📍 Де показувати</b><span>Колонка збоку стріму</span></div><select class="input" id="wcPos" style="width:auto"><option value="right">справа</option><option value="left">зліва</option></select></div>
         <div class="row-switch"><div class="t"><b>💡 Автопідказка</b><span>Посередині раунду відкрити одну літеру, якщо ніхто не підібрався</span></div><label class="switch"><input type="checkbox" id="wcAuto"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>💬 Писати в чат</b><span>Старт, підказки, переможець і відповідь на <code>!слова</code> (потрібен доступ до чату, як для дуелей)</span></div><label class="switch"><input type="checkbox" id="wcChat"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🎲 <code>!слово</code> у чаті</b><span>Хто може сам запустити раунд з випадковим словом</span></div><select class="input" id="wcStart" style="width:auto"><option value="all">усі глядачі</option><option value="mods">лише модери</option><option value="off">ніхто</option></select></div>
+        <div class="row-switch"><div class="t"><b>⏳ Пауза між раундами</b><span>Для глядачів після кінця раунду (модерам не діє)</span></div><select class="input" id="wcGap" style="width:auto"><option value="0">без паузи</option><option value="1">1 хв</option><option value="2">2 хв</option><option value="5">5 хв</option><option value="10">10 хв</option><option value="30">30 хв</option></select></div>
         <div class="section-h" style="margin-top:14px">Свої слова</div>
         <div class="hint" style="margin:0 0 6px"><span id="wcDict"></span>. Свої слова випадають приблизно в кожному третьому раунді.</div>
         <textarea class="input" id="wcExtra" rows="2" placeholder="через пробіл: мемні слова каналу, назви з ігор… лише 5 українських літер"></textarea>
         <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="wcExtraSave">💾 Зберегти слова</button></div>
         <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">🏆 Найкращі відгадувачі<span style="flex:1"></span><button class="btn ghost" type="button" id="wcReset" style="padding:6px 10px;font-size:12px">Обнулити</button></div>
         <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Вгадав</th><th>Спроб</th></tr></thead><tbody id="wcTop"></tbody></table>
+      </div>
+
+      <div class="glass card" id="crocCfgBox" data-group="duels">
+        <div class="card-title">🐊 Крокодил <span class="sub">емодзі-загадки від соняшника</span></div>
+        <div class="hint" style="margin:0 0 12px">Соняшник тримає табличку з емодзі, а чат вгадує, що загадано: 🌊🐟🎣 — рибалка, 🦁👑 — «Король Лев». Запускає модер кнопкою «🐊 Крокодил» або глядачі командою <code>!крокодил</code>. Відповідь зараховується, навіть якщо в ній дрібна одруківка чи зайві слова. Підказки з першими літерами відкриваються самі посеред раунду. Топ відгадувачів — <code>!крокодили</code>.</div>
+        <div class="row-switch"><div class="t"><b>Увімкнути гру</b><span>Кнопка «🐊 Крокодил» у модерів і команда <code>!крокодил</code></span></div><label class="switch"><input type="checkbox" id="ccOn"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>⏱ Час на загадку</b><span>Потім відповідь розкривається</span></div><select class="input" id="ccSec" style="width:auto"><option value="45">45 с</option><option value="60">1 хв</option><option value="90">1,5 хв</option><option value="120">2 хв</option><option value="180">3 хв</option></select></div>
+        <div class="row-switch"><div class="t"><b>🌻 Табличка в руках маскота</b><span>Якщо вимкнути або маскота немає — загадка зверху по центру</span></div><label class="switch"><input type="checkbox" id="ccMascot"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>💬 Писати в чат</b><span>Загадка, підказки й переможець (потрібен доступ до чату, як для дуелей)</span></div><label class="switch"><input type="checkbox" id="ccChat"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🎲 <code>!крокодил</code> у чаті</b><span>Хто може сам попросити загадку</span></div><select class="input" id="ccStart" style="width:auto"><option value="all">усі глядачі</option><option value="mods">лише модери</option><option value="off">ніхто</option></select></div>
+        <div class="row-switch"><div class="t"><b>⏳ Пауза між загадками</b><span>Для глядачів (модерам не діє)</span></div><select class="input" id="ccGap" style="width:auto"><option value="0">без паузи</option><option value="1">1 хв</option><option value="2">2 хв</option><option value="5">5 хв</option><option value="10">10 хв</option></select></div>
+        <div class="section-h" style="margin-top:14px">Свої загадки</div>
+        <div class="hint" style="margin:0 0 6px"><span id="ccDict"></span>. Кожна загадка — окремий рядок: <code>емодзі = відповідь | ще варіант</code></div>
+        <textarea class="input" id="ccOwn" rows="3" placeholder="🌻🎮 = мі міракл | стрім&#10;🍕🌙 = нічний дожор"></textarea>
+        <div class="row-switch"><div class="t"><b>Тільки мої загадки</b><span>Не брати вбудовану базу</span></div><label class="switch"><input type="checkbox" id="ccOwnOnly"><span></span></label></div>
+        <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="ccOwnSave">💾 Зберегти загадки</button></div>
+        <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">🏆 Найкращі відгадувачі<span style="flex:1"></span><button class="btn ghost" type="button" id="ccReset" style="padding:6px 10px;font-size:12px">Обнулити</button></div>
+        <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Вгадав</th></tr></thead><tbody id="ccTop"></tbody></table>
       </div>
 
       <div class="glass card" id="petCfgBox" data-group="duels">
@@ -964,7 +1002,7 @@
             <div class="pet-bar" data-k="rest"><span>🌙</span><div><i></i></div><b></b></div>
           </div>
           <div class="pet-st" id="pcSt"></div>
-          <div class="btns pet-btns"><button class="btn ghost" type="button" data-pet="feed">🍯 Нагодувати</button><button class="btn ghost" type="button" data-pet="play">⚽ Погратись</button><button class="btn ghost" type="button" data-pet="sleep">🌙 Вкласти спати</button><button class="btn ghost" type="button" id="pcRefill" title="Заповнити всі шкали до 100 %">✨ Усе на 100 %</button><button class="btn ghost" type="button" id="pcTest" title="Показати картку на оверлеї на кілька секунд">👁 Показати на стрімі</button></div>
+          <div class="btns pet-btns"><button class="btn ghost" type="button" data-pet="feed">🍯 Нагодувати</button><button class="btn ghost" type="button" data-pet="play">⚽ Погратись</button><button class="btn ghost" type="button" data-pet="sleep">🌙 Вкласти спати</button><button class="btn ghost" type="button" data-pet="clean">🧹 Прибрати</button><button class="btn ghost" type="button" data-pet="pet">💖 Погладити</button><button class="btn ghost" type="button" data-pet="water">💧 Полити</button><button class="btn ghost" type="button" id="pcRefill" title="Заповнити всі шкали до 100 %">✨ Усе на 100 %</button><button class="btn ghost" type="button" id="pcTest" title="Показати картку на оверлеї на кілька секунд">👁 Показати на стрімі</button></div>
         </div>
         <div class="row-switch"><div class="t"><b>⏳ Як швидко голодніє</b><span>На «звичайно» без догляду повна шкала спорожніє за 2–4 години</span></div><select class="input" id="pcSpeed" style="width:auto"><option value="slow">повільно</option><option value="normal">звичайно</option><option value="fast">швидко</option></select></div>
         <div class="row-switch"><div class="t"><b>📺 Тільки під час стріму</b><span>Поза ефіром шкали завмирають, і соняшник не голодує вночі</span></div><label class="switch"><input type="checkbox" id="pcLiveOnly"><span></span></label></div>
@@ -977,10 +1015,13 @@
           <tr><td>!нагодувати</td><td>🍯 ситість (мед, вареник, кавун…)</td></tr>
           <tr><td>!погратись</td><td>⚽ настрій (трохи втомлює)</td></tr>
           <tr><td>!колискова</td><td>🌙 сон: соняшник дрімає 30 с</td></tr>
+          <tr><td>!прибрати</td><td>🧹 прибрати за ним 💩 (після їжі він «залишає сюрпризи», а в бруді сумує)</td></tr>
+          <tr><td>!погладити</td><td>💖 обійми: трохи настрою й сердечка над маскотом</td></tr>
+          <tr><td>!полити</td><td>💧 полити соняшник: ситість і настрій (раз на 4 хв)</td></tr>
           <tr><td>!маскот</td><td>стан і найкращі садівники</td></tr>
         </table>
         <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">🌻 Найкращі садівники<span style="flex:1"></span><button class="btn ghost" type="button" id="pcReset" style="padding:6px 10px;font-size:12px">Обнулити</button></div>
-        <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Разів</th><th>🍯 / ⚽ / 🌙</th></tr></thead><tbody id="pcTop"></tbody></table>
+        <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Разів</th><th>🍯 / ⚽ / 🌙 / 🧹 / 💖 / 💧</th></tr></thead><tbody id="pcTop"></tbody></table>
       </div>
 
       <div class="glass card diagbox" id="diagBox" data-group="diag">

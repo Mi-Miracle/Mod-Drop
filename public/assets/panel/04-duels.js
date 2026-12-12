@@ -5,7 +5,6 @@
       const r = await api('/api/duels/chatters');
       duelChatters = r.list; duelCls = r.classes;
       $('duelDl').innerHTML = r.list.map(c => `<option value="${c.login}">${c.name !== c.login ? c.name : ''}</option>`).join('');
-      for (const id of ['duelCa', 'duelCb']) { const cur = $(id).value; $(id).innerHTML = `<option value="">🎲 ${tr('випадковий')}</option>` + Object.entries(r.classes).map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); $(id).value = cur; }
     } catch {}
   }
   function initDuels() {
@@ -20,7 +19,7 @@
     $('duelForm').onsubmit = e => {
       e.preventDefault();
       const b = $('duelForm').querySelector('[type=submit]'); b.disabled = true;
-      api('/api/duels/start', { json: { a: $('duelA').value, b: $('duelB').value, ca: $('duelCa').value, cb: $('duelCb').value } })
+      api('/api/duels/start', { json: { a: $('duelA').value, b: $('duelB').value } })
         .then(r => { toast(r.queued ? tr('⏳ Дуель у черзі') : tr('⚔️ Дуель почалась — дивись унизу стріму')); $('duelA').value = $('duelB').value = ''; })
         .catch(er => toast(er.message, true)).finally(() => { b.disabled = false; });
     };
