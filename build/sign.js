@@ -22,6 +22,7 @@ if (mode === 'code') {
   if (!cs.verify(m, sig, pub)) { console.error('::error::самоперевірка підпису не пройшла'); process.exit(1); }
   fs.mkdirSync(path.dirname(c), { recursive: true });
   fs.writeFileSync(c, JSON.stringify({ ...m, at: new Date().toISOString(), key: cs.fingerprint(pub), sig }, null, 1));
+  fs.writeFileSync(path.join(path.dirname(path.dirname(c)), 'pubkey.txt'), pub + '\n');   // відкритий ключ — для програм інших стрімерів
   console.log(`Підписано ${Object.keys(m.files).length} файлів версії ${version} (${sha.slice(0, 7)})`);
 } else if (mode === 'sums') {
   const text = fs.readFileSync(a, 'utf8');

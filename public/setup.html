@@ -162,7 +162,7 @@
     <div class="glass card" id="secBox">
       <div class="card-title">🔐 Безпека</div>
       <h3 class="sec-h">✍️ Підпис оновлень</h3>
-      <p class="hint" style="margin-top:0">Програма ставитиме тільки ті версії, які підписала збірка на GitHub твоїм <b>закритим ключем</b>. Ключ знаєш лише ти і секрет GitHub, тож підмінений архів, реліз чи «оновлення» від чужого не встановляться.</p>
+      <p class="hint" style="margin-top:0"><b>Якщо ти просто користуєшся Mod Drop — тут нічого робити не треба:</b> програма сама закріпить ключ автора й ставитиме тільки підписані ним версії. Кнопка нижче — лише для власника репозиторію.<br>Програма ставитиме тільки ті версії, які підписала збірка на GitHub <b>закритим ключем</b>. Ключ знаєш лише ти і секрет GitHub, тож підмінений архів, реліз чи «оновлення» від чужого не встановляться.</p>
       <div class="upd-state" id="signState">…</div>
       <div class="actions"><button class="btn primary" id="signNew">✍️ Створити ключ підпису</button><button class="btn" id="signCheck" hidden>🔄 Перевірити підпис</button><button class="btn ghost" id="signOff" hidden>Вимкнути</button></div>
       <div class="sign-steps" id="signSteps" hidden>
@@ -591,17 +591,17 @@ MDSecret.enhance();
     try {
       const s = await api('sign');
       const el = $('signState');
-      if (!s.key) { el.className = 'upd-state'; el.textContent = '⚪ Не налаштовано: оновлення перевіряються лише контрольними сумами'; }
-      else if (s.confirmed) { el.className = 'upd-state ok'; el.textContent = '✅ Увімкнено: ставлю лише підписані версії · ключ ' + s.fingerprint; }
+      if (!s.key) { el.className = 'upd-state'; el.textContent = '⚪ Ключа автора ще немає — програма візьме його з GitHub сама, щойно автор почне підписувати версії'; }
+      else if (s.confirmed) { el.className = 'upd-state ok'; el.textContent = '✅ Увімкнено: ставлю лише підписані версії · ключ ' + (s.from === 'github' ? 'автора ' : '') + s.fingerprint; }
       else { el.className = 'upd-state new'; el.textContent = '⏳ Ключ створено (' + s.fingerprint + '). Чекаю першу підписану версію з GitHub — до того оновлення ставляться як раніше'; }
-      $('signNew').textContent = s.key ? '🔄 Новий ключ підпису' : '✍️ Створити ключ підпису';
-      $('signNew').classList.toggle('primary', !s.key);
+      $('signNew').textContent = s.key && s.from === 'own' ? '🔄 Новий ключ підпису' : '👑 Я власник репозиторію: створити ключ';
+      $('signNew').classList.toggle('primary', false);
       $('signCheck').hidden = !s.key; $('signOff').hidden = !s.key;
       $('signEnvLink').href = s.repo + '/settings/environments';
     } catch {}
   }
   $('signNew').onclick = async () => {
-    if ($('signCheck').hidden === false && !confirm('Створити НОВИЙ ключ? Старий у GitHub треба буде замінити, інакше оновлення не ставитимуться.')) return;
+    if (!confirm('Ключ створює лише власник репозиторію на GitHub (той, хто випускає оновлення). Якщо ти просто користуєшся Mod Drop — нічого робити не треба: ключ автора програма візьме сама, а свій ключ зламає тобі оновлення.\n\nСтворити ключ?')) return;
     try { const r = await api('sign/new', {}); $('signSteps').hidden = false; $('signPriv').value = r.privateKey; $('signFp').textContent = r.fingerprint; $('signEnvLink').href = r.secretsUrl; loadSign(); }
     catch (e) { toast(e.message, true); }
   };

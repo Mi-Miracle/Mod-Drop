@@ -138,8 +138,8 @@ jobs:
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           for i in 1 2 3 4 5; do
             if git fetch -q --depth=1 origin signatures 2>/dev/null; then git checkout -q -B signatures FETCH_HEAD; else git checkout -q --orphan signatures; git rm -rq --cached . 2>/dev/null || true; fi
-            mkdir -p sigs && cp "/tmp/out/sigs/$GITHUB_SHA.json" sigs/
-            git add sigs && git commit -qm "✍️ ${GITHUB_SHA:0:7}" && git push -q origin signatures && exit 0
+            mkdir -p sigs && cp "/tmp/out/sigs/$GITHUB_SHA.json" sigs/ && cp /tmp/out/pubkey.txt pubkey.txt
+            git add sigs pubkey.txt && git commit -qm "✍️ ${GITHUB_SHA:0:7}" && git push -q origin signatures && exit 0
             sleep $((i * 3))
           done
           exit 1

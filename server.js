@@ -2032,16 +2032,17 @@ setup.post('/api/rekey', requireAdmin, async (req, res) => {
 // ✍️ Ключ підпису оновлень. Закритий показується ОДИН раз (його треба вставити в секрет GitHub) і ніде не зберігається
 setup.get('/api/sign', requireAdmin, (req, res) => {
   const st = updater.signState(__dirname);
-  res.json({ key: !!st.key, fingerprint: st.key ? require('./lib/codesign').fingerprint(st.key) : '', confirmed: st.confirmed, at: st.at, repo: updater.REPO_URL });
+  res.json({ from: st.from, key: !!st.key, fingerprint: st.key ? require('./lib/codesign').fingerprint(st.key) : '', confirmed: st.confirmed, at: st.at, repo: updater.REPO_URL });
 });
 setup.post('/api/sign/new', requireAdmin, (req, res) => {
   const cs = require('./lib/codesign'), k = cs.generate();
-  updater.setSignState(__dirname, { signKey: k.publicKey, signConfirmed: false, signKeyAt: Date.now() });
+  updater.setSignState(__dirname, { signKey: k.publicKey, signKeyFrom: 'own', signConfirmed: false, signKeyAt: Date.now() });
   console.log('✍️ Створено новий ключ підпису оновлень: ' + cs.fingerprint(k.publicKey));
   res.json({ ok: true, privateKey: k.privateKey, fingerprint: cs.fingerprint(k.publicKey), secretsUrl: updater.REPO_URL + '/settings/environments', repo: updater.REPO_URL });
 });
 setup.post('/api/sign/check', requireAdmin, async (req, res) => {
   try {
+    await updater.autoPin(__dirname);
     const remote = await updater.fetchRemote();
     const s = await updater.signatureFor(remote.sha, __dirname);
     if (s.state === 'ok') updater.setSignState(__dirname, { signConfirmed: true });
