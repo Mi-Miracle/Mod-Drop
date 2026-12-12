@@ -112,6 +112,16 @@
     }, 300);
   }
 
+  // 🧱 вбудований плеєр з дропу — в «пісочниці»: може грати відео, але не може перейти зі сторінки оверлею кудись,
+  // відкривати вікна без кліку, слати форми чи показувати діалоги. Посилання з дропу ніколи не виконується на нашому сайті.
+  const SANDBOX = 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox';
+  const EMBED_HOSTS = /^https:\/\/(www\.youtube\.com|clips\.twitch\.tv|player\.twitch\.tv|player\.vimeo\.com|streamable\.com|www\.tiktok\.com)\//;
+  function sandbox(f) {
+    f.setAttribute('sandbox', SANDBOX);
+    f.referrerPolicy = 'strict-origin-when-cross-origin';
+    const set = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src').set;
+    Object.defineProperty(f, 'src', { configurable: true, get: () => f.getAttribute('src') || '', set: v => { if (EMBED_HOSTS.test(String(v)) || v === 'about:blank') set.call(f, v); else console.warn('Mod Drop: заблоковано вбудовування', v); } });
+  }
   // URL iframe для сервісів без JS API
   function embedSrc(e, item, preview) {
     const muted = preview || item.muted;
@@ -376,7 +386,7 @@
           cleanups.push(() => { try { pl.destroy(); } catch {} });
         });
       } else {
-        const f = el('iframe'); f.allow = 'autoplay; encrypted-media; fullscreen'; f.src = embedSrc(e, item, preview);
+        const f = el('iframe'); f.allow = 'autoplay; encrypted-media; fullscreen'; sandbox(f); f.src = embedSrc(e, item, preview);
         box.appendChild(f);
       }
     }
@@ -415,7 +425,7 @@
       if (item.embed && item.embed.kind === 'youtube') {
         if (preview && reuse) slot(meta);
         else if (preview) {
-          const f = el('iframe'); f.allow = 'autoplay'; mediaNode = f; f.style.cssText = 'width:100%;height:120px;border:0;margin-top:14px;border-radius:10px';
+          const f = el('iframe'); f.allow = 'autoplay'; sandbox(f); mediaNode = f; f.style.cssText = 'width:100%;height:120px;border:0;margin-top:14px;border-radius:10px';
           f.src = `https://www.youtube.com/embed/${item.embed.id}?start=${item.embed.start || 0}${item.embed.end ? '&end=' + item.embed.end : ''}&controls=1&rel=0`;
           meta.appendChild(f);
         } else {

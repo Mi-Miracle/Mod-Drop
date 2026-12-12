@@ -30,10 +30,13 @@ async function autoUpdate() {
     const when = remote.date ? new Date(remote.date).toLocaleString('uk-UA') : '';
     console.log(`⬇️  Знайдено нову версію ${remote.sha.slice(0, 7)} (${when}): ${remote.message || ''}`);
     fs.mkdirSync(DATA, { recursive: true });
+    // ✍️ підпис версії (коли стрімер створив ключ): без правильного підпису не ставимо
+    const gate = updater.signGate ? await withTimeout(updater.signGate(remote.sha, __dirname), 15000, 'Підпис') : { ok: true };
+    if (!gate.ok) { console.log('⏭  ' + gate.reason); return; }
     const zip = path.join(DATA, 'update.zip');
     await withTimeout(updater.download(remote.sha, zip), 120000, 'Завантаження');
-    console.log('📦 Встановлюю…');
-    const { depsChanged } = updater.installFromZip(zip, __dirname, m => console.log('   ', m));
+    console.log('📦 Встановлюю…' + (gate.signed ? ' (підпис ✅)' : ''));
+    const { depsChanged } = updater.installFromZip(zip, __dirname, m => console.log('   ', m), gate.manifest || null);
     fs.rmSync(zip, { force: true });
     if (depsChanged) { console.log('📚 Оновлюю залежності (npm install)…'); await updater.npmInstall(__dirname); }
     fs.writeFileSync(path.join(__dirname, 'version.json'), JSON.stringify({ date: remote.date, sha: remote.sha, branch: remote.branch }, null, 2));

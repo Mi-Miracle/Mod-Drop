@@ -1,11 +1,11 @@
 {
   "name": "mod-drop",
-  "version": "3.30.1",
+  "version": "3.31.0",
   "description": "Модери кидають картинку/відео/текст/статтю — воно одразу з'являється на стрімі (OBS оверлей)",
   "main": "launcher.js",
   "scripts": {
     "start": "node launcher.js",
-    "test": "node test/check.js && node test/smoke.js",
+    "test": "node test/check.js && node test/smoke.js && node test/security.js",
     "check": "node test/check.js"
   },
   "engines": {

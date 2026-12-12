@@ -78,6 +78,24 @@
   const $ = id => document.getElementById(id);
   const qs = new URLSearchParams(location.search);
   const KEY = qs.get('key') || '';
+  // 🔒 ключі модерів (той самий формат, що в панелі); посилання з #mk=… додає ключ і в цей браузер (напр. док OBS)
+  const ub64u = x => { x = String(x || '').replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(x + '='.repeat((4 - x.length % 4) % 4)), c => c.charCodeAt(0)); };
+  const e2eKeys = () => { try { return JSON.parse(localStorage.getItem('md_e2e_keys') || '{}') || {}; } catch { return {}; } };
+  (async () => {
+    const mk = /#mk=([A-Za-z0-9_-]{40,50})/.exec(location.hash); if (!mk || !(window.crypto && crypto.subtle)) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('md-e2e-kid:' + mk[1]));
+    const kid = [...new Uint8Array(h)].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+    const o = e2eKeys(); o[kid] = mk[1]; try { localStorage.setItem('md_e2e_keys', JSON.stringify(o)); } catch {}
+  })();
+  async function e2eDec(e) {
+    try {
+      const raw = e2eKeys()[e.kid]; if (!raw || !(window.crypto && crypto.subtle)) return '';
+      const k = await crypto.subtle.importKey('raw', ub64u(raw), 'AES-GCM', false, ['decrypt']);
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ub64u(e.iv), additionalData: new TextEncoder().encode('md-chat:' + e.kid) }, k, ub64u(e.ct));
+      return String(JSON.parse(new TextDecoder().decode(pt)).t || '');
+    } catch { return ''; }
+  }
   if (qs.get('embed') === '1') document.body.classList.add('embed');
   let feed = [], cur = null, curId = null;
 
@@ -228,6 +246,16 @@
 
     // 🗣 чат модерів голосом (якщо стрімер увімкнув «Читати мені чат модерів»)
     let sayQ = Promise.resolve();
+    // 🔒 зашифроване повідомлення: розшифровуємо тут (ключ модерів у цьому браузері) і просимо лише голос
+    es.addEventListener('sayenc', async e => {
+      const d = JSON.parse(e.data);
+      const text = await e2eDec(d.enc); if (!text) return;
+      try {
+        const r = await fetch('/private/say?key=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: `${d.by.name}: ${text}` }) });
+        const j = await r.json(); if (!j.src) return;
+        sayQ = sayQ.then(() => new Promise(done => { const a = new Audio(j.src); if (a.setSinkId && $('sink').value) a.setSinkId($('sink').value).catch(() => {}); a.onended = a.onerror = () => done(); a.play().catch(er => { askGate(er); done(); }); setTimeout(done, 30000); }));
+      } catch {}
+    });
     es.addEventListener('say', e => {
       const d = JSON.parse(e.data);
       sayQ = sayQ.then(() => new Promise(done => {

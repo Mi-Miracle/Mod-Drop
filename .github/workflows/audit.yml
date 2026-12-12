@@ -1,0 +1,30 @@
+# 🧪 Щотижнева перевірка залежностей: шукає відомі вразливості в бібліотеках програми.
+# Якщо знайде серйозну — перевірка «падає» (GitHub напише власнику на пошту), а в програмі це видно в «Діагностиці».
+name: Перевірка залежностей
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [package.json, package-lock.json]
+permissions:
+  contents: read
+jobs:
+  audit:
+    name: 🧪 Вразливості в бібліотеках
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Встановлюю так само, як програма
+        run: npm ci --omit=dev --no-audit --no-fund --ignore-scripts
+      - name: npm audit (серйозні й критичні)
+        run: |
+          npm audit --omit=dev --json > audit.json || true
+          node -e "const a=require('./audit.json');const v=(a.metadata||{}).vulnerabilities||{};console.log('Знайдено:',JSON.stringify(v));if((v.high||0)+(v.critical||0)>0){console.log('::error::Є серйозні вразливості — оновлення запропонує Dependabot');process.exit(1)}"
+      - name: Підписи пакетів npm
+        run: npm audit signatures --omit=dev

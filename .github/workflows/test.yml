@@ -24,6 +24,8 @@ jobs:
         run: npm i --no-save --no-audit --no-fund playwright@1 && npx playwright install --with-deps chromium
       - name: Програма відкривається без помилок
         run: node test/smoke.js
+      - name: 🔐 Безпека (друге підтвердження, сейф, шифрування, CSP, зміна пароля, підпис)
+        run: TEST_FRESH=1 node test/security.js
 
   # 📦 ModDrop.exe: Node.js + запускач в одному файлі. Збирається на Windows після автотесту
   # і публікується в реліз vX.Y.Z разом з контрольними сумами. Програма бере звідти exe сама.
@@ -95,3 +97,66 @@ jobs:
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) { gh release upload $tag dist\ModDrop-exe.zip dist\ModDrop-npm.zip dist\ModDrop-win-x64.zip dist\SHA256SUMS.txt --clobber }
           else { gh release create $tag dist\ModDrop-exe.zip dist\ModDrop-npm.zip dist\ModDrop-win-x64.zip dist\SHA256SUMS.txt --title "Mod Drop $env:VERSION" --notes $notes --target $env:GITHUB_SHA --latest }
+      - name: Контрольні суми — на підпис
+        uses: actions/upload-artifact@v4
+        with:
+          name: sums
+          path: dist/SHA256SUMS.txt
+          retention-days: 3
+
+  # ✍️ Підпис: закритий ключ лежить лише в секреті MODDROP_SIGN_KEY (найкраще — в оточенні «signing»
+  # з обов'язковим підтвердженням власника). Програма ставить тільки версії з правильним підписом.
+  sign:
+    name: ✍️ Підпис версії
+    needs: [test, exe]
+    if: always() && needs.test.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: signing
+    concurrency: sign
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Підписую файли версії
+        env:
+          MODDROP_SIGN_KEY: ${{ secrets.MODDROP_SIGN_KEY }}
+        run: |
+          mkdir -p /tmp/src /tmp/out
+          git archive --format=tar HEAD | tar -x -C /tmp/src
+          node build/sign.js code /tmp/src "$GITHUB_SHA" "/tmp/out/sigs/$GITHUB_SHA.json"
+      - name: Публікую підпис у гілку signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f "/tmp/out/sigs/$GITHUB_SHA.json" ] || { echo "Підпису немає — пропускаю"; exit 0; }
+          mkdir /tmp/sigrepo && cd /tmp/sigrepo
+          git init -q && git config user.name "Mod Drop signer" && git config user.email "actions@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for i in 1 2 3 4 5; do
+            if git fetch -q --depth=1 origin signatures 2>/dev/null; then git checkout -q -B signatures FETCH_HEAD; else git checkout -q --orphan signatures; git rm -rq --cached . 2>/dev/null || true; fi
+            mkdir -p sigs && cp "/tmp/out/sigs/$GITHUB_SHA.json" sigs/
+            git add sigs && git commit -qm "✍️ ${GITHUB_SHA:0:7}" && git push -q origin signatures && exit 0
+            sleep $((i * 3))
+          done
+          exit 1
+      - name: Контрольні суми exe
+        if: needs.exe.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: sums
+          path: /tmp/sums
+      - name: Підписую контрольні суми релізу
+        if: needs.exe.result == 'success'
+        env:
+          MODDROP_SIGN_KEY: ${{ secrets.MODDROP_SIGN_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node build/sign.js sums /tmp/sums/SHA256SUMS.txt
+          [ -f /tmp/sums/SHA256SUMS.txt.sig ] || exit 0
+          V=$(node -p "require('./package.json').version")
+          gh release upload "v$V" /tmp/sums/SHA256SUMS.txt.sig --clobber
+

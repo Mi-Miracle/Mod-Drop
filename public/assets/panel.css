@@ -1022,3 +1022,29 @@
     .sv-tabs button { flex: 0 0 auto; }
     .tl-row { flex-wrap: wrap; } .tl-row .input { min-width: 0; flex-basis: 100%; }
   }
+
+  /* 🔐 безпека */
+  .login.tf form { display: grid; gap: 10px; margin: 14px 0 6px; text-align: left; }
+  .login.tf .tf-code { font: 800 26px/1 ui-monospace, Consolas, monospace; letter-spacing: .25em; text-align: center; padding: 14px; }
+  .login.tf #tfPasskey { width: 100%; margin-top: 8px; }
+  .login.tf #tfCancel { margin-top: 12px; }
+  .sec-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--line); }
+  .sec-row:first-of-type { border-top: 0; }
+  .sec-row .t { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }
+  .sec-row .t span { font-size: 12.5px; color: var(--mute); }
+  .sec-row code, .sec-steps code { font: 700 12.5px ui-monospace, Consolas, monospace; padding: 1px 6px; border-radius: 6px; background: var(--glass2); word-break: break-all; }
+  .sec-st { font-size: 12.5px; font-weight: 700; color: var(--green, #3aa655); }
+  .sec-setup { display: grid; grid-template-columns: 200px 1fr; gap: 16px; align-items: start; padding: 12px; margin: 0 0 8px; border-radius: 14px; background: var(--glass2); border: 1px solid var(--line); }
+  .sec-qr svg { width: 100%; height: auto; display: block; border-radius: 10px; background: #fffaf0; }
+  .sec-steps ol { margin: 0 0 10px; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; }
+  .sec-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+  .sec-list li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 8px 10px; border-radius: 12px; background: var(--glass2); border: 1px solid var(--line); font-size: 13.5px; }
+  .sec-list li .n { font-weight: 700; } .sec-list li .m { grid-column: 1; font-size: 12px; color: var(--mute); }
+  .sec-list li > .btn { grid-row: 1 / span 2; grid-column: 2; }
+  .sec-codes { margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: rgba(255,196,61,.14); border: 1px solid rgba(255,196,61,.5); }
+  .sec-codes pre { font: 800 16px/1.7 ui-monospace, Consolas, monospace; margin: 8px 0; columns: 2; }
+  .card.sec .btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .card.sec .btns .dim { font-size: 12.5px; }
+  .e2e-bar { display: grid; gap: 8px; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px; background: rgba(96,165,250,.12); border: 1px solid rgba(96,165,250,.45); font-size: 13px; }
+  .mmsg.enc .mt.locked { color: var(--mute); font-style: italic; }
+  @media (max-width: 640px) { .sec-setup { grid-template-columns: 1fr; } .sec-qr { max-width: 220px; margin: 0 auto; } .sec-codes pre { columns: 1; } }

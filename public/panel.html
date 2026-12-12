@@ -46,6 +46,25 @@
     </div>
   </section>
 
+  <!-- ═════ 🔐 Друге підтвердження стрімера ═════ -->
+  <section id="twofaView" hidden>
+    <div class="login-wrap">
+      <div class="glass login tf">
+        <div class="logo"><span class="flower">🌻</span> Mod Drop</div>
+        <h1>🔐 Підтверди, що це ти</h1>
+        <p>Twitch упізнав <b id="tfName"></b>. Панель стрімера відкрито не з твого ПК, тож потрібне друге підтвердження.</p>
+        <button class="btn primary big" type="button" id="tfPasskey" hidden>🔑 Увійти ключем доступу</button>
+        <form id="tfForm" autocomplete="off" hidden>
+          <label class="lbl" for="tfCode">Код з застосунку-автентифікатора <span class="dim">або резервний код</span></label>
+          <input class="input tf-code" id="tfCode" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="123 456" required>
+          <button class="btn primary big" type="submit">Підтвердити</button>
+        </form>
+        <div class="err" id="tfErr" hidden></div>
+        <button class="btn ghost" type="button" id="tfCancel">↩ Увійти іншим акаунтом</button>
+      </div>
+    </div>
+  </section>
+
   <!-- ═════ Сервіс не запущено ═════ -->
   <section id="lockedView" hidden>
     <div class="login-wrap">
@@ -53,7 +72,7 @@
         <div class="logo"><span class="flower">🌻</span> Mod Drop</div>
         <h1>Сервіс ще не запущено</h1>
         <p>Стрімер має відкрити програму на своєму комп'ютері і розблокувати її. Спробуй трохи пізніше.</p>
-        <button class="btn primary big" onclick="location.reload()">Оновити</button>
+        <button class="btn primary big" id="lockedReload">Оновити</button>
       </div>
     </div>
   </section>
@@ -395,8 +414,10 @@
         </div>
 
         <div class="glass card" id="chatBox">
-          <div class="card-title">🤫 Чат модерів <span id="chatUnread"></span><span class="sub">глядачі не бачать</span>
+          <div class="card-title">🤫 Чат модерів <span id="chatUnread"></span><span class="sub" id="chatSub">глядачі не бачать</span>
             <button class="btn ghost" id="chatClear" hidden style="margin-left:auto;padding:5px 10px;font-size:12px">Очистити</button></div>
+          <div class="e2e-bar" id="e2eBar" hidden><div>🔒 <b>Чат модерів зашифровано.</b> <span class="dim">Встав ключ модерів, який дав стрімер (або відкрий його посилання), щоб читати й писати.</span></div>
+            <form class="copyline" id="e2eForm" autocomplete="off"><input class="input" id="e2eKey" placeholder="ключ модерів або посилання з ним" data-secret="nocopy"><button class="btn primary" type="submit">Додати</button></form></div>
           <div class="mchat" id="mchat"></div>
           <form class="mform" id="mform" autocomplete="off"><textarea class="input" id="mtext" rows="1" maxlength="500" placeholder="Напиши модерам…" title="Enter — надіслати, Shift+Enter — новий рядок"></textarea><button class="btn sky" type="submit">➤</button></form>
         </div>
@@ -467,6 +488,7 @@
       <button type="button" data-g="coop">🤝 <span>Спільний стрім</span></button>
       <button type="button" data-g="zones">🎨 <span>Вигляд</span></button>
       <button type="button" data-g="keys">⌨️ <span>Кнопки й клавіші</span></button>
+      <button type="button" data-g="sec">🔐 <span>Безпека</span></button>
       <button type="button" data-g="log">📊 <span>Журнал</span></button>
       <button type="button" data-g="diag">🩺 <span>Діагностика</span></button>
     </nav>
@@ -1035,6 +1057,55 @@
           <div class="hint" style="margin:0 0 6px">Помилки зі сторінок модерів, оверлею й помічника. Якщо щось не працює, скопіюй звіт і скинь: тут видно, де саме зламалось.</div>
           <div id="ceList"></div>
         </div>
+      </div>
+
+      <!-- ═════ 🔐 Безпека (тільки стрімер) ═════ -->
+      <div class="glass card sec" id="secTfa" data-group="sec">
+        <div class="card-title">🔑 Друге підтвердження <span class="sub" id="secTfaSub"></span></div>
+        <div class="hint" style="margin:0 0 12px">Коли панель стрімера відкривають <b>не з цього ПК</b> (через тунель з телефона чи іншого компʼютера), після Twitch програма попросить ще код з застосунку-автентифікатора або ключ доступу з телефона. Тож навіть якщо хтось отримає твій Twitch, до ключів і налаштувань він не дістанеться.</div>
+        <div class="sec-row"><div class="t"><b>📱 Застосунок-автентифікатор</b><span>Google Authenticator, Microsoft Authenticator, 2FAS, Aegis, 1Password…</span></div><span class="sec-st" id="secTotpSt"></span>
+          <button class="btn primary" type="button" id="secTotpOn">Підключити</button><button class="btn ghost" type="button" id="secTotpOff" hidden>Вимкнути</button></div>
+        <div class="sec-setup" id="secTotpSetup" hidden>
+          <div class="sec-qr" id="secQr"></div>
+          <div class="sec-steps"><ol><li>Відкрий застосунок-автентифікатор і додай акаунт: <b>скануй QR-код</b>.</li>
+            <li>Не можеш сканувати (панель на тому ж телефоні)? Введи ключ вручну: <code id="secTotpKey"></code> <button class="btn ghost" type="button" id="secTotpCopy">📋</button>
+              <a class="btn ghost" id="secTotpLink" href="#">Відкрити в застосунку</a></li>
+            <li>Введи 6 цифр, які показує застосунок:</li></ol>
+            <form class="copyline" id="secTotpForm" autocomplete="off"><input class="input" id="secTotpCode" inputmode="numeric" maxlength="7" placeholder="123456" autocomplete="one-time-code"><button class="btn primary" type="submit">✅ Увімкнути</button><button class="btn ghost" type="button" id="secTotpCancel">Скасувати</button></form></div>
+        </div>
+        <div class="sec-row"><div class="t"><b>🔑 Ключі доступу (passkey)</b><span>Відбиток пальця чи Face ID на телефоні, Windows Hello, ключ безпеки. Працюють на адресі, де їх додали: <code id="secRp"></code></span></div>
+          <button class="btn" type="button" id="secPkAdd">➕ Додати ключ</button></div>
+        <ul class="sec-list" id="secPkList"></ul>
+        <div class="sec-row"><div class="t"><b>🧾 Резервні коди</b><span id="secRecTxt">Одноразові коди на випадок, якщо телефон загубився</span></div>
+          <button class="btn ghost" type="button" id="secRecNew">🔄 Нові коди</button></div>
+        <div class="sec-codes" id="secCodes" hidden><b>Збережи ці коди</b> (кожен спрацьовує один раз; їх показано лише зараз):<pre id="secCodesTxt"></pre>
+          <div class="btns"><button class="btn" type="button" id="secCodesCopy">📋 Копіювати</button><button class="btn ghost" type="button" id="secCodesHide">Я зберіг(ла)</button></div></div>
+      </div>
+
+      <div class="glass card sec" id="secDev" data-group="sec">
+        <div class="card-title">📱 Пристрої й входи стрімера</div>
+        <div class="row-switch"><div class="t"><b>✈️ Сповіщати в Telegram про вхід з нового пристрою</b><span id="secNotifyHint">Місто, браузер і кнопка «Це не я → вийти скрізь». Приходить у твій чат з ботом (той, що для автобекапу)</span></div><label class="switch"><input type="checkbox" id="secNotify"><span></span></label></div>
+        <ul class="sec-list sec-devs" id="secDevList"></ul>
+        <div class="btns"><button class="btn danger" type="button" id="secKillAll">🚫 Вийти скрізь</button><span class="dim">Усі входи стрімера (і цей теж) перестануть діяти. Модерів не зачепить.</span></div>
+      </div>
+
+      <div class="glass card sec" id="secE2e" data-group="sec">
+        <div class="card-title">🔒 Шифрування чату модерів <span class="sub" id="secE2eSub"></span></div>
+        <div class="hint" style="margin:0 0 12px">Повідомлення шифруються прямо в браузері, а на ПК зберігається лише шифр. Прочитати чат можна тільки з <b>ключем модерів</b>, а він є лише в браузерах модерів і в тебе. Скріни, повтори й системні повідомлення програми лишаються як були: їх захищає шифрування файлів нижче.</div>
+        <div id="secE2eOff"><button class="btn primary" type="button" id="secE2eOn">🔒 Увімкнути шифрування</button></div>
+        <div id="secE2eKeyBox" hidden>
+          <label class="lbl">Посилання з ключем для модерів: надішли їм <b>особисто</b> (не в чаті стріму). Ключ після <code>#</code> не потрапляє на сервер.</label>
+          <div class="copyline"><input class="input" id="secE2eLink" readonly data-secret><button class="btn primary" type="button" id="secE2eCopy">📋 Копіювати</button></div>
+          <div class="hint" id="secE2eNoKey" hidden>⚠️ У цьому браузері немає поточного ключа модерів: встав його в чаті модерів або створи новий.</div>
+          <div class="btns"><button class="btn" type="button" id="secE2eRotate">🔄 Новий ключ</button><button class="btn ghost" type="button" id="secE2eDisable">Вимкнути шифрування</button></div>
+        </div>
+      </div>
+
+      <div class="glass card sec" id="secFiles" data-group="sec">
+        <div class="card-title">🗄 Файли модерів на ПК</div>
+        <div class="hint" style="margin:0 0 12px">Картинки, відео, голосові й скріни, які модери кидають з ПК, лежать на диску <b>зашифрованими</b> (як ключі й журнал) і знищуються, коли мине час нижче. <b>Улюблене</b> й те, що зараз на екрані чи в черзі, не видаляються.</div>
+        <div class="row-switch"><div class="t"><b>Скільки зберігати</b><span id="secVaultSt"></span></div><select class="input" id="secHours" style="width:auto"></select></div>
+        <div class="hint" style="margin-top:12px">✍️ <b>Підпис оновлень</b> і 🔁 <b>зміна майстер-пароля</b> — на сторінці налаштувань на цьому ПК<span id="secSetupLink"></span>.</div>
       </div>
 
       <div class="glass card logbox" id="logBox" data-group="log">

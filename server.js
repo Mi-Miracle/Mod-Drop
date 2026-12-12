@@ -65,6 +65,7 @@ const RESTARTS = Number(process.env.MODDROP_RESTARTS) || 0;
 const rand = (n = 24) => crypto.randomBytes(n).toString('base64url');
 
 const DEFAULTS = () => ({
+  sec: null,   // 🔐 безпека: друге підтвердження, пристрої, ключ сейфа файлів, шифрування чату (див. sanitizeSec)
   channel: '',
   twitchClientId: '',
   twitchClientSecret: '',
@@ -370,7 +371,30 @@ function sanitizeConfig(input, base) {
     if (!c.users[l]) c.users[l] = { login: l, name: l, avatar: '', status: 'allow', twitchMod: false, source: 'manual', addedAt: Date.now() };
   }
   c.extraUsers = '';
+  c.sec = sanitizeSec(c.sec);
   return c;
+}
+// 🔐 безпека
+const FILE_HOURS = [1, 6, 24, 72, 168];
+function sanitizeSec(x) {
+  const s = x && typeof x === 'object' ? x : {};
+  const T = s.totp && typeof s.totp === 'object' ? s.totp : {};
+  const E = s.e2e && typeof s.e2e === 'object' ? s.e2e : {};
+  const kid = /^[0-9a-f]{16}$/.test(E.kid || '') ? E.kid : '';
+  return {
+    totp: { secret: /^[A-Z2-7]{16,64}$/.test(T.secret || '') ? T.secret : '', on: T.on === true && /^[A-Z2-7]{16,64}$/.test(T.secret || ''), last: Number.isFinite(+T.last) ? +T.last : -1, at: Number(T.at) || 0 },
+    passkeys: (Array.isArray(s.passkeys) ? s.passkeys : []).filter(k => k && typeof k.id === 'string' && k.jwk && typeof k.jwk === 'object').slice(0, 10)
+      .map(k => ({ id: k.id.slice(0, 400), jwk: k.jwk, alg: Number(k.alg) || -7, counter: Number(k.counter) || 0, rpId: String(k.rpId || '').slice(0, 200), name: String(k.name || 'Ключ').slice(0, 60), at: Number(k.at) || 0, used: Number(k.used) || 0 })),
+    recovery: (Array.isArray(s.recovery) ? s.recovery : []).filter(h => /^[0-9a-f]{64}$/.test(h || '')).slice(0, 10),
+    gen: Math.max(0, Math.round(Number(s.gen) || 0)),
+    devices: (Array.isArray(s.devices) ? s.devices : []).filter(d => d && /^[0-9a-f]{32}$/.test(d.id || '')).slice(-30)
+      .map(d => ({ id: d.id, ua: String(d.ua || '').slice(0, 80), place: String(d.place || '').slice(0, 80), how: String(d.how || '').slice(0, 30), first: Number(d.first) || 0, last: Number(d.last) || 0 })),
+    notifyNew: s.notifyNew !== false,
+    kill: (Array.isArray(s.kill) ? s.kill : []).filter(k => k && /^[0-9a-f]{64}$/.test(k.h || '') && Number(k.exp) > Date.now()).slice(-20).map(k => ({ h: k.h, exp: Number(k.exp) })),
+    fileKey: typeof s.fileKey === 'string' && Buffer.from(s.fileKey, 'base64').length === 32 ? s.fileKey : crypto.randomBytes(32).toString('base64'),
+    fileHours: FILE_HOURS.includes(Number(s.fileHours)) ? Number(s.fileHours) : 24,
+    e2e: { on: E.on === true && !!kid, kid, at: Number(E.at) || 0, by: String(E.by || '').replace(/[^a-z0-9_]/g, '').slice(0, 25) },
+  };
 }
 
 const STATUSES = ['default', 'allow', 'block'];
@@ -483,6 +507,7 @@ async function applyConfig(next, prev) {
     name: 'moddrop', keys: [cfg.sessionSecret], maxAge: 30 * 24 * 60 * 60 * 1000,   // 30 днів: застосунок на телефоні не викидає щодня
     sameSite: 'lax', httpOnly: true,
   });
+  vault.setKey(cfg.sec.fileKey);   // 🗄 сейф файлів
   if (!prev) { await dropLog.open(masterPassword); await modChat.open(masterPassword); }
   else if (dropLog.pw !== masterPassword) { dropLog.setPassword(masterPassword); modChat.setPassword(masterPassword); }
   if (push.ensureKeys(cfg) === 'new') persistSoon();
@@ -603,7 +628,7 @@ function lockService() {
   hotkeys.stop(); chat.stop(); evs.stop(); stt.stopServer(); dropLog.close(); modChat.close(); if (edb) edb.close();
   for (const c of privateClients) { try { c.end(); } catch {} } privateClients.clear();
   for (const c of voiceClients) { try { c.end(); } catch {} } voiceClients.clear();
-  cfg = null; masterPassword = null; adminToken = null; sessionMw = null;
+  cfg = null; masterPassword = null; adminToken = null; sessionMw = null; vault.setKey(null);
   tellLauncher({ type: 'lock' });
   state.current = null; state.queue = []; state.queuePaused = false; state.privateFeed = []; state.panic = false; clearDrawings();
   clearTimeout(persistTimer);
@@ -1817,6 +1842,45 @@ function setAdminCookie(res) {
 // сесії (активні тільки коли сервіс розблоковано)
 app.use((req, res, next) => (sessionMw ? sessionMw(req, res, next) : next()));
 
+// 🧱 Жорсткий захист сторінок (Content-Security-Policy): скрипти — лише з цього сервера (і YouTube-плеєр),
+// вбудовані скрипти — тільки з одноразовим ключем (nonce) цієї відповіді. Чужий скрипт, підкинутий будь-як, не виконається.
+const FRAME_SRC = 'https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv https://clips.twitch.tv https://www.twitch.tv https://player.vimeo.com https://streamable.com https://www.tiktok.com';
+function csp(nonce) {
+  return [
+    "default-src 'self'",
+    `script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''} https://www.youtube.com https://s.ytimg.com`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' data: blob: https:",
+    "connect-src 'self'",
+    `frame-src 'self' ${FRAME_SRC}`,
+    "worker-src 'self'", "manifest-src 'self'",
+    "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'self'",
+  ].join('; ');
+}
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', csp(''));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=()');
+  next();
+});
+const htmlFiles = new Map();   // кеш сторінок (перечитується, якщо файл змінився — після оновлення)
+function sendPage(res, file, extra = '') {
+  const f = path.join(__dirname, 'public', file);
+  let c = htmlFiles.get(f);
+  const m = fs.statSync(f).mtimeMs;
+  if (!c || c.m !== m) { c = { m, body: fs.readFileSync(f, 'utf8') }; htmlFiles.set(f, c); }
+  sendHtml(res, c.body.split('{{v}}').join(encodeURIComponent(APP_VERSION)), extra);
+}
+function sendHtml(res, html, extra = '') {
+  const nonce = crypto.randomBytes(16).toString('base64');
+  res.setHeader('Content-Security-Policy', csp(nonce));
+  if (extra) res.setHeader('Cache-Control', extra);
+  res.type('html').send(html.replace(/<script(?=[\s>])/g, `<script nonce="${nonce}"`));
+}
+
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 // ── застосунок (PWA) ──
 app.get('/manifest.webmanifest', (req, res) => { res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'manifest.webmanifest')); });
@@ -1848,7 +1912,7 @@ setup.use((req, res, next) => {
   if (req.method !== 'GET' && !sameOrigin(req)) return res.status(403).json({ error: 'Bad origin' });
   next();
 });
-setup.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'setup.html')));
+setup.get('/', (req, res) => sendPage(res, 'setup.html', 'no-cache'));
 
 setup.get('/api/status', (req, res) => {
   const authed = isAdmin(req);
@@ -1856,7 +1920,7 @@ setup.get('/api/status', (req, res) => {
     initialized: store.exists(), unlocked: !!cfg, authed, port: PORT,
     tunnel: { status: tunnel.status, url: tunnel.url, error: tunnel.error },
     urls: authed ? urls() : null,
-    config: authed ? cfg : null,
+    config: authed ? { ...cfg, sec: undefined } : null,
     defaults: !store.exists() ? DEFAULTS() : null,
   });
 });
@@ -1905,6 +1969,7 @@ const requireAdmin = (req, res, next) => (isAdmin(req) && cfg ? next() : res.sta
 
 setup.post('/api/save', requireAdmin, async (req, res) => {
   const { config, newPassword, currentPassword } = req.body || {};
+  if (config && typeof config === 'object') delete config.sec;   // 🔐 безпеку міняють тільки свої кнопки
   let pw = masterPassword;
   if (newPassword) {
     if (String(newPassword).length < 8) return res.status(400).json({ error: 'Новий пароль — мінімум 8 символів' });
@@ -1913,9 +1978,79 @@ setup.post('/api/save', requireAdmin, async (req, res) => {
   }
   const prev = cfg;
   const next = sanitizeConfig(config || {}, cfg);
+  if (pw !== masterPassword) { const r = await rotateKeys(pw, { base: next }); return res.json({ ok: true, rotated: r }); }
   await store.save(next, pw);
   masterPassword = pw;
   await applyConfig(next, prev);
+  res.json({ ok: true });
+});
+
+// 🔁 Новий майстер-пароль і нові ключі: налаштування, журнал і чат модерів (база й файли .enc), сейф файлів.
+// Старі копії під старим паролем (*.old) видаляються; свіжа копія — одразу в Telegram (якщо автобекап увімкнено).
+let rotating = false;
+async function rotateKeys(newPw, { base = cfg, logoutAll = false } = {}) {
+  if (rotating) throw new UserError('Перешифрування вже йде');
+  rotating = true;
+  const t0 = Date.now(), out = { files: 0, removed: [], logoutAll };
+  try {
+    const prev = cfg;
+    clearTimeout(persistTimer);
+    // 1) файли: новий ключ сейфа
+    const fileKey = crypto.randomBytes(32).toString('base64');
+    if (vault.on) { await vault.sweep(0); out.files = await vault.rekey(fileKey); }
+    const next = { ...base, sec: { ...base.sec, fileKey } };
+    if (logoutAll) { next.sessionSecret = rand(32); next.sec = { ...next.sec, gen: next.sec.gen + 1 }; }
+    // 2) налаштування — новим паролем (нова сіль і ключ scrypt)
+    await store.save(next, newPw);
+    // 3) база журналу й чату — повністю перешифрована, потім знімки .enc теж новим паролем
+    if (edb && edb.db) await edb.rekey(newPw);
+    masterPassword = newPw;
+    await applyConfig(next, prev);
+    await Promise.all([dropLog.exportEnc(), modChat.exportEnc()]);
+    // 4) прибираємо все, що лишилося під старим паролем
+    for (const f of fs.readdirSync(DATA_DIR)) {
+      if (/\.old$|^restore-check|\.tmp$/.test(f)) { try { fs.rmSync(path.join(DATA_DIR, f), { recursive: true, force: true }); out.removed.push(f); } catch {} }
+    }
+    vault.setKey(cfg.sec.fileKey);
+    if (logoutAll) for (const r of panelClients.keys()) { try { sse(r, 'kicked', { why: 'новий майстер-пароль' }); r.end(); } catch {} }
+    if (cfg.tg && cfg.tg.backup && cfg.tg.backup.on && cfg.tg.backup.chat && cfg.tg.token) tgSendBackup(true).then(() => console.log('🗄 Свіжа копія з новим паролем — у Telegram')).catch(e => console.warn('🗄', e.message));
+    out.ms = Date.now() - t0;
+    console.log(`🔁 Майстер-пароль змінено, усе перешифровано за ${out.ms} мс (файлів: ${out.files})`);
+    return out;
+  } finally { rotating = false; }
+}
+setup.post('/api/rekey', requireAdmin, async (req, res) => {
+  const b = req.body || {};
+  if (String(b.current || '') !== masterPassword) { await new Promise(r => setTimeout(r, 800)); return res.status(400).json({ error: 'Поточний пароль невірний' }); }
+  const np = String(b.next || '');
+  if (np.length < 8) return res.status(400).json({ error: 'Новий пароль — мінімум 8 символів' });
+  if (np === masterPassword) return res.status(400).json({ error: 'Новий пароль такий самий, як старий' });
+  try { res.json({ ok: true, ...(await rotateKeys(np, { logoutAll: !!b.logoutAll })) }); }
+  catch (e) { console.error('rekey:', e); res.status(500).json({ error: e.message }); }
+});
+
+// ✍️ Ключ підпису оновлень. Закритий показується ОДИН раз (його треба вставити в секрет GitHub) і ніде не зберігається
+setup.get('/api/sign', requireAdmin, (req, res) => {
+  const st = updater.signState(__dirname);
+  res.json({ key: !!st.key, fingerprint: st.key ? require('./lib/codesign').fingerprint(st.key) : '', confirmed: st.confirmed, at: st.at, repo: updater.REPO_URL });
+});
+setup.post('/api/sign/new', requireAdmin, (req, res) => {
+  const cs = require('./lib/codesign'), k = cs.generate();
+  updater.setSignState(__dirname, { signKey: k.publicKey, signConfirmed: false, signKeyAt: Date.now() });
+  console.log('✍️ Створено новий ключ підпису оновлень: ' + cs.fingerprint(k.publicKey));
+  res.json({ ok: true, privateKey: k.privateKey, fingerprint: cs.fingerprint(k.publicKey), secretsUrl: updater.REPO_URL + '/settings/environments', repo: updater.REPO_URL });
+});
+setup.post('/api/sign/check', requireAdmin, async (req, res) => {
+  try {
+    const remote = await updater.fetchRemote();
+    const s = await updater.signatureFor(remote.sha, __dirname);
+    if (s.state === 'ok') updater.setSignState(__dirname, { signConfirmed: true });
+    res.json({ state: s.state, error: s.error || '', sha: remote.sha.slice(0, 7), confirmed: updater.signState(__dirname).confirmed });
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
+setup.post('/api/sign/forget', requireAdmin, (req, res) => {
+  if ((req.body || {}).confirm !== 'ВИМКНУТИ') return res.status(400).json({ error: 'Потрібне підтвердження' });
+  updater.setSignState(__dirname, { signKey: '', signConfirmed: false, signKeyAt: 0 });
   res.json({ ok: true });
 });
 
@@ -1975,9 +2110,13 @@ setup.post('/api/update/apply', requireAdmin, async (req, res) => {
   res.json({ ok: true });
   try {
     const zip = path.join(DATA_DIR, 'update.zip');
+    upd.stage = 'Перевіряю підпис…';
+    const gate = await updater.signGate(upd.remote.sha, __dirname);
+    if (!gate.ok) throw new Error(gate.reason);
+    upd.stage = 'Завантажую з GitHub…';
     await updater.download(upd.remote.sha, zip);
     upd.stage = 'Встановлюю файли…';
-    const { depsChanged } = updater.installFromZip(zip, __dirname, m => console.log('🔄', m));
+    const { depsChanged } = updater.installFromZip(zip, __dirname, m => console.log('🔄', m), gate.manifest || null);
     fs.rmSync(zip, { force: true });
     if (depsChanged) { upd.stage = 'Встановлюю залежності (npm install)…'; await updater.npmInstall(__dirname); }
     fs.writeFileSync(path.join(__dirname, 'version.json'), JSON.stringify({ date: upd.remote.date, sha: upd.remote.sha, branch: upd.remote.branch }, null, 2));
@@ -2091,6 +2230,11 @@ async function checkUpdates() {
         else if (chk.state === 'pending') { upd.available = false; upd.note = '🧪 Нова версія ще проходить автотест (кілька хвилин) — перевір трохи згодом.'; }
       }
       if (upd.available) {
+        const gate = await updater.signGate(upd.remote.sha, __dirname);
+        upd.signed = !!gate.signed;
+        if (!gate.ok) { upd.available = false; upd.note = gate.reason; }
+      }
+      if (upd.available) {
         const [v, ch] = await Promise.all([updater.fetchVersion(upd.remote.sha), updater.fetchChanges(upd.local.sha, upd.remote.sha, upd.remote.branch)]);
         upd.remote.version = v; upd.changes = ch;
       } else upd.changes = [];
@@ -2194,7 +2338,16 @@ app.get('/auth/callback', async (req, res) => {
       try { const cr = await fetch('https://api.twitch.tv/helix/chat/color?user_id=' + me.id, { headers: H, signal: AbortSignal.timeout(4000) }); if (cr.ok) twitchColor = hexColor(((await cr.json()).data[0] || {}).color); } catch {}
       upsertUser(me.login, { id: me.id, name: me.display_name, avatar: me.profile_image_url, twitchMod, lastSeen: Date.now(), ...(twitchColor ? { twitchColor } : {}) });
     }
-    req.session.user = { id: me.id, login: me.login, name: me.display_name, avatar: me.profile_image_url, role };
+    const sessUser = { id: me.id, login: me.login, name: me.display_name, avatar: me.profile_image_url, role };
+    if (role === 'broadcaster' && needs2fa(req)) {
+      // 🔐 Twitch підтвердив, хто це, але в панель стрімера — тільки після другого підтвердження
+      req.session.user = null; req.session.pend = { user: sessUser, at: Date.now(), tries: 0 };
+      if (keepChat) { cfg.chatAuth[me.login] = { id: me.id, refresh: refresh_token, scopes: Array.isArray(grantedScopes) ? grantedScopes : [] }; userTok.set(me.login, { token: access_token, exp: Date.now() + 3 * 60 * 60 * 1000 }); persistSoon(); }
+      console.log(`🔐 Вхід стрімера ${me.login}: чекаю на друге підтвердження`);
+      return res.redirect('/?twofa=1');
+    }
+    if (role === 'broadcaster') streamerIn(req, res, sessUser, 'Twitch');
+    else req.session.user = sessUser;
     console.log(`✅ Вхід: ${me.login} (${role})`);
     if (keepChat) {
       cfg.chatAuth[me.login] = { id: me.id, refresh: refresh_token, scopes: Array.isArray(grantedScopes) ? grantedScopes : [] };
@@ -2297,7 +2450,7 @@ async function appHeaders() {
 app.get('/auth/local', (req, res) => {
   if (!cfg || !isLocal(req)) return res.redirect('/');
   const login = cfg.channel || 'streamer';
-  req.session.user = { id: 'local', login, name: login, avatar: '', role: 'broadcaster' };
+  streamerIn(req, res, { id: 'local', login, name: login, avatar: '', role: 'broadcaster' }, 'цей ПК');
   res.redirect('/');
 });
 // DEV-вхід (для тесту, вмикається в налаштуваннях)
@@ -2315,7 +2468,7 @@ app.get('/auth/dev', (req, res) => {
     if (!accessRole(login, true)) return res.redirect('/?err=' + encodeURIComponent('Доступ закрито'));
     upsertUser(login, { twitchMod: true, source: (cfg.users[login] || {}).source || 'dev', lastSeen: Date.now() });
   }
-  req.session.user = { id: 'dev-' + login, login, name: login, avatar: '', role: login === cfg.channel ? 'broadcaster' : 'mod' };
+  req.session.user = { id: 'dev-' + login, login, name: login, avatar: '', role: login === cfg.channel ? 'broadcaster' : 'mod', gen: cfg.sec.gen };
   res.redirect('/');
 });
 app.post('/auth/logout', (req, res) => { if (req.session) req.session = null; res.json({ ok: true }); });
@@ -2324,6 +2477,8 @@ function requireUser(req, res, next) {
   if (!cfg) return res.status(503).json({ error: 'Сервіс ще не запущено' });
   const u = req.session && req.session.user;
   if (!u) return res.status(401).json({ error: 'Потрібно увійти' });
+  // 🔐 «вийти скрізь» / нове друге підтвердження: старі входи стрімера більше не діють
+  if (u.role === 'broadcaster' && (u.gen || 0) !== cfg.sec.gen) { req.session = null; return res.status(401).json({ error: 'Сесію завершено — увійди знову' }); }
   // доступ можуть забрати будь-коли — перевіряємо на кожному запиті
   if (u.role !== 'broadcaster' && !accessRole(u.login, false)) {
     req.session = null;
@@ -2482,14 +2637,7 @@ function makeUpload() {
     fileFilter: (req, file, cb) => (MIME_EXT[file.mimetype] ? cb(null, true) : cb(new UserError('Такий формат не підтримується'))),
   }).single('file');
 }
-app.use('/media', express.static(UPLOAD_DIR, {
-  maxAge: '1h',
-  setHeaders: (res, p) => {
-    const m = EXT_MIME[path.extname(p)]; if (m) res.setHeader('Content-Type', m);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-  },
-}));
+// /media віддає блок «🔐 Безпека» (сейф файлів)
 
 // ═════════════════════ API панелі ═════════════════════
 app.get('/api/me', (req, res) => {
@@ -2497,8 +2645,9 @@ app.get('/api/me', (req, res) => {
   if (!cfg) return res.json({ ready: false, isLocal: local });
   let u = (req.session && req.session.user) || null;
   if (u && u.role !== 'broadcaster' && !accessRole(u.login, false)) { req.session = null; u = null; }
+  if (u && u.role === 'broadcaster' && (u.gen || 0) !== cfg.sec.gen) { req.session = null; u = null; }
   res.json({
-    ready: true, isLocal: local, user: u, channel: cfg.channel, devLogin: cfg.devLogin,
+    ready: true, isLocal: local, user: u, twofa: !u && !!pending(req), channel: cfg.channel, devLogin: cfg.devLogin,
     twitchReady: !!(cfg.twitchClientId && cfg.twitchClientSecret),
     urls: u && u.role === 'broadcaster' ? urls() : null,
     maxUploadMb: cfg.maxUploadMb, defaultDuration: cfg.defaultDuration,
@@ -2507,6 +2656,8 @@ app.get('/api/me', (req, res) => {
     version: APP_VERSION,
     myColor: u ? (u.role === 'broadcaster' ? { color: cfg.broadcasterColor || '', twitchColor: '' } : { color: (cfg.users[u.login] || {}).color || '', twitchColor: (cfg.users[u.login] || {}).twitchColor || '' }) : null,
     super: !!(u && u.role === 'mod' && isSuper(u.login)),
+    e2e: u ? { on: cfg.sec.e2e.on, kid: cfg.sec.e2e.kid } : null,
+    secAlert: !!(u && u.role === 'broadcaster' && !has2fa()),
   });
 });
 
@@ -3154,6 +3305,7 @@ app.post('/api/show', requireUser, (req, res) => {
       if (err) throw new UserError(err.code === 'LIMIT_FILE_SIZE' ? `Файл завеликий (макс. ${cfg.maxUploadMb} МБ)` : err.message);
       canSend(req.user);
       const item = await buildItem(req);
+      if (req.file) vault.seal(req.file.filename).catch(e => console.warn('🗄 сейф:', e.message));   // файл одразу в сейф
       const via = (req.body || {}).via === 'template' ? 'template' : 'panel';
       if (isReh(req)) { rehearsalShow(item); const out = { ok: true, item, rehearsal: true }; resolveOnce(out); return res.json(out); }
       const queued = submit(item, req.user, via, nowFlag(req));
@@ -4281,6 +4433,18 @@ async function diagnose() {
   if (upd.failed && Date.now() - upd.failed.at < 7 * 864e5) add('app', 'Відкат оновлення', 'warn', `${new Date(upd.failed.at).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' })}: версія ${upd.failed.version ? 'v' + upd.failed.version : String(upd.failed.sha).slice(0, 7)} не запустилась (${upd.failed.reason}), повернуто попередню`, 'Скинь цей звіт — розберемось, що зламалось');
   { const os = overlayStatus(); if (os.count) add('stream', 'Легкий режим оверлею', os.lite ? 'warn' : 'ok', os.lite ? 'увімкнено' + (os.liteWhy ? ': ' + os.liteWhy : '') : cfg.liteMode === 'off' ? 'вимкнено в налаштуваннях' : 'не потрібен — OBS встигає', os.lite && cfg.liteMode === 'auto' ? 'OBS пропускав кадри; частинки й тіні вимкнено, щоб не гальмувати гру' : ''); }
   add('app', 'Node.js', Number(process.versions.node.split('.')[0]) >= 22 ? 'ok' : 'warn', `${process.version} · ${process.platform}`, Number(process.versions.node.split('.')[0]) >= 22 ? '' : 'Для OBS WebSocket потрібен Node.js 22 або новіший');
+  // 🔐 безпека одним поглядом
+  { const S = cfg.sec, sg = updater.signState(__dirname);
+    add('app', 'Друге підтвердження', has2fa() ? 'ok' : 'warn', has2fa() ? [S.totp.on && 'автентифікатор', S.passkeys.length && `ключів доступу: ${S.passkeys.length}`].filter(Boolean).join(' · ') + ` · резервних кодів: ${S.recovery.length}` : 'вимкнено — для входу стрімера вистачає Twitch', has2fa() ? '' : 'Налаштування дропу → 🔐 Безпека');
+    add('app', 'Сейф файлів', vault.on ? 'ok' : 'warn', vault.on ? `файли модерів зашифровані · зберігаються ${S.fileHours < 24 ? S.fileHours + ' год' : S.fileHours / 24 + ' доб.'}` : 'не готовий');
+    add('app', 'Шифрування чату модерів', S.e2e.on ? 'ok' : 'info', S.e2e.on ? 'увімкнено (наскрізне)' : 'вимкнено');
+    add('app', 'Підпис оновлень', sg.key ? (sg.confirmed ? 'ok' : 'warn') : 'info', sg.key ? (sg.confirmed ? 'ставлю тільки підписані версії' : 'ключ є, чекаю першу підписану версію') : 'не налаштовано', sg.key ? '' : 'Сторінка налаштувань → 🔐 Безпека');
+    try {
+      const r = await fetch(`https://api.github.com/repos/${updater.OWNER}/${updater.REPO}/actions/workflows/audit.yml/runs?per_page=1&branch=main`, { headers: { 'User-Agent': 'ModDrop', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(6000) });
+      const run = r.ok ? ((await r.json()).workflow_runs || [])[0] : null;
+      if (run) add('app', 'Перевірка бібліотек (щотижня)', run.conclusion === 'success' ? 'ok' : run.conclusion === 'failure' ? 'warn' : 'info', `${new Date(run.created_at).toLocaleDateString('uk-UA')}: ${run.conclusion === 'success' ? 'відомих вразливостей немає' : run.conclusion === 'failure' ? 'є вразливість — оновлення запропонує Dependabot' : 'йде перевірка'}`);
+    } catch {}
+  }
   add('app', 'Працює без перерви', 'ok', fmtDur(process.uptime()) + ` · пам'ять ${fmtBytes(process.memoryUsage().rss)}`);
   add('app', 'Автоперезапуск', process.send ? 'ok' : 'warn', process.send ? (RESTARTS ? `після збою перезапускалась ${RESTARTS} раз(и)` : 'увімкнено') : 'вимкнено', process.send ? '' : 'Запускай програму через start.bat (або перезапусти її після оновлення)');
   const cr = readCrashes(3);
@@ -4479,18 +4643,346 @@ app.post('/api/ptt/:sid/end', requireUser, (req, res) => {
   res.json({ ok: true });
 });
 
+// ═════════════════════ 🔐 Безпека ═════════════════════
+// • друге підтвердження стрімера (автентифікатор / passkey / резервний код), коли панель відкрито не з цього ПК
+// • пристрої стрімера, сповіщення в Telegram про вхід з нового пристрою, «вийти скрізь»
+// • сейф для файлів у uploads/ і час їх зберігання
+// • наскрізне шифрування чату модерів (сервер зберігає тільки шифр і відбиток ключа)
+const twofa = require('./lib/twofa');
+const sha256 = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+const needs2fa = req => !isLocal(req) && !!(cfg.sec.totp.on || cfg.sec.passkeys.length);
+const has2fa = () => !!(cfg && (cfg.sec.totp.on || cfg.sec.passkeys.length));
+const isHttps = req => String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+
+// 📱 пристрій: окремий довгий cookie (не сесія) — так видно «новий пристрій», навіть якщо вийшли й увійшли знову
+function deviceId(req, res) {
+  let id = cookies(req).md_dev || '';
+  if (!/^[A-Za-z0-9_-]{24,64}$/.test(id)) {
+    id = rand(24);
+    res.append('Set-Cookie', `md_dev=${id}; Path=/; Max-Age=${400 * 86400}; HttpOnly; SameSite=Lax${isHttps(req) ? '; Secure' : ''}`);
+  }
+  return sha256('md-dev:' + id).slice(0, 32);
+}
+function uaLabel(ua) {
+  ua = String(ua || '');
+  const b = /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox\//.test(ua) ? 'Firefox' : /OBS\//.test(ua) ? 'OBS' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'браузер';
+  const o = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+  return b + (o ? ' на ' + o : '');
+}
+function clientIp(req) {
+  if (isLocal(req)) return '';
+  const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return (xf || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+}
+async function ipPlace(ip) {
+  if (!ip || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1|fc|fd|fe80)/i.test(ip)) return ip ? 'локальна мережа' : '';
+  try {
+    const r = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}?lang=ru&fields=success,city,country`, { signal: AbortSignal.timeout(4000) });
+    const j = await r.json();
+    return j && j.success !== false ? [j.city, j.country].filter(Boolean).join(', ') : '';
+  } catch { return ''; }
+}
+const escHtml = t => String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// стрімер увійшов: запам'ятовуємо пристрій і, якщо він новий, пишемо в Telegram з кнопкою «Це не я → вийти скрізь»
+function streamerIn(req, res, user, how) {
+  user.gen = cfg.sec.gen;
+  req.session.user = user; req.session.pend = null;
+  const id = deviceId(req, res), now = Date.now();
+  const ua = uaLabel(req.headers['user-agent']), local = isLocal(req);
+  const known = cfg.sec.devices.find(d => d.id === id);
+  if (known) { known.last = now; known.ua = ua; persistSoon(); return; }
+  const dev = { id, ua, place: '', how, first: now, last: now };
+  cfg.sec.devices.push(dev); cfg.sec.devices = cfg.sec.devices.slice(-30); persistSoon();
+  if (local || !cfg.sec.notifyNew) return;
+  const ip = clientIp(req);
+  ipPlace(ip).then(async place => {
+    dev.place = place; persistSoon(); broadcastPanels();
+    const B = cfg.tg && cfg.tg.backup;
+    if (!cfg.tg || !cfg.tg.token || !B || !B.chat) return;
+    const tok = rand(24);
+    cfg.sec.kill.push({ h: sha256(tok), exp: Date.now() + 7 * 86400000 }); persistSoon();
+    const when = new Date().toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const text = `🔐 <b>Хтось увійшов у панель стрімера з нового пристрою</b>\n\n🌐 ${escHtml(ua)}\n📍 ${escHtml(place || 'місто невідоме')}${ip ? ` · <code>${escHtml(ip)}</code>` : ''}\n🕒 ${when} · ${escHtml(how)}\n\nЯкщо це ти — нічого робити не треба.`;
+    await tgApi('sendMessage', { chat_id: B.chat, text, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '🚫 Це не я → вийти скрізь', url: `${publicUrl()}/auth/kill?t=${tok}` }]] } });
+  }).catch(e => console.warn('🔐 сповіщення про новий пристрій:', e.message));
+}
+// «вийти скрізь»: усі сесії стрімера (і на цьому пристрої теж) перестають працювати
+function killStreamerSessions(why) {
+  cfg.sec.gen++; cfg.sec.kill = []; persistSoon();
+  for (const [r, u] of panelClients) if (u && u.role === 'broadcaster') { try { sse(r, 'kicked', { why }); r.end(); } catch {} }
+  console.log('🔐 Усі входи стрімера завершено: ' + why);
+}
+
+// ── 🔑 друге підтвердження при вході ──
+const PEND_MS = 10 * 60 * 1000;
+function pending(req) {
+  const p = req.session && req.session.pend;
+  if (!p || Date.now() - p.at > PEND_MS) { if (req.session) req.session.pend = null; return null; }
+  return p;
+}
+function pendFail(req, res, msg) {
+  const p = req.session.pend; p.tries = (p.tries || 0) + 1;
+  if (p.tries >= 6) { req.session.pend = null; return res.status(429).json({ error: 'Забагато спроб — увійди через Twitch ще раз', restart: true }); }
+  setTimeout(() => res.status(401).json({ error: msg }), 400 * p.tries);
+}
+// адреси, з яких дозволено passkey: сайт через тунель і цей ПК
+function rpFor(req) {
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+  const name = host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  const origin = (isHttps(req) ? 'https://' : 'http://') + host;
+  const allowed = new Set([publicUrl(), localUrl(), `http://127.0.0.1:${PORT}`].map(u => u.replace(/\/+$/, '')));
+  if (!allowed.has(origin)) return null;
+  return { rpId: name, origins: [origin] };
+}
+app.get('/auth/2fa', (req, res) => {
+  if (!cfg) return res.status(503).json({ error: 'Сервіс ще не запущено' });
+  const p = pending(req);
+  if (!p) return res.json({ pending: false });
+  const rp = rpFor(req);
+  res.json({ pending: true, name: p.user.name, totp: cfg.sec.totp.on, passkey: !!(rp && cfg.sec.passkeys.some(k => k.rpId === rp.rpId)), recovery: cfg.sec.recovery.length > 0 });
+});
+app.post('/auth/2fa/code', (req, res) => {
+  if (!cfg) return res.status(503).end();
+  const p = pending(req); if (!p) return res.status(401).json({ error: 'Вхід застарів — увійди через Twitch ще раз', restart: true });
+  const code = String((req.body || {}).code || '').trim();
+  if (/^\d{6}$/.test(code.replace(/\s/g, '')) && cfg.sec.totp.on) {
+    const step = twofa.totpCheck(cfg.sec.totp.secret, code, cfg.sec.totp.last);
+    if (step < 0) return pendFail(req, res, 'Код не підходить. Перевір час на телефоні й спробуй новий код');
+    cfg.sec.totp.last = step;
+    streamerIn(req, res, p.user, 'Twitch + автентифікатор');
+    return res.json({ ok: true });
+  }
+  const i = twofa.useRecovery(cfg.sec.recovery, code);
+  if (i < 0) return pendFail(req, res, 'Код не підходить');
+  cfg.sec.recovery.splice(i, 1);
+  streamerIn(req, res, p.user, 'Twitch + резервний код');
+  res.json({ ok: true, left: cfg.sec.recovery.length });
+});
+app.get('/auth/2fa/passkey', (req, res) => {
+  if (!cfg) return res.status(503).end();
+  const p = pending(req), rp = rpFor(req);
+  if (!p || !rp) return res.status(401).json({ error: 'Вхід застарів — увійди через Twitch ще раз', restart: true });
+  const ch = rand(32); req.session.pkCh = ch;
+  res.json(twofa.authOptions({ rpId: rp.rpId, challenge: ch, allow: cfg.sec.passkeys.filter(k => k.rpId === rp.rpId).map(k => k.id) }));
+});
+app.post('/auth/2fa/passkey', (req, res) => {
+  if (!cfg) return res.status(503).end();
+  const p = pending(req), rp = rpFor(req), ch = req.session && req.session.pkCh;
+  if (!p || !rp || !ch) return res.status(401).json({ error: 'Вхід застарів — увійди через Twitch ще раз', restart: true });
+  req.session.pkCh = null;
+  const b = req.body || {}, k = cfg.sec.passkeys.find(x => x.id === b.id && x.rpId === rp.rpId);
+  if (!k) return pendFail(req, res, 'Цей ключ доступу не додано в Mod Drop');
+  try {
+    const r = twofa.verifyAuth(b, k, { challenge: ch, origins: rp.origins, rpId: rp.rpId });
+    k.counter = r.counter; k.used = Date.now();
+  } catch (e) { return pendFail(req, res, 'Ключ не підійшов: ' + e.message); }
+  streamerIn(req, res, p.user, 'Twitch + ключ доступу');
+  res.json({ ok: true });
+});
+app.post('/auth/2fa/cancel', (req, res) => { if (req.session) req.session.pend = null; res.json({ ok: true }); });
+
+// ── 🚫 «Це не я → вийти скрізь» (посилання з Telegram). GET лише показує кнопку: Telegram і браузери самі відкривають посилання для прев'ю ──
+const killPage = (title, body) => `<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#f1e7d1;color:#2b1d13;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}main{max-width:440px;background:#fffaf0;border-radius:18px;padding:24px;box-shadow:0 10px 30px rgba(0,0,0,.15)}button{font:inherit;font-weight:800;padding:14px 18px;border:0;border-radius:12px;background:#c8172b;color:#fff;width:100%;cursor:pointer}</style>
+<main>${body}</main></html>`;
+app.get('/auth/kill', (req, res) => {
+  const t = String(req.query.t || '').replace(/[^\w-]/g, '').slice(0, 64);
+  res.set('Cache-Control', 'no-store').set('Referrer-Policy', 'no-referrer').type('html').send(killPage('Вийти скрізь', `<h2>🚫 Вийти з панелі стрімера на всіх пристроях?</h2>
+<p>Усі, хто зараз у панелі як стрімер (і ти теж), вийдуть. Модерів це не зачепить.</p>
+<form method="post" action="/auth/kill"><input type="hidden" name="t" value="${escHtml(t)}"><button type="submit">Так, вийти скрізь</button></form>`));
+});
+app.post('/auth/kill', express.urlencoded({ extended: false, limit: '2kb' }), (req, res) => {
+  const t = String((req.body || {}).t || '');
+  const h = sha256(t), k = cfg && t && cfg.sec.kill.find(x => x.h === h && x.exp > Date.now());
+  res.set('Cache-Control', 'no-store').type('html');
+  if (!k) return res.status(400).send(killPage('Посилання застаріло', '<h2>⏳ Посилання вже не діє</h2><p>Воно одноразове й живе 7 днів. Вийти скрізь можна в панелі: «Налаштування дропу» → «🔐 Безпека».</p>'));
+  killStreamerSessions('посилання з Telegram');
+  res.send(killPage('Готово', `<h2>✅ Усіх вийшло</h2><p>Тепер у панель стрімера доведеться входити заново.</p>
+<p><b>Що зробити далі:</b> зміни пароль Twitch і ${has2fa() ? 'перевір пристрої в «🔐 Безпека»' : 'увімкни друге підтвердження в «Налаштування дропу» → «🔐 Безпека» — тоді одного Twitch для входу не вистачить'}.</p>`));
+});
+
+// ── ⚙️ налаштування безпеки (вкладка «🔐 Безпека», тільки стрімер) ──
+const totpPending = new Map();   // login → { secret, at } — поки стрімер не ввів перший код
+function secView(req) {
+  const S = cfg.sec, rp = rpFor(req);
+  const myDev = cookies(req).md_dev ? sha256('md-dev:' + cookies(req).md_dev).slice(0, 32) : '';
+  return {
+    totp: S.totp.on, totpAt: S.totp.at, recoveryLeft: S.recovery.length,
+    passkeys: S.passkeys.map(k => ({ id: k.id, name: k.name, rpId: k.rpId, at: k.at, used: k.used, here: !!(rp && rp.rpId === k.rpId) })),
+    passkeyHere: !!rp && (isHttps(req) || isLocal(req)), rpId: rp ? rp.rpId : '',
+    devices: S.devices.slice().reverse().map(d => ({ ...d, me: d.id === myDev })),
+    notifyNew: S.notifyNew, tgReady: !!(cfg.tg && cfg.tg.token && cfg.tg.backup && cfg.tg.backup.chat),
+    fileHours: S.fileHours, fileHoursList: FILE_HOURS, vault: vault.on,
+    e2e: S.e2e, isLocal: isLocal(req),
+  };
+}
+// дії, що послаблюють захист: з цього ПК — одразу, з іншого пристрою — лише з кодом
+function proveCode(req, code) {
+  if (isLocal(req) || !has2fa()) return true;
+  const c = String(code || '').trim();
+  if (cfg.sec.totp.on) { const st = twofa.totpCheck(cfg.sec.totp.secret, c, cfg.sec.totp.last); if (st >= 0) { cfg.sec.totp.last = st; return true; } }
+  const i = twofa.useRecovery(cfg.sec.recovery, c); if (i >= 0) { cfg.sec.recovery.splice(i, 1); return true; }
+  return false;
+}
+const secOk = (req, res) => { persistSoon(); res.json({ ok: true, sec: secView(req) }); };
+app.get('/api/sec', requireUser, requireBroadcaster, (req, res) => res.json(secView(req)));
+app.post('/api/sec/totp/begin', requireUser, requireBroadcaster, async (req, res) => {
+  const secret = twofa.newSecret();
+  totpPending.set(req.user.login, { secret, at: Date.now() });
+  const uri = twofa.otpauth(secret, cfg.channel || req.user.login);
+  const svg = await QRCode.toString(uri, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#2b1d13', light: '#fffaf0' } });
+  res.json({ secret: secret.replace(/(.{4})/g, '$1 ').trim(), uri, svg });
+});
+app.post('/api/sec/totp/confirm', requireUser, requireBroadcaster, (req, res) => {
+  const p = totpPending.get(req.user.login);
+  if (!p || Date.now() - p.at > 15 * 60 * 1000) return res.status(400).json({ error: 'Почни підключення ще раз' });
+  const step = twofa.totpCheck(p.secret, (req.body || {}).code);
+  if (step < 0) return res.status(400).json({ error: 'Код не підходить. Перевір, що час на телефоні правильний' });
+  totpPending.delete(req.user.login);
+  cfg.sec.totp = { secret: p.secret, on: true, last: step, at: Date.now() };
+  let codes = null;
+  if (!cfg.sec.recovery.length) { const r = twofa.newRecovery(); cfg.sec.recovery = r.hashes; codes = r.codes; }
+  // усі інші входи стрімера (зроблені ще без підтвердження) — завершуємо; цей лишається
+  cfg.sec.gen++; req.session.user = { ...req.session.user, gen: cfg.sec.gen };
+  persistSoon();
+  res.json({ ok: true, codes, sec: secView(req) });
+});
+app.post('/api/sec/totp/off', requireUser, requireBroadcaster, (req, res) => {
+  if (!proveCode(req, (req.body || {}).code)) return res.status(401).json({ error: 'Введи код з автентифікатора або резервний код' });
+  cfg.sec.totp = { secret: '', on: false, last: -1, at: 0 };
+  if (!cfg.sec.passkeys.length) cfg.sec.recovery = [];
+  secOk(req, res);
+});
+app.post('/api/sec/recovery/new', requireUser, requireBroadcaster, (req, res) => {
+  if (!has2fa()) return res.status(400).json({ error: 'Спершу підключи автентифікатор або ключ доступу' });
+  if (!proveCode(req, (req.body || {}).code)) return res.status(401).json({ error: 'Введи код з автентифікатора або резервний код' });
+  const r = twofa.newRecovery(); cfg.sec.recovery = r.hashes; persistSoon();
+  res.json({ ok: true, codes: r.codes, sec: secView(req) });
+});
+app.get('/api/sec/passkey/options', requireUser, requireBroadcaster, (req, res) => {
+  const rp = rpFor(req);
+  if (!rp || !(isHttps(req) || isLocal(req))) return res.status(400).json({ error: 'Ключ доступу можна додати тільки на захищеній адресі (https через тунель) або на цьому ПК' });
+  const ch = rand(32); req.session.pkRegCh = ch;
+  res.json(twofa.registrationOptions({ rpId: rp.rpId, challenge: ch, user: { id: 'md-' + (cfg.channel || 'streamer'), login: cfg.channel || 'streamer', name: (cfg.channel || 'streamer') + ' · Mod Drop' }, exclude: cfg.sec.passkeys.filter(k => k.rpId === rp.rpId).map(k => k.id) }));
+});
+app.post('/api/sec/passkey/add', requireUser, requireBroadcaster, (req, res) => {
+  const rp = rpFor(req), ch = req.session.pkRegCh; req.session.pkRegCh = null;
+  if (!rp || !ch) return res.status(400).json({ error: 'Почни додавання ще раз' });
+  if (cfg.sec.passkeys.length >= 10) return res.status(400).json({ error: 'Уже 10 ключів — прибери зайві' });
+  let k; try { k = twofa.verifyRegistration(req.body || {}, { challenge: ch, origins: rp.origins, rpId: rp.rpId }); }
+  catch (e) { return res.status(400).json({ error: 'Не вдалося додати ключ: ' + e.message }); }
+  const name = String((req.body || {}).name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || uaLabel(req.headers['user-agent']);
+  const first = !has2fa();
+  cfg.sec.passkeys.push({ ...k, name, at: Date.now(), used: 0 });
+  let codes = null;
+  if (!cfg.sec.recovery.length) { const r = twofa.newRecovery(); cfg.sec.recovery = r.hashes; codes = r.codes; }
+  if (first) { cfg.sec.gen++; req.session.user = { ...req.session.user, gen: cfg.sec.gen }; }
+  persistSoon();
+  res.json({ ok: true, codes, sec: secView(req) });
+});
+app.post('/api/sec/passkey/remove', requireUser, requireBroadcaster, (req, res) => {
+  const b = req.body || {};
+  if (!proveCode(req, b.code)) return res.status(401).json({ error: 'Введи код з автентифікатора або резервний код' });
+  cfg.sec.passkeys = cfg.sec.passkeys.filter(k => k.id !== b.id);
+  if (!has2fa()) cfg.sec.recovery = [];
+  secOk(req, res);
+});
+app.post('/api/sec/devices/forget', requireUser, requireBroadcaster, (req, res) => { cfg.sec.devices = cfg.sec.devices.filter(d => d.id !== String((req.body || {}).id || '')); secOk(req, res); });
+app.post('/api/sec/logout-all', requireUser, requireBroadcaster, (req, res) => {
+  killStreamerSessions('кнопка в панелі (' + uaLabel(req.headers['user-agent']) + ')');
+  if ((req.body || {}).keepMe) { req.session.user = { ...req.session.user, gen: cfg.sec.gen }; return res.json({ ok: true, sec: secView(req) }); }
+  req.session = null; res.json({ ok: true, out: true });
+});
+app.post('/api/sec/settings', requireUser, requireBroadcaster, (req, res) => {
+  const b = req.body || {};
+  if (typeof b.notifyNew === 'boolean') cfg.sec.notifyNew = b.notifyNew;
+  if (FILE_HOURS.includes(Number(b.fileHours))) { cfg.sec.fileHours = Number(b.fileHours); setTimeout(cleanUploads, 500); }
+  secOk(req, res);
+});
+// 🔒 шифрування чату модерів: сервер знає тільки відбиток ключа (kid), сам ключ живе в браузерах
+app.post('/api/sec/e2e', requireUser, requireBroadcaster, (req, res) => {
+  const b = req.body || {};
+  if (b.on === false) { cfg.sec.e2e = { on: false, kid: cfg.sec.e2e.kid, at: Date.now(), by: req.user.login }; }
+  else {
+    if (!/^[0-9a-f]{16}$/.test(b.kid || '')) return res.status(400).json({ error: 'Немає відбитка ключа' });
+    cfg.sec.e2e = { on: true, kid: b.kid, at: Date.now(), by: req.user.login };
+  }
+  if (b.clearPlain) { modChat.messages = modChat.messages.filter(m => m.enc); modChat.saveSoon(); broadcastChat({ messages: modChat.recent() }); }
+  persistSoon(); broadcastPanels();
+  broadcastChat({ e2e: { on: cfg.sec.e2e.on, kid: cfg.sec.e2e.kid } });
+  res.json({ ok: true, sec: secView(req) });
+});
+
+// ── 🗄 сейф файлів ──
+const { Vault, isSealed, plainName } = require('./lib/vault');
+const vault = new Vault(UPLOAD_DIR);
+let sweeping = false;
+setInterval(() => { if (!vault.on || sweeping) return; sweeping = true; vault.sweep(2000).catch(() => {}).finally(() => { sweeping = false; }); }, 3000);
+const EXT_TYPE = { ...Object.fromEntries(Object.entries(MIME_EXT).map(([m, e]) => [e, m])), ...EXT_MIME, '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.webm': 'video/webm', '.mp4': 'video/mp4', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp' };
+const mediaStatic = express.static(UPLOAD_DIR, {
+  maxAge: '1h',
+  setHeaders: (res, p) => { const m = EXT_MIME[path.extname(p)]; if (m) res.setHeader('Content-Type', m); },
+});
+app.use('/media', async (req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  const name = decodeURIComponent(req.path.replace(/^\//, ''));
+  if (!/^[\w-]+\.[a-z0-9]{2,5}$/i.test(name)) return res.status(404).end();
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  if (vault.on && fs.existsSync(path.join(UPLOAD_DIR, name + '.mdv'))) return vault.serve(req, res, name, EXT_TYPE[path.extname(name).toLowerCase()] || 'application/octet-stream');
+  return mediaStatic(req, res, next);
+});
+
+// 🧹 прибирання: файли без посилань — за годину; файли дропів, журналу й чату — коли мине «час зберігання»; «Улюблене» і те, що зараз на екрані чи в черзі, — не чіпаємо
+function cleanUploads() {
+  if (!cfg) return;
+  const live = [...state.queue, ...(state.current ? [state.current] : []), ...(rehearsal.current ? [rehearsal.current] : []), ...cfg.favorites];
+  const held = [...state.history, ...state.privateFeed];
+  const names = list => { const s = new Set(); for (const i of list) { if (i.local) s.add(i.local); for (const k of ['src', 'shot', 'image', 'poster']) if (typeof i[k] === 'string' && i[k].startsWith('/media/')) s.add(i[k].slice(7)); if (i.tts && i.tts.src) s.add(String(i.tts.src).replace('/media/', '')); } return s; };
+  const keepAlways = names(live), keepTill = names(held);
+  for (const m of modChat.messages) { if (m.img) keepTill.add(m.img.replace('/media/', '')); if (m.audio) keepTill.add(String(m.audio).replace('/media/', '')); }
+  const ttl = cfg.sec.fileHours * 3600000;
+  for (const f of fs.readdirSync(UPLOAD_DIR)) {
+    if (f.endsWith('.tmp')) continue;
+    const name = plainName(f), p = path.join(UPLOAD_DIR, f);
+    let age; try { age = Date.now() - fs.statSync(p).mtimeMs; } catch { continue; }
+    if (keepAlways.has(name)) continue;
+    if (keepTill.has(name) ? age < ttl : age < Math.min(ttl, 3600000)) continue;
+    try { fs.unlinkSync(p); } catch {}
+  }
+}
+
 // ═════ Секретний чат модерів ═════
 const lastChat = new Map();
 function broadcastChat(data) { for (const res of panelClients.keys()) sse(res, 'modchat', data); }
+// 🔒 зашифроване повідомлення: { kid, iv, ct } — base64url, сервер їх не розуміє і лише зберігає
+function cleanEnc(e) {
+  if (!e || typeof e !== 'object') return null;
+  const ok = (v, max) => typeof v === 'string' && /^[A-Za-z0-9_-]+$/.test(v) && v.length <= max;
+  if (!/^[0-9a-f]{16}$/.test(e.kid || '') || !ok(e.iv, 24) || !ok(e.ct, 3000)) return null;
+  return { kid: e.kid, iv: e.iv, ct: e.ct };
+}
 app.post('/api/modchat', requireUser, (req, res) => {
-  const text = String((req.body || {}).text || '').replace(/\r/g, '').trim().slice(0, 500);
-  if (!text) return res.status(400).json({ error: 'Порожнє повідомлення' });
+  const b = req.body || {}, E = cfg.sec.e2e;
+  const enc = cleanEnc(b.enc);
+  if (E.on && !enc) return res.status(400).json({ error: '🔒 Чат модерів зашифровано — онови сторінку й додай ключ модерів', e2e: true });
+  if (enc && E.on && enc.kid !== E.kid) return res.status(400).json({ error: '🔒 Ключ модерів змінився — встав новий ключ', e2e: true });
+  const text = enc ? '' : String(b.text || '').replace(/\r/g, '').trim().slice(0, 500);
+  if (!text && !enc) return res.status(400).json({ error: 'Порожнє повідомлення' });
   const now = Date.now();
   if (now - (lastChat.get(req.user.login) || 0) < 600) return res.status(429).json({ error: 'Не так швидко 🙂' });
   lastChat.set(req.user.login, now);
   const by = byOf(req.user);
   const m = modChat.add({ login: by.login, name: by.name, avatar: by.avatar, color: by.color, role: req.user.role }, text);
+  if (enc) { m.enc = enc; modChat.saveSoon(); }
   broadcastChat({ add: m });
+  // 🔒 зашифроване озвучує вікно «Тільки для тебе», якщо в ньому є ключ модерів
+  if (enc && cfg.ttsModChat && req.user.role !== 'broadcaster') for (const c of privateClients) sse(c, 'sayenc', { by: m.by, enc });
+  if (enc) {
+    notify(subLogins().filter(l => l !== req.user.login && hasAccessNow(l)), 'chat', { title: `💬 ${by.name}${req.user.role === 'broadcaster' ? ' 👑' : ''}`, body: '🔒 Зашифроване повідомлення', tag: 'md-chat', url: '/#chat' });
+    return res.json({ ok: true });
+  }
   if (cfg.ttsModChat && req.user.role !== 'broadcaster' && privateClients.size) {
     tts.speak(`${by.name}: ${text}`, cfg.ttsVoice, cfg.ttsRate)
       .then(a => { for (const c of privateClients) sse(c, 'say', { src: a.src, by: m.by, text }); })
@@ -4535,7 +5027,7 @@ app.get('/api/log', requireUser, requireSettings, (req, res) => {
 app.post('/api/log/:lid/reshow', requireUser, requireSettings, async (req, res) => {
   const e = dropLog.get(req.params.lid);
   if (!e || !e.item) return res.status(404).json({ error: 'Цей запис не можна показати знову' });
-  if (e.item.local && !fs.existsSync(path.join(UPLOAD_DIR, e.item.local))) return res.status(410).json({ error: 'Файл уже видалено з ПК (завантажені файли зберігаються недовго)' });
+  if (e.item.local && !vault.exists(e.item.local)) return res.status(410).json({ error: 'Файл уже видалено з ПК (завантажені файли зберігаються недовго)' });
   try {
     const it = privFlag(req, await freshen(cloneFor(e.item, req.user)));
     if (isReh(req)) { rehearsalShow(it); return res.json({ ok: true, rehearsal: true }); }
@@ -4845,7 +5337,7 @@ function rehearsalShow(item) {
   return 0;
 }
 const isReh = req => isTrue((req.body || {}).rehearsal);
-app.get('/rehearsal', (req, res) => res.sendFile(path.join(__dirname, 'public', 'overlay.html')));
+app.get('/rehearsal', (req, res) => sendPage(res, 'overlay.html'));
 app.get('/rehearsal/events', requireUser, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   if (rehearsal.current) sse(res, 'show', rehearsal.current);
@@ -4854,7 +5346,7 @@ app.get('/rehearsal/events', requireUser, (req, res) => {
   rehearsalClients.add(res);
   req.on('close', () => rehearsalClients.delete(res));
 });
-app.get('/overlay', (req, res) => res.sendFile(path.join(__dirname, 'public', 'overlay.html')));
+app.get('/overlay', (req, res) => sendPage(res, 'overlay.html'));
 app.get('/overlay/events', checkKey, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   if (state.current) sse(res, 'show', state.current);
@@ -4897,8 +5389,19 @@ app.post('/private/request', checkKey, (req, res) => {
   const r = createRequest((req.body || {}).text, { login: cfg.channel, name: cfg.channel, avatar: '', color: cfg.broadcasterColor || '' });
   res.json({ ok: true, id: r.id });
 });
+// 🔒 озвучка зашифрованого чату модерів: вікно розшифрувало саме і просить лише голос (текст ніде не зберігається)
+let lastSayAt = 0;
+app.post('/private/say', checkKey, async (req, res) => {
+  if (!cfg.ttsModChat) return res.status(403).json({ error: 'Озвучку чату вимкнено' });
+  if (Date.now() - lastSayAt < 500) return res.status(429).json({ error: 'Зачекай' });
+  lastSayAt = Date.now();
+  const text = String((req.body || {}).text || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+  if (!text) return res.status(400).json({ error: 'Порожньо' });
+  try { const a = await tts.speak(text, cfg.ttsVoice, cfg.ttsRate); res.json({ ok: true, src: a.src }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
 // 🎙 сторінка голосового помічника (відкривається в Chrome / Edge за посиланням із ключем, як «Тільки для тебе»)
-app.get('/voice', (req, res) => res.sendFile(path.join(__dirname, 'public', 'voice.html')));
+app.get('/voice', (req, res) => sendPage(res, 'voice.html'));
 app.get('/voice/events', checkKey, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   sse(res, 'cfg', voiceCfg());
@@ -4964,7 +5467,7 @@ app.post('/api/voice/settings', requireUser, requireBroadcaster, (req, res) => {
 app.post('/api/regen-key', requireUser, requireBroadcaster, async (req, res) => res.json(await regenOverlayKey()));
 app.post('/api/voice/listen', requireUser, requireBroadcaster, (req, res) => res.json(control('voice', 'панель')));
 app.post('/api/voice/try', requireUser, requireBroadcaster, async (req, res) => res.json(await runVoice(String((req.body || {}).text || '').slice(0, 300))));
-app.get('/private', (req, res) => res.sendFile(path.join(__dirname, 'public', 'private.html')));
+app.get('/private', (req, res) => sendPage(res, 'private.html'));
 app.get('/private/events', checkKey, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   sse(res, 'feed', { items: state.privateFeed });
@@ -4976,22 +5479,11 @@ app.get('/private/events', checkKey, (req, res) => {
 app.get('/', (req, res) => {
   if (!cfg && isLocal(req)) return res.redirect('/setup');
   // ?v=версія — щоб після оновлення браузер точно взяв нові стилі й скрипт панелі
-  res.set('Cache-Control', 'no-cache').type('html').send(panelHtml());
+  sendHtml(res, panelHtml(), 'no-cache');
 });
 
 setInterval(() => { for (const c of [...overlayClients, ...privateClients, ...voiceClients, ...rehearsalClients, ...panelClients.keys()]) c.write(': ping\n\n'); }, 25000);
-setInterval(() => {
-  const all = [...state.history, ...state.queue, ...state.privateFeed, ...(cfg ? cfg.favorites : []), ...(state.current ? [state.current] : []), ...(rehearsal.current ? [rehearsal.current] : [])];
-  const keep = new Set(all.map(i => i.local).filter(Boolean));
-  // озвучка й скріни в чаті модерів теж потрібні, поки на них посилаються
-  for (const i of all) if (i.tts && i.tts.src) keep.add(i.tts.src.replace('/media/', ''));
-  for (const m of modChat.messages) if (m.img) keep.add(m.img.replace('/media/', ''));
-  for (const f of fs.readdirSync(UPLOAD_DIR)) {
-    if (keep.has(f)) continue;
-    const p = path.join(UPLOAD_DIR, f);
-    try { if (Date.now() - fs.statSync(p).mtimeMs > 60 * 60 * 1000) fs.unlinkSync(p); } catch {}
-  }
-}, 15 * 60 * 1000);
+setInterval(cleanUploads, 10 * 60 * 1000);
 
 function openBrowser(url) {
   if (process.env.NO_OPEN === '1') return;

@@ -68,6 +68,10 @@
   .upd-changes ul { margin: 8px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; }
   .upd-changes li { margin: 3px 0; font-size: 13.5px; }
   .upd-changes li span { color: var(--dim); font-size: 12px; }
+  .sec-h { margin: 6px 0 6px; font-size: 16px; }
+  .sec-sep { height: 1px; background: var(--line); margin: 18px 0 12px; }
+  .sign-steps { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255,197,49,.08); border: 1px solid rgba(255,197,49,.4); font-size: 13.5px; }
+  .sign-steps ol { margin: 10px 0; padding-left: 18px; display: grid; gap: 6px; }
   .upd-state.ok { color: var(--green); } .upd-state.new { color: var(--sun); } .upd-state.err { color: #ffb4b6; }
   .pwbar b { display: block; height: 100%; width: 0; transition: .2s; }
 </style>
@@ -153,6 +157,35 @@
         <button class="btn primary" id="updApply" disabled>⬆️ Оновити</button>
       </div>
       <div class="hint">Перед оновленням робиться резервна копія в <code>data/backup-…</code>. Ключі й список модерів не чіпаються. Після оновлення програма перезапуститься, і треба буде знову ввести пароль. З автооновленням нова версія ставиться сама під час запуску <code>start.bat</code>.</div>
+    </div>
+
+    <div class="glass card" id="secBox">
+      <div class="card-title">🔐 Безпека</div>
+      <h3 class="sec-h">✍️ Підпис оновлень</h3>
+      <p class="hint" style="margin-top:0">Програма ставитиме тільки ті версії, які підписала збірка на GitHub твоїм <b>закритим ключем</b>. Ключ знаєш лише ти і секрет GitHub, тож підмінений архів, реліз чи «оновлення» від чужого не встановляться.</p>
+      <div class="upd-state" id="signState">…</div>
+      <div class="actions"><button class="btn primary" id="signNew">✍️ Створити ключ підпису</button><button class="btn" id="signCheck" hidden>🔄 Перевірити підпис</button><button class="btn ghost" id="signOff" hidden>Вимкнути</button></div>
+      <div class="sign-steps" id="signSteps" hidden>
+        <b>Закритий ключ показано один раз.</b> Скопіюй його й одразу виконай кроки нижче:
+        <div class="copyline"><input class="input" id="signPriv" readonly data-secret><button class="btn primary" data-copy="signPriv">Копіювати</button></div>
+        <ol>
+          <li>Відкрий <a id="signEnvLink" target="_blank" rel="noopener">GitHub → Settings → Environments</a> свого репозиторію і натисни <b>New environment</b>. Назва: <code>signing</code>.</li>
+          <li><b>Найнадійніше:</b> увімкни <b>Required reviewers</b> і вибери себе. Тоді GitHub підпише нову версію лише після твого «Approve» (сповіщення прийде на пошту й у застосунок GitHub). Навіть той, хто отримає доступ до репозиторію, не зможе підписати свій код.</li>
+          <li>У цьому ж оточенні натисни <b>Add environment secret</b>: назва <code>MODDROP_SIGN_KEY</code>, значення — скопійований ключ.</li>
+          <li>Готово. З наступною версією підпис зʼявиться сам, а програма увімкне перевірку. Відбиток ключа: <code id="signFp"></code></li>
+        </ol>
+        <button class="btn ghost" id="signDone">Я зберіг(ла) ключ у GitHub — сховати</button>
+      </div>
+      <div class="sec-sep"></div>
+      <h3 class="sec-h">🔁 Змінити майстер-пароль і перешифрувати все</h3>
+      <p class="hint" style="margin-top:0">Новий пароль одразу перешифровує налаштування, журнал, чат модерів і їхні резервні знімки, а файли модерів отримують новий ключ сейфа. Старі зашифровані копії на ПК видаляються. Копії, вже надіслані в Telegram, лишаються під старим паролем — свіжу копію з новим паролем програма надішле сама.</p>
+      <div class="grid2">
+        <div><label class="lbl">Поточний пароль</label><div class="input-wrap"><input class="input" type="password" id="rkCur" data-secret="nocopy" autocomplete="current-password"></div></div>
+        <div><label class="lbl">Новий пароль (від 8 символів)</label><div class="input-wrap"><input class="input" type="password" id="rkNew" data-secret="nocopy" autocomplete="new-password"></div></div>
+      </div>
+      <label class="lbl">Ще раз новий пароль</label><div class="input-wrap" style="max-width:420px"><input class="input" type="password" id="rkNew2" data-secret="nocopy" autocomplete="new-password"></div>
+      <div class="row-switch"><div class="t"><b>Вийти всім на всіх пристроях</b><span>Модери й ти теж увійдете заново (новий ключ сесій)</span></div><label class="switch"><input type="checkbox" id="rkOut"><span></span></label></div>
+      <div class="actions"><button class="btn primary" id="rkGo">🔁 Змінити пароль і перешифрувати</button></div>
     </div>
   </section>
 
@@ -552,6 +585,51 @@ MDSecret.enhance();
     } catch (er) { if (er.status === 401) return load(); toast(er.message, true); }
     finally { btn.disabled = false; btn.textContent = lbl; }
   };
+
+  // ── 🔐 безпека: ключ підпису і зміна пароля ──
+  async function loadSign() {
+    try {
+      const s = await api('sign');
+      const el = $('signState');
+      if (!s.key) { el.className = 'upd-state'; el.textContent = '⚪ Не налаштовано: оновлення перевіряються лише контрольними сумами'; }
+      else if (s.confirmed) { el.className = 'upd-state ok'; el.textContent = '✅ Увімкнено: ставлю лише підписані версії · ключ ' + s.fingerprint; }
+      else { el.className = 'upd-state new'; el.textContent = '⏳ Ключ створено (' + s.fingerprint + '). Чекаю першу підписану версію з GitHub — до того оновлення ставляться як раніше'; }
+      $('signNew').textContent = s.key ? '🔄 Новий ключ підпису' : '✍️ Створити ключ підпису';
+      $('signNew').classList.toggle('primary', !s.key);
+      $('signCheck').hidden = !s.key; $('signOff').hidden = !s.key;
+      $('signEnvLink').href = s.repo + '/settings/environments';
+    } catch {}
+  }
+  $('signNew').onclick = async () => {
+    if ($('signCheck').hidden === false && !confirm('Створити НОВИЙ ключ? Старий у GitHub треба буде замінити, інакше оновлення не ставитимуться.')) return;
+    try { const r = await api('sign/new', {}); $('signSteps').hidden = false; $('signPriv').value = r.privateKey; $('signFp').textContent = r.fingerprint; $('signEnvLink').href = r.secretsUrl; loadSign(); }
+    catch (e) { toast(e.message, true); }
+  };
+  $('signDone').onclick = () => { $('signSteps').hidden = true; $('signPriv').value = ''; };
+  $('signCheck').onclick = async () => {
+    try {
+      const r = await api('sign/check', {});
+      const T = { ok: '✅ Остання версія (' + r.sha + ') підписана твоїм ключем', none: '⏳ Остання версія (' + r.sha + ') ще без підпису: підпис зʼявиться з наступною версією (або натисни Approve у GitHub)', bad: '⛔ Підпис версії ' + r.sha + ' НЕ сходиться: ' + r.error, nokey: 'Ключа немає', error: '⚠️ GitHub недоступний: ' + r.error };
+      toast(T[r.state] || r.state, r.state === 'bad'); loadSign();
+    } catch (e) { toast(e.message, true); }
+  };
+  $('signOff').onclick = async () => {
+    const w = prompt('Без підпису програма знову ставитиме будь-яку версію з GitHub. Щоб вимкнути, напиши ВИМКНУТИ'); if (w !== 'ВИМКНУТИ') return;
+    try { await api('sign/forget', { confirm: w }); toast('Підпис оновлень вимкнено'); loadSign(); } catch (e) { toast(e.message, true); }
+  };
+  $('rkGo').onclick = async () => {
+    if ($('rkNew').value.length < 8) return toast('Новий пароль — мінімум 8 символів', true);
+    if ($('rkNew').value !== $('rkNew2').value) return toast('Нові паролі не збігаються', true);
+    const b = $('rkGo'), l = b.textContent; b.disabled = true; b.textContent = '🔁 Перешифровую…';
+    try {
+      const r = await api('rekey', { current: $('rkCur').value, next: $('rkNew').value, logoutAll: $('rkOut').checked });
+      $('rkCur').value = $('rkNew').value = $('rkNew2').value = '';
+      toast(`✅ Пароль змінено, усе перешифровано (файлів: ${r.files})${r.logoutAll ? ' · усі вийшли' : ''}`);
+    } catch (e) { toast(e.message, true); }
+    finally { b.disabled = false; b.textContent = l; }
+  };
+  const _dash = showDash;
+  showDash = function () { _dash(); if (!showDash._sign) { showDash._sign = true; loadSign(); } };
 
   load();
 })();

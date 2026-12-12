@@ -72,6 +72,7 @@
       initCoopCfg();
       initRegenKey();
       initTg();
+      initSec();
       $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
       $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
     } else if (me.super) {
@@ -196,7 +197,7 @@
     es.addEventListener('drawclear', e => { const l = JSON.parse(e.data).login; for (const [id, d] of dSent) if (!l || d.by.login === l) dSent.delete(id); drawSentLayer(); });
     es.addEventListener('drawsync', e => { dSent.clear(); for (const d of JSON.parse(e.data).list || []) dSent.set(d.id, d); drawSentLayer(); });
     es.addEventListener('reload', () => { toast('Права змінено, оновлюю панель…'); setTimeout(() => location.reload(), 900); });
-    es.addEventListener('kicked', () => location.href = '/?err=' + encodeURIComponent('Стрімер закрив тобі доступ'));
+    es.addEventListener('kicked', e => { let d = {}; try { d = JSON.parse(e.data); } catch {} location.href = '/?err=' + encodeURIComponent(d.why ? '🔐 Вихід на всіх пристроях (' + d.why + '). Увійди знову' : 'Стрімер закрив тобі доступ'); });
     es.onerror = () => { es.close(); setTimeout(listen, 3000); };
   }
   function itemLabel(i) {

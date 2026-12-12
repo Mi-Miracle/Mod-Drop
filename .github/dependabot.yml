@@ -1,0 +1,26 @@
+# 🧪 Щотижня GitHub перевіряє бібліотеки й сам пропонує оновлення (pull request).
+# Кожне таке оновлення проходить той самий автотест, що й звичайні версії; у програму потрапляє лише після злиття в main.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Kyiv
+    open-pull-requests-limit: 5
+    groups:
+      dribnytsi:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "🧪 залежності"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Kyiv
+    commit-message:
+      prefix: "🧪 GitHub Actions"

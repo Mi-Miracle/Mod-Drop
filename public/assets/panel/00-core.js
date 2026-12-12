@@ -2,6 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  { const b = document.getElementById('lockedReload'); if (b) b.onclick = () => location.reload(); }
   const ICONS = {
     image: '<path d="M21 15l-5-5L5 21"/><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/>',
     video: '<path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
@@ -171,6 +172,7 @@
     const err = qp.get('err'), msg = qp.get('msg');
     if (err || msg) history.replaceState(null, '', '/');
     if (msg && me) setTimeout(() => toast(msg), 400);
+    if (!me && (cfg.twofa || qp.get('twofa'))) { history.replaceState(null, '', '/'); return showTwofa(); }
     if (!me) return showLogin(err);
     showApp();
   })();

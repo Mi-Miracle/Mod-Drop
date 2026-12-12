@@ -199,9 +199,11 @@
     $('mform').onsubmit = e => {
       e.preventDefault();
       const text = ta.value.trim(); if (!text) return;
+      if (e2eOn() && !e2eReady()) { e2eDraw(); return toast('🔒 Спершу додай ключ модерів', true); }
       ta.disabled = true;
-      api('/api/modchat', { json: { text } }).then(() => { ta.value = ''; ta.style.height = ''; }).catch(er => toast(er.message, true)).finally(() => { ta.disabled = false; ta.focus(); });
+      (e2eOn() ? E2E.enc(cfg.e2e.kid, text).then(enc => api('/api/modchat', { json: { enc } })) : api('/api/modchat', { json: { text } })).then(() => { ta.value = ''; ta.style.height = ''; }).catch(er => toast(er.message, true)).finally(() => { ta.disabled = false; ta.focus(); });
     };
+    initE2eBar();
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); $('mform').requestSubmit(); } });
     ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight + 2) + 'px'; });
     $('chatTop').onclick = () => { toDrops(); $('chatBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => ta.focus(), 400); };
@@ -216,7 +218,9 @@
     $('chatUnread').innerHTML = n ? `<span class="unread">${n > 99 ? '99+' : n}</span>` : '';
     $('chatTopN').innerHTML = n ? `<span class="unread">${n > 99 ? '99+' : n}</span>` : '';
   }
-  function onModChat(d) {
+  async function onModChat(d) {
+    if (d.e2e) { cfg.e2e = d.e2e; e2eDraw(); if (typeof secS !== 'undefined' && secS) loadSec(); }
+    if (d.messages || d.add) await e2eDecryptAll(d.messages || [d.add]);
     const box = $('mchat');
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     if (d.messages) chatMsgs = d.messages;
@@ -224,7 +228,7 @@
       chatMsgs.push(d.add);
       if (d.add.by.login !== me.login) {
         if (document.hidden || !chatVisible()) setUnread(chatUnread + 1);
-        if (document.hidden || !chatVisible()) toast(`💬 ${d.add.by.name}: ${d.add.text.slice(0, 80)}`);
+        if (document.hidden || !chatVisible()) toast(`💬 ${d.add.by.name}: ${msgText(d.add).slice(0, 80)}`);
       }
     }
     if (d.remove) chatMsgs = chatMsgs.filter(m => m.id !== d.remove);
@@ -254,7 +258,8 @@
       const tm = document.createElement('span'); tm.textContent = new Date(m.at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
       h.append(nm, tm);
       if (m.kind) d.classList.add('sys');
-      const t = document.createElement('div'); t.className = 'mt'; linkify(t, m.text);
+      const t = document.createElement('div'); t.className = 'mt'; linkify(t, msgText(m));
+      if (m.enc) { d.classList.add('enc'); if (!decTxt.has(m.id)) t.classList.add('locked'); }
       if (m.img) {
         const im = document.createElement('img'); im.className = 'mimg'; im.src = m.img; im.alt = 'скрін'; im.loading = 'lazy';
         im.onclick = () => window.open(m.img, '_blank');
