@@ -991,3 +991,34 @@
 .tg-album.n4 { grid-template-columns: 2fr 1fr; grid-template-rows: repeat(3, 1fr); } .tg-album.n4 img:first-child { grid-row: span 3; }
 .tg-album img { width: 100%; height: 100%; min-height: 70px; object-fit: cover; display: block; } .tg-album.n2 img { aspect-ratio: 3 / 4; } .tg-album.n3, .tg-album.n4 { height: 320px; }
 .tg-album { position: relative; } .tg-album span { position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 10px; background: rgba(0,0,0,.6); color: #fff; font-weight: 800; font-size: 13px; }
+
+  /* 📱 v3.30.1 — телефон: верхня смуга не наїжджає на кнопки, «Стрім і чат» влазить у ширину екрана */
+  @media (max-width: 1100px) {
+    .streamview { grid-template-columns: minmax(0, 1fr); }
+    .streamview > *, .sv-left, .sv-left > .card { min-width: 0; max-width: 100%; }
+    body .streamview .glass.card.sv-right { position: static; top: auto; }
+  }
+  @media (max-width: 760px) {
+    /* смуга більше не «липне» зверху і не ховає під собою ✂️ Кліп / 🙋 Запит; що не влазить — переноситься, а не тікає за край */
+    .topbar, body.th-linen .topbar { position: relative; top: auto; flex-wrap: wrap; gap: 6px; row-gap: 6px; padding: 8px 10px; z-index: 6; }
+    .topbar .btn.icon, .topbar #setupTop { min-height: 40px; min-width: 40px; padding: 0 8px; }
+    .topbar .user .ava { width: 34px; height: 34px; }
+    .quickbar { position: relative; z-index: 7; gap: 6px; padding: 8px; }
+    .quickbar .qb { min-width: 44px; padding: 8px 10px; }
+    .mbar .send { min-width: 0; }
+    /* 📺 Стрім і чат */
+    .streamview { gap: 0; }
+    .sv-player .card-title, .sv-quick .card-title { flex-wrap: wrap; }
+    .sv-player .card-title .sub { order: 0; width: auto; }
+    .sv-row { flex-wrap: wrap; }
+    .sv-row textarea { min-width: 0; flex-basis: 100%; }
+    .sv-row .btn { flex: 1; }
+    .sv-opts .seg { max-width: none !important; flex: 1; }
+    .sv-right, body .streamview .glass.card.sv-right { height: auto; min-height: 0; padding: 10px; }
+    .sv-chat { height: 70vh; min-height: 360px; }
+    .sv-tools { height: auto; max-height: 75vh; overflow: auto; }
+    .sv-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+    .sv-tabs::-webkit-scrollbar { display: none; }
+    .sv-tabs button { flex: 0 0 auto; }
+    .tl-row { flex-wrap: wrap; } .tl-row .input { min-width: 0; flex-basis: 100%; }
+  }
