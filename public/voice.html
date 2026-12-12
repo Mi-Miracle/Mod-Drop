@@ -52,6 +52,7 @@
   table.cmds td:first-child { color: var(--sun); font-weight: 700; white-space: nowrap; padding-right: 14px; }
   h2 { font-size: 15px; margin: 0 0 8px; }
   [hidden] { display: none !important; }
+  .eng { font-size: 12px; opacity: .7; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -59,12 +60,13 @@
   <div class="top"><span class="live" id="live" title="З'єднання з програмою"></span><h1>🎙 Голосовий помічник</h1></div>
   <div class="stitch"></div>
 
-  <div class="card warn" id="noApi" hidden>Тут немає розпізнавання мови. Відкрий це посилання в <b>Google Chrome</b> або <b>Microsoft Edge</b> (не в доку OBS і не у Firefox) і залиш вкладку відкритою.</div>
+  <div class="card warn" id="noApi" hidden>Цей браузер не вміє розпізнавати мову сам (так буває в доку OBS, Vivaldi, Opera, Brave, Firefox). Встанови <b>офлайн-розпізнавання</b> в панелі: Налаштування дропу → Маскот і голос → 🎙 Голосовий помічник. Тоді помічник працюватиме тут. Або відкрий це посилання в Google Chrome чи Microsoft Edge.</div>
   <div class="card warn" id="micErr" hidden></div>
 
   <div class="card mic">
     <button id="btn" type="button" title="Натисни й скажи команду (або пробіл)">🎙</button>
     <div class="st" id="st">Натисни й скажи команду</div>
+    <div class="eng" id="eng"></div>
     <div class="heard" id="heard"></div>
     <div class="res" id="res"></div>
     <div class="hint">Те саме робить гаряча клавіша чи кнопка Stream Deck «🎙 Голосова команда» — навіть коли ти в грі. Вкладку просто не закривай.</div>
@@ -96,7 +98,7 @@
   </div>
 
   <div class="card"><h2>Останні команди</h2><ul class="log" id="log"><li class="hint">Ще нічого</li></ul></div>
-  <div class="hint">Розпізнавання робить сам браузер: Chrome — через Google, Edge — через Microsoft. Звук іде туди лише поки помічник слухає (після кнопки) або поки ввімкнені субтитри.</div>
+  <div class="hint">Розпізнавання робить або сам браузер (Chrome — через Google, Edge — через Microsoft), або офлайн-розпізнавання whisper на твоєму ПК — тоді звук нікуди не йде. Звук записується лише поки помічник слухає (після кнопки) або поки ввімкнені субтитри.</div>
 </div>
 
 <script>
@@ -104,7 +106,10 @@
   const $ = id => document.getElementById(id);
   const KEY = new URLSearchParams(location.search).get('key') || '';
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let conf = { subs: false, beep: true, cmds: true };
+  let conf = { subs: false, beep: true, cmds: true, engine: 'auto', sttReady: false };
+  // браузерне розпізнавання не працює (немає або «network») — запам'ятовуємо, щоб наступного разу одразу брати whisper
+  let netFail = (() => { try { return localStorage.getItem('md-voice-netfail') === '1'; } catch { return false; } })();
+  const useWhisper = () => conf.engine === 'whisper' || (conf.engine === 'auto' && conf.sttReady && (!Rec || netFail));
   const post = (url, body) => fetch(url + '?key=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(r => r.json()).catch(() => ({ ok: false, error: 'Немає зв\'язку з програмою' }));
 
   // ── тихі сигнали ──
@@ -134,7 +139,13 @@
   }
   function status(t) { $('st').textContent = t; }
 
-  if (!Rec) { $('noApi').hidden = false; $('btn').disabled = true; status('Відкрий у Chrome або Edge'); }
+  function engUi() {
+    const w = useWhisper(), can = w ? conf.sttReady : !!Rec;
+    $('noApi').hidden = can || (conf.engine === 'browser' && !!Rec);
+    $('btn').disabled = !can;
+    $('eng').textContent = !can ? '' : w ? '🖥 Офлайн-розпізнавання (whisper) на твоєму ПК' : '🌐 Розпізнавання браузера';
+    if (!can) status(conf.engine === 'whisper' ? 'Встанови офлайн-розпізнавання в панелі' : 'Тут немає розпізнавання мови'); else if (!cmdMode && !wBusy) status('Натисни й скажи команду');
+  }
 
   // ── розпізнавання: один «рекордер» на все. Субтитри — безперервно; команда — наступна фраза після кнопки ──
   let rec = null, running = false, wantSubs = false, cmdMode = false, cmdAt = 0, cmdT = 0, lastSend = 0, pendSub = null, restartT = 0;
@@ -152,7 +163,19 @@
     };
     r.onerror = e => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { micErr('Браузер не дав мікрофон. Клацни на значок 🔒 / 🎙 в адресному рядку → «Дозволити мікрофон» і онови сторінку.'); wantSubs = false; $('subs').checked = false; }
-      else if (e.error === 'network') micErr('Немає зв\'язку з сервісом розпізнавання. Перевір інтернет.');
+      else if (e.error === 'network') {
+        // браузер без доступу до сервісу Google (OBS-док, Vivaldi, Opera, Brave) — переходимо на whisper, якщо він є
+        netFail = true; try { localStorage.setItem('md-voice-netfail', '1'); } catch {}
+        if (conf.engine === 'auto' && conf.sttReady) {
+          const wasCmd = cmdMode, subsOn = wantSubs;
+          try { rec && rec.abort(); } catch {} running = false; rec = null; cmdMode = false; wantSubs = false;
+          $('micErr').hidden = true; engUi();
+          if (subsOn) { wantSubs = true; wSubsStart(); }
+          if (wasCmd) setTimeout(listen, 50);
+          return;
+        }
+        micErr(conf.engine === 'browser' || !conf.sttReady ? 'Цей браузер не дістається до сервісу розпізнавання (так буває у Vivaldi, Opera, Brave і в доку OBS). Встанови офлайн-розпізнавання в панелі (Маскот і голос → 🎙 Голосовий помічник) або відкрий посилання в Chrome чи Edge.' : 'Немає зв\'язку з сервісом розпізнавання. Перевір інтернет.');
+      }
       else if (e.error === 'audio-capture') micErr('Мікрофон не знайдено. Перевір, що він підключений і вибраний у налаштуваннях браузера.');
       if (cmdMode && e.error === 'no-speech') endCmd('Нічого не почув', false);
     };
@@ -166,11 +189,84 @@
   }
   function micErr(t) { $('micErr').textContent = '⚠️ ' + t; $('micErr').hidden = false; }
   function startSubs() {
+    if (useWhisper()) return wSubsStart();
     if (!Rec || !wantSubs || running) return;
     try { rec = make(true); rec.start(); running = true; $('micErr').hidden = true; } catch { running = false; }
     updBtn();
   }
-  function stopAll() { wantSubs = false; try { rec && rec.abort(); } catch {} running = false; rec = null; }
+  function stopAll() { wantSubs = false; try { rec && rec.abort(); } catch {} running = false; rec = null; wSubsStop(); }
+
+  // ═════ 🖥 whisper: записуємо сам, ріжемо на фрази за тишею, WAV 16 кГц → програма ═════
+  let mic = null, wBusy = false;
+  const W = { cmd: null, sub: null };   // збирачі фраз: команда і субтитри
+  async function micOn() {
+    if (mic) return mic;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    let ctx; try { ctx = new AudioContext({ sampleRate: 16000 }); } catch { ctx = new AudioContext(); }
+    const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(1024, 1, 1), mute = ctx.createGain(); mute.gain.value = 0;
+    const ratio = ctx.sampleRate / 16000;
+    node.onaudioprocess = e => {
+      let x = e.inputBuffer.getChannelData(0);
+      if (ratio !== 1) { const n = Math.floor(x.length / ratio), y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = x[Math.floor(i * ratio)]; x = y; } else x = new Float32Array(x);
+      let sum = 0; for (let i = 0; i < x.length; i++) sum += x[i] * x[i];
+      const rms = Math.sqrt(sum / x.length);
+      mic.floor = mic.floor ? mic.floor * .97 + Math.min(rms, mic.floor * 2) * .03 : rms;   // рівень тиші кімнати
+      for (const k of ['cmd', 'sub']) if (W[k]) W[k].push(x, rms);
+    };
+    src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+    if (ctx.state === 'suspended') await ctx.resume();
+    mic = { stream, ctx, node, floor: 0 };
+    return mic;
+  }
+  function micOffIfIdle() { if (mic && !W.cmd && !W.sub) { try { mic.node.disconnect(); mic.stream.getTracks().forEach(t => t.stop()); mic.ctx.close(); } catch {} mic = null; } }
+  // збирач: чекає мову, пише, закінчує після паузи
+  function collector({ endSilence, maxMs, waitMs, onDone, onTimeout }) {
+    const frames = []; let len = 0, spoke = false, quiet = 0, t0 = Date.now(), pre = [];
+    return {
+      push(x, rms) {
+        const loud = rms > Math.max(.012, (mic.floor || 0) * 3);
+        const ms = x.length / 16;
+        if (!spoke) {
+          pre.push(x); if (pre.length > 6) pre.shift();   // трохи звуку до початку фрази, щоб не обрізати перший склад
+          if (loud) { spoke = true; for (const p of pre) { frames.push(p); len += p.length; } pre = []; }
+          else if (waitMs && Date.now() - t0 > waitMs) return onTimeout && onTimeout();
+          return;
+        }
+        frames.push(x); len += x.length;
+        quiet = loud ? 0 : quiet + ms;
+        if (quiet >= endSilence || len / 16 >= maxMs) { const all = new Float32Array(len); let o = 0; for (const f of frames) { all.set(f, o); o += f.length; } onDone(all); }
+      },
+    };
+  }
+  function wav(f32) {
+    const b = new ArrayBuffer(44 + f32.length * 2), v = new DataView(b), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + f32.length * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, f32.length * 2, true);
+    for (let i = 0; i < f32.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, f32[i])) * 0x7fff, true);
+    return new Blob([b], { type: 'audio/wav' });
+  }
+  const sttPost = (kind, f32) => fetch(`/voice/stt?kind=${kind}&key=${encodeURIComponent(KEY)}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav(f32) })
+    .then(r => r.json()).catch(() => ({ ok: false, error: 'Немає зв\'язку з програмою' }));
+  async function wListen() {
+    try { await micOn(); } catch (e) { endCmd('', false); return micErr(/Permission|NotAllowed/i.test(e.name + e.message) ? 'Браузер не дав мікрофон. Дозволь мікрофон для цієї сторінки й спробуй ще раз.' : 'Мікрофон недоступний: ' + e.message); }
+    $('micErr').hidden = true;
+    W.cmd = collector({ endSilence: 700, maxMs: 7000, waitMs: 5000,
+      onTimeout: () => { W.cmd = null; micOffIfIdle(); endCmd('Нічого не почув', false); },
+      onDone: async f32 => {
+        W.cmd = null; micOffIfIdle(); clearTimeout(cmdT); cmdMode = false; wBusy = true; status('Розпізнаю…'); updBtn();
+        const r = await sttPost('cmd', f32);
+        wBusy = false;
+        if (r.text) $('heard').textContent = r.text;
+        endCmd(r.ok ? r.did : r.error, !!r.ok, r.text || '');
+      } });
+  }
+  async function wSubsStart() {
+    if (W.sub || !wantSubs) return;
+    try { await micOn(); } catch (e) { return micErr('Мікрофон недоступний: ' + e.message); }
+    const next = () => { if (!wantSubs) { W.sub = null; return micOffIfIdle(); } W.sub = collector({ endSilence: 500, maxMs: 8000, waitMs: 0, onDone: f32 => { next(); $('subNow').hidden = false; sttPost('sub', f32).then(r => { if (r.text) $('subNow').textContent = r.text; }); } }); };
+    next(); updBtn();
+  }
+  function wSubsStop() { W.sub = null; micOffIfIdle(); }
 
   // субтитри: проміжний текст — не частіше ніж раз на 350 мс, готова фраза — одразу
   function sub(text, final) {
@@ -185,8 +281,16 @@
 
   // команда: слухаємо одну фразу
   function listen() {
-    if (!Rec) return;
-    if (cmdMode) { endCmd('Скасовано', false); return; }
+    const w = useWhisper();
+    if (w ? !conf.sttReady : !Rec) return;
+    if (cmdMode) { W.cmd = null; micOffIfIdle(); endCmd('Скасовано', false); return; }
+    if (wBusy) return;
+    if (w) {
+      cmdMode = true; cmdAt = Date.now(); $('heard').textContent = ''; $('res').textContent = ''; $('res').className = 'res';
+      status('Слухаю…'); tone(BEEP.listen); updBtn();
+      clearTimeout(cmdT); cmdT = setTimeout(() => { if (W.cmd) { W.cmd = null; micOffIfIdle(); endCmd('Нічого не почув', false); } }, 9000);
+      wListen(); return;
+    }
     cmdMode = true; cmdAt = Date.now(); $('heard').textContent = ''; $('res').textContent = ''; $('res').className = 'res';
     status('Слухаю…'); tone(BEEP.listen); updBtn();
     clearTimeout(cmdT); cmdT = setTimeout(() => endCmd('Нічого не почув', false), 8000);
@@ -204,7 +308,7 @@
     if (msg) { $('res').textContent = msg; $('res').className = 'res ' + (ok ? 'ok' : 'bad'); if (q || was) logAdd(q || '…', msg, ok); tone(ok ? BEEP.ok : BEEP.bad); }
     status('Натисни й скажи команду');
     if (!wantSubs && running) { try { rec.abort(); } catch {} }
-    updBtn();
+    updBtn(); engUi();
   }
   function updBtn() { $('btn').classList.toggle('on', cmdMode); $('btn').textContent = cmdMode ? '👂' : '🎙'; }
 
@@ -215,7 +319,10 @@
   $('beep').onchange = e => { save({ beep: e.target.checked }); conf.beep = e.target.checked; if (conf.beep) tone(BEEP.ok); };
 
   function applyConf(c) {
+    const was = useWhisper();
     conf = { ...conf, ...c };
+    if (wantSubs && was !== useWhisper()) { const on = wantSubs; stopAll(); if (on) { wantSubs = true; startSubs(); } }   // рушій змінився — перезапускаємо субтитри
+    engUi();
     $('subs').checked = !!conf.subs; $('beep').checked = !!conf.beep;
     if (conf.subs && !wantSubs) { wantSubs = true; startSubs(); }
     if (!conf.subs && wantSubs) { stopAll(); $('subNow').hidden = true; updBtn(); }
@@ -229,6 +336,7 @@
     es.addEventListener('listen', () => listen());
     es.onerror = () => { $('live').classList.remove('on'); es.close(); setTimeout(connect, 3000); };
   }
+  engUi();
   connect();
 })();
 </script>

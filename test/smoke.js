@@ -50,6 +50,13 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
   const ck = await login('test_channel');
   const vt = await (await post('/api/voice/try', { text: 'Модери, знайдіть гайд на боса' }, ck)).json();
   vt.ok && /гайд/.test(vt.did) ? ok('голосова команда розбирається') : fail('голосова команда: ' + JSON.stringify(vt));
+  // 🖥 офлайн-розпізнавання: рушій зберігається, без встановленого whisper сторінка отримує зрозумілу відповідь, а не помилку
+  const ve = await (await post('/api/voice/settings', { engine: 'whisper' }, ck)).json();
+  const { silenceWav } = require(path.join(ROOT, 'lib', 'stt.js'));
+  const sr = await (await fetch(`${BASE}/voice/stt?kind=cmd&key=${encodeURIComponent(KEY)}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav', Origin: BASE }, body: silenceWav(1) })).json();
+  const bw = await fetch(`${BASE}/voice/stt?kind=cmd&key=nope`, { method: 'POST', headers: { 'Content-Type': 'audio/wav', Origin: BASE }, body: silenceWav(1) });
+  ve.voice && ve.voice.engine === 'whisper' && sr.notReady && bw.status >= 400 ? ok('офлайн-розпізнавання: налаштування, «не встановлено», ключ перевіряється') : fail('stt: ' + JSON.stringify(ve.voice) + JSON.stringify(sr) + bw.status);
+  await post('/api/voice/settings', { engine: 'auto' }, ck);
   const ib = await (await post('/api/inbox/settings', { enabled: true, cost: 300 }, ck)).json();
   ib.ok ? ok('скринька глядачів вмикається') : fail('скринька: ' + JSON.stringify(ib));
   const tg = await (await post('/api/tg/settings', { token: '123456789:AAHfakefakefakefakefakefakefake12345', chat: '@test_chan', check: true }, ck)).json();

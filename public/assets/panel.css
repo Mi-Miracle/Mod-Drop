@@ -775,6 +775,8 @@
   .viewtabs .vt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); }
   body.view-manage .mbar, body.view-stream .mbar { display: none !important; }
   .subtabs { display: flex; gap: 4px; padding: 5px; margin-bottom: 18px; border-radius: 16px; overflow-x: auto; scrollbar-width: none; }
+  /* на компʼютері вкладки переносяться в другий ряд, щоб жодна не ховалась за краєм; на телефоні — гортаються */
+  @media (min-width: 761px) { .subtabs { flex-wrap: wrap; overflow: visible; } .subtabs button { flex: 1 0 auto; } }
   .subtabs::-webkit-scrollbar { display: none; }
   .subtabs button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 12px; border-radius: 11px; border: 0; background: transparent; color: var(--mute); font: 700 13px "Manrope", "Segoe UI", sans-serif; cursor: pointer; white-space: nowrap; }
   .subtabs button:hover { color: var(--text); background: var(--glass2); }
@@ -969,3 +971,9 @@
 .btn.sm { padding: 5px 10px; font-size: 12px; }
 .an-res .r.load .im::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #fff2, transparent); animation: anShim 1.2s infinite; }
 @keyframes anShim { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+/* 🖥 офлайн-розпізнавання */
+.stt-box { padding: 10px 12px; border-radius: 14px; background: var(--glass2); margin: 6px 0; }
+.stt-st { font-size: 13px; margin-bottom: 8px; }
+.stt-bar { height: 8px; border-radius: 6px; background: rgba(0,0,0,.12); overflow: hidden; margin-top: 8px; }
+.stt-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--sun), #ff9f1c); transition: width .5s; }

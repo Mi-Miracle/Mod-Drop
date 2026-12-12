@@ -261,10 +261,32 @@
     $('vcTryBtn').onclick = tryIt; $('vcTry').onkeydown = e => { if (e.key === 'Enter') tryIt(); };
     $('vcBtn').hidden = false;
     $('vcBtn').onclick = () => api('/api/voice/listen', { json: {} }).catch(e => toast(e.message, true));
+    $('vcEngine').onchange = e => save({ engine: e.target.value });
+    const inst = m => api('/api/stt/install', { json: { model: m } }).then(() => { toast(tr('⬇ Завантажую офлайн-розпізнавання…')); sttPoll(); }).catch(e => toast(e.message, true));
+    $('sttFast').onclick = () => inst('fast'); $('sttAcc').onclick = () => inst('accurate');
+  }
+  // хід встановлення whisper: опитуємо, поки йде
+  let sttT = 0;
+  function sttPoll() {
+    clearTimeout(sttT);
+    api('/api/stt').then(st => { sttDraw(st); if (st.install.state === 'running') sttT = setTimeout(sttPoll, 1500); else if (st.install.state === 'done') toast(tr('✅ Офлайн-розпізнавання готове')); else if (st.install.state === 'error') toast('⚠️ ' + st.install.error, true); }).catch(() => {});
+  }
+  function sttDraw(st) {
+    if (!st || !$('sttSt')) return;
+    const I = st.install, run = I.state === 'running';
+    $('sttBar').hidden = !run; $('sttBar').querySelector('i').style.width = (I.progress || 0) + '%';
+    $('sttSt').textContent = !st.supported ? tr('На цій системі офлайн-розпізнавання не підтримується') : run ? `⏳ ${tr('Завантажую')}: ${I.step} · ${I.progress}%`
+      : st.ready ? `✅ ${tr('Встановлено')} · ${tr('модель')}: ${st.model === 'accurate' ? tr('точна') : tr('швидка')}` : I.state === 'error' ? '⚠️ ' + I.error : tr('Не встановлено');
+    $('sttFast').hidden = !st.supported || st.models.fast.has; $('sttAcc').hidden = !st.supported || st.models.accurate.has;
+    $('sttFast').disabled = $('sttAcc').disabled = run;
   }
   function drawVoiceHelper(s) {
     const v = s.voice; if (!v || !$('voiceBox')) return;
     $('vcSubs').checked = v.subs; $('vcBeep').checked = v.beep;
+    $('vcEngine').value = v.engine || 'auto';
+    $('vcEngSt').textContent = v.engine === 'browser' ? tr('Розпізнає браузер (Chrome — Google, Edge — Microsoft)') : v.engine === 'whisper' ? tr('Завжди офлайн на цьому ПК') : tr('Браузер, а де він не вміє — офлайн на цьому ПК');
+    if (v.stt && !(v.stt.install && v.stt.install.state === 'running' && sttT)) sttDraw(v.stt);
+    if (v.stt && v.stt.install && v.stt.install.state === 'running' && !sttT) sttPoll();
     $('vcSt').textContent = v.page ? '🟢 ' + tr('помічник відкритий') : '⚪ ' + tr('помічник не відкритий');
     $('vcBtn').classList.toggle('dim', !v.page); $('vcBtn').title = v.page ? tr('Голосова команда: натисни й скажи, напр. «кліп» або «модери, знайдіть гайд»') : tr('Спершу відкрий голосового помічника (Маскот і голос → 🎙)');
   }
@@ -349,3 +371,4 @@
     if (cur) { const b = document.createElement('button'); b.className = 'btn ghost'; b.type = 'button'; b.textContent = '✕ ' + tr('Прибрати'); b.onclick = () => api('/api/hide', { method: 'POST' }).catch(e => toast(e.message, true)); n.appendChild(b); }
   }
 
+  Object.assign(I18N.en, {"⬇ Завантажую офлайн-розпізнавання…": "⬇ Downloading offline recognition…", "✅ Офлайн-розпізнавання готове": "✅ Offline recognition is ready", "На цій системі офлайн-розпізнавання не підтримується": "Offline recognition isn't supported on this system", "Завантажую": "Downloading", "Встановлено": "Installed", "модель": "model", "точна": "accurate", "швидка": "fast", "Не встановлено": "Not installed", "Розпізнає браузер (Chrome — Google, Edge — Microsoft)": "The browser recognises (Chrome — Google, Edge — Microsoft)", "Завжди офлайн на цьому ПК": "Always offline on this PC", "Браузер, а де він не вміє — офлайн на цьому ПК": "The browser, and offline on this PC where it can't", "🖥 Офлайн-розпізнавання (whisper)": "🖥 Offline recognition (whisper)", "Чим розпізнавати": "What recognises speech", "автоматично": "automatically", "завжди офлайн": "always offline", "лише браузер": "browser only", "⬇ Встановити (60 МБ, швидко)": "⬇ Install (60 MB, fast)", "⬇ Точніша модель (190 МБ)": "⬇ More accurate model (190 MB)"});

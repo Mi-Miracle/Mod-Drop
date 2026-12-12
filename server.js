@@ -165,7 +165,9 @@ const edb = EncDB.available() ? new EncDB(path.join(DATA_DIR, 'moddrop.db')) : n
 const dropLog = new DropLog(path.join(DATA_DIR, 'log.enc'), edb);
 const modChat = new ModChat(path.join(DATA_DIR, 'modchat.enc'), edb);
 const privateClients = new Set();
-const tts = new TTS({ dataDir: DATA_DIR, outDir: UPLOAD_DIR });   // вікна «тільки для стрімера» (док OBS / панель)
+const tts = new TTS({ dataDir: DATA_DIR, outDir: UPLOAD_DIR });
+const { STT, isWav16k } = require('./lib/stt');
+const stt = new STT({ dataDir: DATA_DIR });   // 🎙 офлайн-розпізнавання (whisper.cpp) для голосового помічника   // вікна «тільки для стрімера» (док OBS / панель)
 const hotkeys = new Hotkeys((action, src) => control(action, src));
 const chat = new TwitchChat(msg => onChatMessage(msg), ev => onChatEvent(ev));
 // 🎉 події каналу (фоловери, підписки, рейди, бітси) → тематичні анімації на оверлеї
@@ -317,7 +319,7 @@ function sanitizeConfig(input, base) {
         tmdbKey: String(T.tmdbKey || '').replace(/[^\w.-]/g, '').slice(0, 400),
         ptpl: Object.fromEntries(Object.keys(posters.TEMPLATES).filter(k => T.ptpl && typeof T.ptpl[k] === 'string' && T.ptpl[k].trim()).map(k => [k, T.ptpl[k].slice(0, 1500)])),
         ann: (A => ({ type: posters.TYPES[A.type] ? A.type : 'game', time: /^\d{1,2}:\d{2}$/.test(A.time) ? A.time : '20:00', link: String(A.link || '').slice(0, 200) }))(T.ann && typeof T.ann === 'object' ? T.ann : {}) }; }
-    { const V = c.voice && typeof c.voice === 'object' ? c.voice : {}; c.voice = { subs: V.subs === true, cmds: V.cmds !== false, beep: V.beep !== false }; }
+    { const V = c.voice && typeof c.voice === 'object' ? c.voice : {}; c.voice = { subs: V.subs === true, cmds: V.cmds !== false, beep: V.beep !== false, engine: ['auto', 'browser', 'whisper'].includes(V.engine) ? V.engine : 'auto' }; }
     { const D = c.duels && typeof c.duels === 'object' ? c.duels : {};
       const st = D.stats && typeof D.stats === 'object' ? D.stats : {};
       c.duels = { enabled: D.enabled === true, cooldown: Math.min(3600, Math.max(0, Math.round(Number(D.cooldown ?? 120)) || 0)), accept: Math.min(300, Math.max(15, Math.round(Number(D.accept) || 60))), chat: D.chat !== false,
@@ -1167,9 +1169,10 @@ let voiceSub = { text: '', at: 0, final: true };
 const bcUser = () => ({ login: cfg.channel, name: (cfg.bcAuth && cfg.bcAuth.login) || cfg.channel, avatar: '', role: 'broadcaster' });
 function voicePublic() {
   if (!cfg) return null;
-  return { page: voiceClients.size > 0, subs: cfg.voice.subs, subsLive: cfg.voice.subs && voiceClients.size > 0, beep: cfg.voice.beep, cmds: cfg.voice.cmds };
+  return { page: voiceClients.size > 0, subs: cfg.voice.subs, subsLive: cfg.voice.subs && voiceClients.size > 0, beep: cfg.voice.beep, cmds: cfg.voice.cmds, engine: cfg.voice.engine, stt: stt.status() };
 }
-function voiceCfgPush() { for (const c of voiceClients) sse(c, 'cfg', { subs: cfg.voice.subs, cmds: cfg.voice.cmds, beep: cfg.voice.beep }); }
+const voiceCfg = () => ({ subs: cfg.voice.subs, cmds: cfg.voice.cmds, beep: cfg.voice.beep, engine: cfg.voice.engine, sttReady: stt.ready() });
+function voiceCfgPush() { for (const c of voiceClients) sse(c, 'cfg', voiceCfg()); }
 // викликає наявний обробник API від імені стрімера — щоб голосом працювало рівно те саме, що й кнопкою
 function callAs(method, url, body) {
   return new Promise(resolve => {
@@ -1635,7 +1638,8 @@ app.disable('x-powered-by');
 const jsonSmall = express.json({ limit: '64kb' });
 // резервна копія може бути великою — для неї свій ліміт (див. /setup/api/restore)
 const jsonPoster = express.json({ limit: '15mb' });   // 🎬 свій постер у анонсі приходить як data:URL
-app.use((req, res, next) => (req.path === '/setup/api/restore' ? next() : req.path === '/api/tg/announce' ? jsonPoster(req, res, next) : jsonSmall(req, res, next)));
+const rawWav = express.raw({ type: () => true, limit: '4mb' });   // 🎙 запис голосу для офлайн-розпізнавання
+app.use((req, res, next) => (req.path === '/setup/api/restore' ? next() : req.path === '/api/tg/announce' ? jsonPoster(req, res, next) : req.path === '/voice/stt' ? rawWav(req, res, next) : jsonSmall(req, res, next)));
 
 // Запит прийшов саме з цього ПК (а не через ngrok / мережу)
 function isLocal(req) {
@@ -4692,7 +4696,7 @@ app.post('/private/request', checkKey, (req, res) => {
 app.get('/voice', (req, res) => res.sendFile(path.join(__dirname, 'public', 'voice.html')));
 app.get('/voice/events', checkKey, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-  sse(res, 'cfg', { subs: cfg.voice.subs, cmds: cfg.voice.cmds, beep: cfg.voice.beep });
+  sse(res, 'cfg', voiceCfg());
   voiceClients.add(res); broadcastPanels();
   req.on('close', () => { voiceClients.delete(res); broadcastPanels(); });
 });
@@ -4711,6 +4715,33 @@ app.post('/voice/sub', checkKey, (req, res) => {
   for (const [c] of panelClients) sse(c, 'sub', voiceSub);
   res.json({ ok: true });
 });
+// 🎙 офлайн-розпізнавання: сторінка помічника надсилає WAV 16 кГц, whisper повертає текст. kind=cmd — одразу виконуємо команду
+let sttLast = 0;
+app.post('/voice/stt', checkKey, async (req, res) => {
+  const kind = req.query.kind === 'sub' ? 'sub' : 'cmd';
+  if (!stt.ready()) return res.json({ ok: false, error: 'Офлайн-розпізнавання не встановлено: Налаштування дропу → Маскот і голос → 🎙 Голосовий помічник', notReady: true });
+  if (!isWav16k(req.body)) return res.status(400).json({ ok: false, error: 'Поганий запис звуку' });
+  if (kind === 'sub' && !cfg.voice.subs) return res.json({ ok: false, off: true });
+  if (kind === 'sub' && Date.now() - sttLast < 300) return res.json({ ok: false, busy: true });
+  sttLast = Date.now();
+  let text = '';
+  try { text = await stt.transcribe(req.body, { kind }); }
+  catch (e) { return res.json({ ok: false, error: e.message }); }
+  if (kind === 'sub') {
+    if (text) { voiceSub = { text: text.slice(0, 400), final: true, at: Date.now(), seq: ++subSeq }; for (const [c] of panelClients) sse(c, 'sub', voiceSub); }
+    return res.json({ ok: true, text });
+  }
+  if (!text) return res.json({ ok: false, text: '', error: 'Нічого не почув' });
+  const r = await runVoice(text);
+  for (const [c, u] of panelClients) if (u.role === 'broadcaster') sse(c, 'voicecmd', { text, ...r });
+  res.json({ ...r, text });
+});
+app.get('/api/stt', requireUser, requireBroadcaster, (req, res) => res.json(stt.status()));
+app.post('/api/stt/install', requireUser, requireBroadcaster, (req, res) => {
+  const m = (req.body || {}).model === 'accurate' ? 'accurate' : 'fast';
+  stt.installAll(m).then(() => { voiceCfgPush(); broadcastPanels(); });   // у фоні; хід — у GET /api/stt
+  res.json({ ok: true });
+});
 app.post('/voice/settings', checkKey, (req, res) => {
   const b = req.body || {};
   for (const k of ['subs', 'beep', 'cmds']) if (typeof b[k] === 'boolean') cfg.voice[k] = b[k];
@@ -4720,6 +4751,7 @@ app.post('/voice/settings', checkKey, (req, res) => {
 app.post('/api/voice/settings', requireUser, requireBroadcaster, (req, res) => {
   const b = req.body || {};
   for (const k of ['subs', 'beep', 'cmds']) if (typeof b[k] === 'boolean') cfg.voice[k] = b[k];
+  if (['auto', 'browser', 'whisper'].includes(b.engine)) cfg.voice.engine = b.engine;
   if (!cfg.voice.subs) for (const [c] of panelClients) sse(c, 'sub', { text: '', final: true, at: Date.now(), off: true });
   persistSoon(); voiceCfgPush(); broadcastPanels(); res.json({ ok: true, voice: voicePublic() });
 });

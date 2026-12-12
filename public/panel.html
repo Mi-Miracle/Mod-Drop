@@ -657,12 +657,20 @@
 
       <div class="glass card" id="voiceBox" data-group="voice">
         <div class="card-title">🎙 Голосовий помічник <span class="sub" id="vcSt"></span></div>
-        <div class="hint" style="margin:0 0 12px">Натискаєш кнопку чи гарячу клавішу, кажеш «кліп», «мітка», «модери, знайдіть гайд на боса» або «соняшник, скажи привіт», і програма це робить. Слухає тільки після натискання. Ще помічник може показувати модерам твою мову субтитрами. Працює у вкладці <b>Chrome</b> або <b>Edge</b>: відкрий посилання й не закривай вкладку.</div>
-        <label class="lbl">Посилання помічника (відкрий у Chrome чи Edge)</label>
+        <div class="hint" style="margin:0 0 12px">Натискаєш кнопку чи гарячу клавішу, кажеш «кліп», «мітка», «модери, знайдіть гайд на боса» або «соняшник, скажи привіт», і програма це робить. Слухає тільки після натискання. Ще помічник може показувати модерам твою мову субтитрами. Відкрий посилання помічника й не закривай вкладку: у <b>Chrome</b> чи <b>Edge</b> працює одразу, а в доку OBS, Vivaldi, Opera чи Brave — з офлайн-розпізнаванням нижче.</div>
+        <label class="lbl">Посилання помічника (Chrome, Edge, будь-який браузер чи док OBS — з офлайн-розпізнаванням)</label>
         <div class="copyline"><input class="input" id="vcUrl" data-secret readonly><button class="btn primary" type="button" id="vcOpen">↗ Відкрити</button></div>
         <div class="row-switch"><div class="t"><b>💬 Субтитри для модерів</b><span>Твоя мова текстом унизу панелі модерів — щоб розуміли стрім без звуку. На стрім не йде</span></div><label class="switch"><input type="checkbox" id="vcSubs"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>🔔 Звук «слухаю»</b><span>Тихий сигнал у вкладці помічника</span></div><label class="switch"><input type="checkbox" id="vcBeep"><span></span></label></div>
-        <div class="hint" style="margin:8px 0">⌨️ Гаряча клавіша — «🎙 Голосова команда» в «Основне → Гарячі клавіші». Є й кнопка «🎙 Голос» у рядку швидких дій і дія для Stream Deck.</div>
+        <div class="section-h" style="margin-top:14px">🖥 Офлайн-розпізнавання (whisper)</div>
+        <div class="hint" style="margin:0 0 8px">Розпізнавання прямо на твоєму ПК, без Google. Потрібне, якщо помічник відкритий у доку OBS, Vivaldi, Opera чи Brave: там браузерне розпізнавання одразу пише «немає зв'язку з сервісом». Звук нікуди не йде. Команду розпізнає за 1–3 секунди.</div>
+        <div class="row-switch"><div class="t"><b>Чим розпізнавати</b><span id="vcEngSt"></span></div><select class="input" id="vcEngine" style="width:auto"><option value="auto">автоматично</option><option value="whisper">завжди офлайн</option><option value="browser">лише браузер</option></select></div>
+        <div class="stt-box">
+          <div class="stt-st" id="sttSt">…</div>
+          <div class="btns"><button class="btn primary" type="button" id="sttFast">⬇ Встановити (60 МБ, швидко)</button><button class="btn ghost" type="button" id="sttAcc">⬇ Точніша модель (190 МБ)</button></div>
+          <div class="stt-bar" id="sttBar" hidden><i></i></div>
+        </div>
+        <div class="hint" style="margin:8px 0">⌨️ Гаряча клавіша — «🎙 Голосова команда» у вкладці «⌨️ Кнопки й клавіші». Є й кнопка «🎙 Голос» у рядку швидких дій і дія для Stream Deck.</div>
         <label class="lbl">Перевірити команду текстом</label>
         <div class="copyline"><input class="input" id="vcTry" placeholder="напр.: модери, гляньте що з звуком" maxlength="200"><button class="btn" type="button" id="vcTryBtn">▶ Виконати</button></div>
       </div>
