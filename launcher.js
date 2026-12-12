@@ -128,6 +128,8 @@ process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
 // 📦 ModDrop.exe: у фоні, щоб не затримувати запуск. Перехід зі start.bat і нові версії самого exe
 function exeSoon() {
+  // 🧹 прибрати зайве з папки (файли для розробки, а з ModDrop.exe — старі start.bat)
+  try { const gone = require('./lib/updater').tidy(__dirname); if (gone.length) console.log('🧹 Прибрав зайве з папки програми: ' + gone.join(', ')); } catch {}
   if (process.platform !== 'win32' || process.env.MODDROP_NO_AUTOUPDATE === '1' || readSettings().autoUpdate === false) return;
   setTimeout(async () => {
     let up; try { up = require('./lib/updater'); } catch { return; }
