@@ -2106,7 +2106,7 @@ app.use((req, res, next) => (sessionMw ? sessionMw(req, res, next) : next()));
 
 // 🧱 Жорсткий захист сторінок (Content-Security-Policy): скрипти — лише з цього сервера (і YouTube-плеєр),
 // вбудовані скрипти — тільки з одноразовим ключем (nonce) цієї відповіді. Чужий скрипт, підкинутий будь-як, не виконається.
-const FRAME_SRC = 'https://donatello.to https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv https://clips.twitch.tv https://www.twitch.tv https://player.vimeo.com https://streamable.com https://www.tiktok.com';
+const FRAME_SRC = 'https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv https://clips.twitch.tv https://www.twitch.tv https://player.vimeo.com https://streamable.com https://www.tiktok.com';
 function csp(nonce) {
   return [
     "default-src 'self'",
@@ -2150,6 +2150,15 @@ function sendHtml(res, html, extra = '') {
   sendZ(res.req, res, stampAssets(html).replace(/<script(?=[\s>])/g, `<script nonce="${nonce}"`), 'html');
 }
 
+// 💛 «Подякувати автору»: лише ПУБЛІЧНА сторінка донату автора (без жодних ключів і токенів)
+const THANKS_URL = '';
+app.get('/thanks.json', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.json({ url: THANKS_URL }); });
+let thanksSvg = null;
+app.get('/thanks.svg', async (req, res) => {
+  if (!THANKS_URL) return res.status(404).end();
+  if (!thanksSvg) thanksSvg = await QRCode.toString(THANKS_URL, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#2b1d13', light: '#ffffff' } });
+  res.type('image/svg+xml').setHeader('Cache-Control', 'public, max-age=3600'); res.send(thanksSvg);
+});
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 // ── застосунок (PWA) ──
 app.get('/manifest.webmanifest', (req, res) => { res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'manifest.webmanifest')); });

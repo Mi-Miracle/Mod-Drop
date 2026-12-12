@@ -209,7 +209,7 @@ function live(url, headers = {}) {
   {
     const html = await (await st.get('/')).text(), setupHtml = await (await fetch(BASE + '/setup')).text(), ovl = await (await fetch(BASE + '/overlay')).text();
     check(html.includes('/assets/thanks.js') && setupHtml.includes('/assets/thanks.js') && !ovl.includes('thanks.js'), '💛 кнопка подяки на панелі й налаштуваннях, але не на стрімі');
-    const r = await st.get('/'); check(/frame-src[^;]*donatello\.to/.test(r.headers.get('content-security-policy') || ''), 'CSP дозволяє віджет Donatello');
+    check(!/token\//.test(await (await fetch(BASE + '/assets/thanks.js')).text()), 'у коді подяки немає жодного токена Donatello');
   }
   // ❓ вікторина
   {
