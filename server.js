@@ -1032,8 +1032,10 @@ async function tgApiFile(method, fields, field, file) {
   return j.result;
 }
 // одна точка публікації для бота й акаунту. html — готова розмітка; photo — { buf, type } або null
-async function tgSend(html, { photo = null, button = '', link = '', silent = !!cfg.tg.silent } = {}) {
+async function tgSend(html, { photo = null, album = null, button = '', link = '', silent = !!cfg.tg.silent } = {}) {
   const T = cfg.tg;
+  if (album && album.length === 1) { photo = album[0]; album = null; }
+  if (album && album.length > 1) return tgSendAlbum(html, album, { silent });
   if (tgIsUser()) {
     // кнопки під постом можуть лише боти — від акаунту додаємо посилання в текст
     const body = button && link && !html.includes(link) ? html + `\n\n👉 <a href="${tgEsc(link)}">${tgEsc(button)}</a>` : html;
@@ -1045,6 +1047,25 @@ async function tgSend(html, { photo = null, button = '', link = '', silent = !!c
     : await tgApi('sendMessage', { ...base, text: html.slice(0, 4096), link_preview_options: { is_disabled: true } });
   const url = m.chat && m.chat.username ? `https://t.me/${m.chat.username}/${m.message_id}` : m.chat ? `https://t.me/c/${String(m.chat.id).replace(/^-100/, '')}/${m.message_id}` : '';
   return { id: m.message_id, kind: photo ? 'photo' : 'text', url, chat: T.chat };
+}
+// альбом (постер + скріншоти, до 10): кожна картинка завантажується файлом, підпис — під першою
+async function tgSendAlbum(html, album, { silent }) {
+  const T = cfg.tg; album = album.slice(0, 10);
+  if (tgIsUser()) {
+    try { const p = await tgUser.post(tgUOpts(), T.user.target, { html: html.slice(0, 1024), images: album, silent }); return { id: p.id, kind: 'album', url: p.url, chat: 'user:' + T.user.target.id, target: T.user.target }; }
+    catch (e) { throw tgUserFail(e); }
+  }
+  const token = T.token; if (!token) throw new UserError('Не вказано токен бота');
+  const fd = new FormData();
+  fd.append('chat_id', T.chat); fd.append('disable_notification', String(!!silent));
+  fd.append('media', JSON.stringify(album.map((im, i) => ({ type: 'photo', media: 'attach://p' + i, ...(i ? {} : { caption: html.slice(0, 1024), parse_mode: 'HTML' }) }))));
+  album.forEach((im, i) => fd.append('p' + i, new Blob([im.buf], { type: im.type || 'image/jpeg' }), im.name || `photo${i}.jpg`));
+  let r; try { r = await fetch(`https://api.telegram.org/bot${token}/sendMediaGroup`, { method: 'POST', body: fd, signal: AbortSignal.timeout(120000) }); } catch { throw new UserError('Немає звʼязку з Telegram'); }
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) { const d = String(j.description || r.status); throw new UserError(/caption is too long/i.test(d) ? 'Підпис задовгий (до 1024 символів)' : /can't parse entities/i.test(d) ? 'Помилка в HTML-розмітці шаблону: ' + d.replace(/^.*?: /, '') : /IMAGE_PROCESS_FAILED|wrong file|PHOTO_INVALID/i.test(d) ? 'Telegram не зміг узяти одну з картинок — прибери її' : 'Telegram: ' + d); }
+  const m = (j.result || [])[0] || {};
+  const url = m.chat && m.chat.username ? `https://t.me/${m.chat.username}/${m.message_id}` : m.chat ? `https://t.me/c/${String(m.chat.id).replace(/^-100/, '')}/${m.message_id}` : '';
+  return { id: m.message_id, kind: 'album', url, chat: T.chat };
 }
 async function tgPin(p, on = true) {
   if (String(p.chat || '').startsWith('user:')) return tgUser.pin(tgUOpts(), p.target || cfg.tg.user.target, p.id, on);
@@ -3503,13 +3524,19 @@ app.post('/api/tg/announce', requireUser, requireBroadcaster, async (req, res) =
       photo = { buf: Buffer.from(m[2], 'base64'), type: m[1], name: 'poster.' + m[1].split('/')[1].replace('jpeg', 'jpg') };
       if (photo.buf.length > 10 * 1024 * 1024) throw new UserError('Картинка завелика — до 10 МБ');
     } else if (b.img) photo = await posterImage(String(b.img));
+    // 📸 скріншоти: завантажуємо самі картинки й шлемо альбомом разом із постером (а не посиланнями)
+    const shotUrls = (Array.isArray(b.shots) ? b.shots : []).map(x => safeHttpUrl(String(x))).filter(Boolean).slice(0, photo ? 9 : 10);
+    const shots = [];
+    for (const u of shotUrls) { try { shots.push(await posterImage(u)); } catch {} }
+    const album = shots.length ? [...(photo ? [photo] : []), ...shots] : null;
+    if (album && album.length > 1) photo = album[0];
     if (posters.textLen(html) > (photo ? 1024 : 4096)) throw new UserError(`Текст задовгий для Telegram: ${posters.textLen(html)} з ${photo ? 1024 : 4096} символів${photo ? ' (з картинкою)' : ''}`);
-    const p = await tgSend(html, { photo, silent: b.silent != null ? !!b.silent : !!T.silent });
+    const p = await tgSend(html, { photo, album, silent: b.silent != null ? !!b.silent : !!T.silent });
     let pinErr = '';
     if (b.pin) await tgPin(p).catch(e => { pinErr = e.message; });
     T.ann = { type, time: /^\d{1,2}:\d{2}$/.test(b.time || '') ? b.time : T.ann.time, link: typeof b.link === 'string' ? b.link.trim().slice(0, 200) : T.ann.link };
     tgInfo.error = ''; persistSoon(); broadcastPanels();
-    res.json({ ok: true, url: p.url || '', pinErr });
+    res.json({ ok: true, url: p.url || '', pinErr, shots: shots.length, shotsAsked: shotUrls.length });
   } catch (e) { res.status(e instanceof UserError || e.tg ? 400 : 500).json({ error: e.message }); }
 });
 // ⚔️ дуелі: налаштування (стрімер), запуск і зупинка з панелі (модери)

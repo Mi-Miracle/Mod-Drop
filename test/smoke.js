@@ -70,10 +70,14 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
   an1 && an1.title === 'Наруто: Ураганні хроніки' && /naruto\.jpg$/.test(an1.img) && pa.blocked.some(b => b.name === 'UAKino') && pa.links.some(l => /uakino/.test(l.url))
     ? ok('аніме-постери з AniTube; сайт за перевіркою — посиланням, без обходу') : fail('постери аніме: ' + JSON.stringify(pa).slice(0, 400));
   const pinf = await (await post('/api/tg/poster-info', { info: { steam: 1145350 } }, ck)).json();
-  pinf.year === '2025' && /rogue-like\.$/.test(pinf.about) ? ok('рік і опис гри підтягуються') : fail('інфо постера: ' + JSON.stringify(pinf));
+  pinf.year === '2025' && /rogue-like\. Друге речення\.$/.test(pinf.about) ? ok('рік і опис гри підтягуються') : fail('інфо постера: ' + JSON.stringify(pinf));
   const ann = await (await post('/api/tg/announce', { type: 'game', title: 'Hades II', year: '2025', date: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' }), time: '20:00', link: 'https://twitch.tv/test_channel', img: ps.results[0].img }, ck)).json();
   const tgCalls = fs.existsSync(CALLS) ? fs.readFileSync(CALLS, 'utf8') : '';
   ann.ok && /TGPHOTO @test_chan 🎮 <b>Граємо в «Hades II»<\/b> \(2025\)\n\n🗓 сьогодні о 20:00\n\n🔴 Приєднуйтесь: https:\/\/twitch\.tv\/test_channel \d+/.test(tgCalls) ? ok('анонс з постером публікується (картинка файлом, підпис за шаблоном)') : fail('анонс: ' + JSON.stringify(ann) + ' ' + tgCalls.split('\n').filter(l => /TGPHOTO/.test(l)).join(' | '));
+  const shotsU = ['https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1/ss_a.jpg', 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1/ss_b.jpg'];
+  const al = await (await post('/api/tg/announce', { type: 'anime', title: 'Наруто', about: 'Опис. https://x.example/a.jpg', date: '2030-01-01', time: '20:00', img: ps.results[0].img, shots: shotsU }, ck)).json();
+  const alLog = (fs.existsSync(CALLS) ? fs.readFileSync(CALLS, 'utf8') : '').split('TGALBUM').pop();
+  al.ok && al.shots === 2 && /^ 3 3 🌸 <b>Аніме-вечір: «Наруто»<\/b>/.test(alLog) && /<i>Опис\.<\/i>/.test(alLog) && !/x\.example/.test(alLog) ? ok('анонс зі скріншотами: альбом картинками, посилання з опису прибрано') : fail('альбом: ' + JSON.stringify(al) + ' ' + alLog.slice(0, 200));
   const bad = await (await post('/api/tg/announce', { type: 'game', title: 'x', caption: 'я'.repeat(1100), img: ps.results[0].img }, ck)).json();
   /задовгий/.test(bad.error || '') ? ok('задовгий підпис під картинкою не відправляється') : fail('задовгий підпис: ' + JSON.stringify(bad));
   // ✈️ від свого акаунту: без входу публікувати не можна, неправильні ключі відсіюються до звернення в Telegram

@@ -22,6 +22,7 @@ globalThis.fetch = async (url, opt = {}) => {
     if (meth === 'getMe') return J({ ok: true, result: { id: 777, username: 'mimi_announce_bot' } });
     if (meth === 'getChat') return J({ ok: true, result: { id: -100123, type: 'channel', title: 'МіМі — анонси' } });
     if (meth === 'getChatMember') return J({ ok: true, result: { status: 'administrator', can_post_messages: true } });
+    if (meth === 'sendMediaGroup') { const fd = opt.body, media = JSON.parse(fd.get('media')); log('TGALBUM', media.length, media.filter(m => fd.get(m.media.replace('attach://', ''))).length, media[0].caption); return J({ ok: true, result: media.map(() => ({ message_id: ++msgId, chat: { id: -100123, username: 'test_chan' } })) }); }
     if (meth === 'sendPhoto' || meth === 'sendMessage') { const fd = opt.body; if (fd && fd.get) log('TGPHOTO', fd.get('chat_id'), fd.get('caption'), fd.get('photo') && fd.get('photo').size); return J({ ok: true, result: { message_id: ++msgId, chat: { id: -100123, username: 'test_chan' } } }); }
     if (meth === 'getUpdates') return J({ ok: true, result: [{ update_id: 1, message: { chat: { id: 555111, type: 'private', first_name: 'Mi', username: 'mi_miracle' }, text: '/start' } }] });
     if (meth === 'sendDocument') { const fd = opt.body; const doc = fd && fd.get && fd.get('document'); log('TGDOC', fd && fd.get('chat_id'), doc && doc.name, doc && doc.size); return J({ ok: true, result: { message_id: ++msgId } }); }
