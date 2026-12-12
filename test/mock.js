@@ -49,12 +49,18 @@ globalThis.fetch = async (url, opt = {}) => {
   if (u.includes('recent-messages.robotty.de')) { log('HISTORY', u.split('/').pop()); return J({ messages: ['@badges=;color=#33AAFF;display-name=OldTimer;id=hist-1;tmi-sent-ts=' + (Date.now() - 600000) + ' :oldtimer!oldtimer@oldtimer.tmi.twitch.tv PRIVMSG #test_channel :привіт з минулого'] }); }
   if (u.includes('/helix/moderation/channels')) return J({ data: [], pagination: {} });
   if (u.includes('/helix/users?id=')) { const id = (u.match(/id=(\d+)/) || [])[1]; return J({ data: [{ id, login: 'u' + id, created_at: new Date(Date.now() - 86400000).toISOString() }] }); }
+  // 🎶 плейлист YouTube
+  if (u.startsWith('https://www.youtube.com/playlist?list=')) {
+    const P = (id, t, ch, len) => ({ playlistVideoRenderer: { videoId: id, title: { runs: [{ text: t }] }, shortBylineText: { runs: [{ text: ch }] }, lengthSeconds: String(len), isPlayable: true } });
+    const data = { metadata: { playlistMetadataRenderer: { title: 'Українське для стріму' } }, contents: [P('fbfbfbfbfb1', 'Бумбокс — Хобі', 'Бумбокс', 200), P('fbfbfbfbfb2', 'Jamala — 1944', 'Jamala', 180), P('fbfbfbfbfb3', 'Это русский трек', 'Ру', 150), P('fbfbfbfbfb4', 'Go_A — Шум', 'Go_A', 190)] };
+    return new Response(`<html><script>var ytInitialData = ${JSON.stringify(data)};</script></html>`, { status: 200, headers: { 'Content-Type': 'text/html' } });
+  }
   // 🎵 пошук YouTube (для замовлень музики)
   if (u.startsWith('https://www.youtube.com/results')) {
     const q = decodeURIComponent((u.match(/search_query=([^&]+)/) || [])[1] || '').replace(/\+/g, ' ');
     const V = (id, t, ch, len) => ({ videoRenderer: { videoId: id, title: { runs: [{ text: t }] }, ownerText: { runs: [{ text: ch }] }, lengthText: { simpleText: len } } });
     const all = [V('aaaaaaaaaa1', 'Kalush Orchestra — Stefania', 'Kalush', '3:15'), V('bbbbbbbbbb2', 'Океан Ельзи — Обійми', 'OE', '4:02'), V('ccccccccccc', 'Это русская песня', 'Ру', '3:00'), V('ddddddddddd', '10 годин дощу', 'Rain', '10:00:00')];
-    const list = q.includes('aaaaaaaaaa1') ? [all[0]] : q.includes('bbbbbbbbbb2') ? [all[1]] : /русск/.test(q) ? [all[2]] : /дощ/.test(q) ? [all[3]] : all.slice(0, 2);
+    const list = /^[\w-]{11}$/.test(q.trim()) && !/^(aaaaaaaaaa1|bbbbbbbbbb2)$/.test(q.trim()) ? [V(q.trim(), 'Трек ' + q.trim().slice(0, 4), 'Канал', '3:00')] : q.includes('aaaaaaaaaa1') ? [all[0]] : q.includes('bbbbbbbbbb2') ? [all[1]] : /русск/.test(q) ? [all[2]] : /дощ/.test(q) ? [all[3]] : all.slice(0, 2);
     return new Response(`<html><script>var ytInitialData = ${JSON.stringify({ contents: list })};</script></html>`, { status: 200, headers: { 'Content-Type': 'text/html' } });
   }
   // 🍩 Donatello

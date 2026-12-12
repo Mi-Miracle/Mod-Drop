@@ -71,33 +71,110 @@
 
   // ── 🤖 свої команди й таймери ──
   let botDraft = null;
-  const WHO_OPTS = [['all', 'усі'], ['subs', 'підписники'], ['vip', 'VIP'], ['mods', 'модери']];
-  function cmdRow(c) {
-    const r = document.createElement('div'); r.className = 'bot-row';
-    r.innerHTML = `<input class="input b-name" maxlength="25" placeholder="!пк"><input class="input b-text" maxlength="450" placeholder="${tr('Відповідь бота')}"><select class="input b-who">${WHO_OPTS.map(([v, t]) => `<option value="${v}">${tr(t)}</option>`).join('')}</select><input class="input b-cd" type="number" min="0" max="600" title="${tr('Пауза між викликами, с')}"><label class="switch" title="${tr('Увімкнено')}"><input type="checkbox" class="b-on"><span></span></label><button class="btn ghost" type="button" title="${tr('Прибрати')}">✕</button>`;
-    r.querySelector('.b-name').value = c.name ? '!' + c.name + (c.aliases && c.aliases.length ? ' ' + c.aliases.map(a => '!' + a).join(' ') : '') : '';
-    r.querySelector('.b-text').value = c.text || ''; r.querySelector('.b-who').value = c.who || 'all'; r.querySelector('.b-cd').value = c.cd ?? 10; r.querySelector('.b-on').checked = c.on !== false;
-    r.querySelector('button').onclick = () => r.remove();
-    if (c.uses) r.title = `${tr('Викликали')}: ${c.uses}`;
+  const WHO_OPTS = [['all', 'усі'], ['subs', 'підписники'], ['vip', 'VIP'], ['mods', 'модери'], ['owner', 'лише стрімер']];
+  const WHO_TXT = { all: 'усі', subs: 'підписники', vip: 'VIP', mods: 'модери', owner: 'стрімер' };
+  const OUT_OPTS = [['chat', 'у чат'], ['reply', 'відповіддю на повідомлення'], ['whisper', 'шепотом (якщо дозволено)'], ['announce', 'оголошенням (кольорове)']];
+  const MODE_OPTS = [['random', 'випадковий рядок'], ['cycle', 'по черзі'], ['all', 'усі рядки (до 3)']];
+  const WHEN_OPTS = [['always', 'завжди'], ['live', 'лише під час стріму'], ['offline', 'лише офлайн']];
+  const ACT_OPTS = [['none', 'нічого'], ['tts', '🗣 озвучити на стрімі'], ['show', '📝 показати на стрімі'], ['timeout', '⏳ тайм-аут автору']];
+  const canScript = () => me && me.role === 'broadcaster' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const opts = (L, v) => L.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${tr(t)}</option>`).join('');
+  // вбудовані команди для довідки
+  const BUILTIN = [
+    ['!drop посилання / текст', 'показати картинку, відео, аудіо чи текст на стрімі', 'модери'], ['!dropskip', 'прибрати те, що зараз на екрані', 'модери'],
+    ['!команди', 'список твоїх команд', 'усі'], ['!команда додати|змінити|видалити !назва …', 'керувати командами з чату', 'модери'],
+    ['!команда кулдаун|хто|увімкнути|вимкнути|синонім !назва …', 'пауза в секундах, хто може (усі/підписники/vip/модери), синонім', 'модери'],
+    ['!насінинки · !топ · !магазин · !купити N', 'баланс, багатії, магазин нагород', 'усі'],
+    ['!рулетка сума|все', 'подвоїти або програти насінинки', 'усі'], ['!слоти сума', 'три барабани: дві однакові ×1,5, три — до ×25', 'усі'],
+    ['!бінго · !картка · !бінго старт', 'узяти картку бінго, подивитись свою, запустити (модери)', 'усі'],
+    ['!sr назва|посилання', 'замовити пісню', 'усі'], ['!song · !черга · !моя · !нете', 'що грає, черга, моя пісня, прибрати свою', 'усі'], ['!skip', 'голос за пропуск (модер — одразу)', 'усі'],
+    ['!перегони · !ставка N сума', 'перегони соняшників і ставка', 'усі'], ['!місто Назва · !мапа', 'точка на мапі глядачів / показати мапу (модери)', 'усі'],
+    ['!вікторина · !хтосказав · !знавці', 'вікторина, «Хто це сказав?», таблиця', 'усі'], ['1–4 / 1–9', 'відповідь у вікторині / хід у хрестиках-нуликах', 'усі'],
+    ['!дуель @нік · !так · !ні · !рейтинг · !мій', 'дуелі', 'усі'], ['!слово · !с слово', '«Слово дня»', 'усі'], ['!крокодил · !гра', '«Крокодил» і «Вгадай гру»', 'усі'],
+    ['!нагодувати · !погратись · !колискова · !маскот', 'турбота про маскота', 'усі'],
+  ];
+  function drawHelp(B) {
+    const tb = $('bhBuiltin') && $('bhBuiltin').querySelector('tbody'); if (!tb) return;
+    if (!tb.children.length) for (const [c, d, w] of BUILTIN) { const r = tb.insertRow(); r.insertCell().innerHTML = `<code></code>`; r.cells[0].firstChild.textContent = c; r.insertCell().textContent = tr(d); r.insertCell().textContent = tr(w); }
+    const to = $('bhOwn').querySelector('tbody'); to.innerHTML = '';
+    for (const c of B.cmds) { const r = to.insertRow(); r.insertCell().innerHTML = '<code></code>'; r.cells[0].firstChild.textContent = ['!' + c.name, ...c.aliases.map(a => '!' + a)].join(' · ') + (c.on ? '' : ' (вимк.)'); r.insertCell().textContent = c.desc || c.text.split('\n')[0] || (c.script ? '🧩 скрипт' : ''); r.insertCell().textContent = tr(WHO_TXT[c.who] || c.who) + (c.cost ? ` · ${c.cost} 🌻` : ''); }
+    if (!B.cmds.length) to.innerHTML = `<tr><td colspan="3" class="dim">${tr('Поки немає — натисни «➕ Команда»')}</td></tr>`;
+  }
+  function cmdRow(c, open) {
+    const r = document.createElement('details'); r.className = 'cmd-ed'; r.open = !!open; r.dataset.was = c.name || '';
+    const sc = canScript();
+    r.innerHTML = `<summary><b class="ce-n"></b><span class="ce-d dim"></span><span class="ce-tags"></span><label class="switch" title="${tr('Увімкнено')}"><input type="checkbox" class="b-on"><span></span></label></summary>
+      <div class="ce-body">
+        <div class="ce-g2"><label>${tr('Назва й синоніми')}<input class="input b-name" maxlength="160" placeholder="!пк !pc"></label><label>${tr('Опис для довідки й !команди')}<input class="input b-desc" maxlength="120" placeholder="${tr('що робить команда')}"></label></div>
+        <label>${tr('Відповідь — кожен рядок окремий варіант')}<textarea class="input b-text" rows="2" maxlength="3000" placeholder="${tr('Мій ПК: {random:1-100}% готовності')}"></textarea></label>
+        <div class="ce-g3">
+          <label>${tr('Рядки')}<select class="input b-mode">${opts(MODE_OPTS, c.mode || 'random')}</select></label>
+          <label>${tr('Хто може')}<select class="input b-who">${opts(WHO_OPTS, c.who || 'all')}</select></label>
+          <label>${tr('Коли')}<select class="input b-when">${opts(WHEN_OPTS, c.when || 'always')}</select></label>
+          <label>${tr('Пауза, с')}<input class="input b-cd" type="number" min="0" max="3600"></label>
+          <label>${tr('Пауза для глядача, с')}<input class="input b-ucd" type="number" min="0" max="86400"></label>
+          <label>${tr('Ціна, 🌻')}<input class="input b-cost" type="number" min="0"></label>
+          <label>${tr('Куди писати')}<select class="input b-out">${opts(OUT_OPTS, c.out || 'chat')}</select></label>
+          <label>${tr('Ще')}<select class="input b-act">${opts(ACT_OPTS, c.act || 'none')}</select></label>
+          <label class="b-actN-l">${tr('Тайм-аут, с')}<input class="input b-actN" type="number" min="1" max="1209600"></label>
+        </div>
+        <label>${tr('Слова-тригери (через кому) — відповідати й без «!»')}<input class="input b-kw" maxlength="300" placeholder="${tr('привіт, добрий вечір')}"></label>
+        <label>🧩 ${tr('Скрипт (JavaScript)')} <span class="dim">${sc ? tr('необов\'язково — див. довідку') : tr('змінити можна лише на ПК стрімера')}</span><textarea class="input b-script mono" rows="3" spellcheck="false" ${sc ? '' : 'readonly'} placeholder="return 'Привіт, ' + user.name;"></textarea></label>
+        <div class="ce-err" hidden></div>
+        <div class="ce-test"><input class="input b-targ" placeholder="${tr('аргументи для перевірки, напр. @нік')}"><button class="btn ghost" type="button" data-a="test">🧪 ${tr('Перевірити')}</button><button class="btn ghost" type="button" data-a="reset" title="${tr('Обнулити лічильник і сховище скрипта')}">↺ ${tr('Лічильник')}</button><button class="btn ghost danger" type="button" data-a="del">🗑 ${tr('Видалити')}</button></div>
+        <div class="ce-out" hidden></div>
+      </div>`;
+    const q = s => r.querySelector(s);
+    q('.b-name').value = c.name ? '!' + c.name + (c.aliases && c.aliases.length ? ' ' + c.aliases.map(a => '!' + a).join(' ') : '') : '';
+    q('.b-desc').value = c.desc || ''; q('.b-text').value = c.text || ''; q('.b-cd').value = c.cd ?? 10; q('.b-ucd').value = c.ucd || 0; q('.b-cost').value = c.cost || 0; q('.b-actN').value = c.actN || 60;
+    q('.b-kw').value = (c.kw || []).join(', '); q('.b-script').value = c.script || ''; q('.b-on').checked = c.on !== false;
+    if (c.err) { q('.ce-err').hidden = false; q('.ce-err').textContent = '⚠️ ' + tr('Помилка скрипта') + ': ' + c.err; }
+    const head = () => {
+      const names = q('.b-name').value.trim() || tr('нова команда');
+      q('.ce-n').textContent = names; q('.ce-d').textContent = q('.b-desc').value || q('.b-text').value.split('\n')[0] || '';
+      const tags = [];
+      const w = q('.b-who').value; if (w !== 'all') tags.push(WHO_TXT[w]);
+      if (+q('.b-cost').value) tags.push(q('.b-cost').value + ' 🌻');
+      if (q('.b-script').value.trim()) tags.push('🧩');
+      if (q('.b-kw').value.trim()) tags.push('💬');
+      if (c.uses) tags.push('× ' + c.uses);
+      q('.ce-tags').textContent = tags.join(' · ');
+      q('.b-actN-l').hidden = q('.b-act').value !== 'timeout';
+    };
+    r.addEventListener('input', head); r.addEventListener('change', head); head();
+    q('.b-on').onclick = e => e.stopPropagation();
+    r.querySelector('[data-a=del]').onclick = () => { if (confirm(tr('Видалити команду?'))) { r.remove(); $('cmdSave').classList.add('pulse'); } };
+    r.querySelector('[data-a=reset]').onclick = () => c.name && confirm(tr('Обнулити лічильник і сховище скрипта?')) && api('/api/bot', { json: { resetStore: c.name } }).then(() => toast(tr('Обнулено'))).catch(e => toast(e.message, true));
+    r.querySelector('[data-a=test]').onclick = () => {
+      if (!c.name) return toast(tr('Спершу збережи команду'), true);
+      api('/api/bot/test', { json: { name: c.name, arg: q('.b-targ').value } }).then(x => { const o = q('.ce-out'); o.hidden = false; o.textContent = (x.out.length ? x.out.map(l => '🤖 ' + l).join('\n') : tr('(порожня відповідь)')) + (x.err ? '\n⚠️ ' + x.err : ''); }).catch(e => toast(e.message, true));
+    };
     return r;
+  }
+  function readCmd(r) {
+    const q = s => r.querySelector(s);
+    const names = q('.b-name').value.split(/[\s,]+/).map(x => x.replace(/^!+/, '')).filter(Boolean);
+    return { was: r.dataset.was, name: names[0], aliases: names.slice(1), desc: q('.b-desc').value, text: q('.b-text').value, mode: q('.b-mode').value, who: q('.b-who').value, when: q('.b-when').value,
+      cd: +q('.b-cd').value, ucd: +q('.b-ucd').value, cost: +q('.b-cost').value, out: q('.b-out').value, act: q('.b-act').value, actN: +q('.b-actN').value, kw: q('.b-kw').value.split(','), script: q('.b-script').value, on: q('.b-on').checked };
   }
   function timerRow(t) {
     const r = document.createElement('div'); r.className = 'bot-row tm';
-    r.innerHTML = `<span class="dim">${tr('кожні')}</span><input class="input b-every" type="number" min="5" max="180" title="${tr('хвилин')}"><span class="dim">${tr('хв, якщо в чаті')} ≥</span><input class="input b-lines" type="number" min="0" max="200" title="${tr('повідомлень з минулого разу')}"><span></span><label class="switch"><input type="checkbox" class="b-on"><span></span></label><button class="btn ghost" type="button">✕</button><input class="input b-text" maxlength="450" placeholder="${tr('Підписуйтесь на Telegram: t.me/…')}">`;
-    r.dataset.id = t.id || ''; r.querySelector('.b-text').value = t.text || ''; r.querySelector('.b-every').value = t.every || 20; r.querySelector('.b-lines').value = t.lines ?? 5; r.querySelector('.b-on').checked = t.on !== false;
+    r.innerHTML = `<span class="dim">${tr('кожні')}</span><input class="input b-every" type="number" min="5" max="180" title="${tr('хвилин')}"><span class="dim">${tr('хв, якщо в чаті')} ≥</span><input class="input b-lines" type="number" min="0" max="200" title="${tr('повідомлень з минулого разу')}"><input class="input b-game" maxlength="60" placeholder="${tr('лише в грі… (необов\'язково)')}" title="${tr('Писати лише коли категорія стріму містить ці слова')}"><label class="tm-ann" title="${tr('Кольорове оголошення замість звичайного повідомлення')}"><input type="checkbox" class="b-ann"> 📢</label><label class="switch"><input type="checkbox" class="b-on"><span></span></label><button class="btn ghost" type="button">✕</button><textarea class="input b-text" rows="1" maxlength="3000" placeholder="${tr('Підписуйтесь на Telegram: t.me/…  (кілька рядків — по черзі)')}"></textarea>`;
+    r.dataset.id = t.id || ''; r.querySelector('.b-text').value = t.text || ''; r.querySelector('.b-every').value = t.every || 20; r.querySelector('.b-lines').value = t.lines ?? 5;
+    r.querySelector('.b-on').checked = t.on !== false; r.querySelector('.b-ann').checked = !!t.ann; r.querySelector('.b-game').value = t.game || '';
     r.querySelector('button').onclick = () => r.remove();
     return r;
   }
   function initBot() {
     if (!$('cmdBox')) return;
-    $('cmdAdd').onclick = () => { $('cmdList').appendChild(cmdRow({ who: 'all', cd: 10 })); $('cmdList').lastChild.querySelector('.b-name').focus(); };
+    $('cmdAdd').onclick = () => { const r = cmdRow({ who: 'all', cd: 10 }, true); $('cmdList').prepend(r); r.querySelector('.b-name').focus(); };
     $('timerAdd').onclick = () => $('timerList').appendChild(timerRow({ every: 20, lines: 5 }));
     $('cmdSave').onclick = () => {
-      const cmds = $$('#cmdList .bot-row').map(r => { const names = r.querySelector('.b-name').value.split(/\s+/).map(x => x.replace(/^!+/, '')).filter(Boolean); return { name: names[0], aliases: names.slice(1), text: r.querySelector('.b-text').value, who: r.querySelector('.b-who').value, cd: +r.querySelector('.b-cd').value, on: r.querySelector('.b-on').checked }; }).filter(c => c.name && c.text);
-      api('/api/bot', { json: { cmds } }).then(r => { toast(`💾 ${tr('Команд')}: ${r.bot.cmds.length}`); drawBot({ bot: r.bot }, true); }).catch(e => toast(e.message, true));
+      const cmds = $$('#cmdList .cmd-ed').map(readCmd).filter(c => c.name && (c.text.trim() || c.script.trim()));
+      api('/api/bot', { json: { cmds } }).then(r => { $('cmdSave').classList.remove('pulse'); toast(`💾 ${tr('Команд')}: ${r.bot.cmds.length}`); drawBot({ bot: r.bot }, true); }).catch(e => toast(e.message, true));
     };
     $('timerSave').onclick = () => {
-      const timers = $$('#timerList .bot-row').map(r => ({ id: r.dataset.id, text: r.querySelector('.b-text').value, every: +r.querySelector('.b-every').value, lines: +r.querySelector('.b-lines').value, on: r.querySelector('.b-on').checked })).filter(t => t.text.trim());
+      const timers = $$('#timerList .bot-row').map(r => ({ id: r.dataset.id, text: r.querySelector('.b-text').value, every: +r.querySelector('.b-every').value, lines: +r.querySelector('.b-lines').value, game: r.querySelector('.b-game').value, ann: r.querySelector('.b-ann').checked, on: r.querySelector('.b-on').checked })).filter(t => t.text.trim());
       api('/api/bot', { json: { timers } }).then(r => { toast(`💾 ${tr('Повідомлень')}: ${r.bot.timers.length}`); drawBot({ bot: r.bot }, true); }).catch(e => toast(e.message, true));
     };
     const yg = b => api('/api/bot', { json: { young: b } }).then(() => toast(tr('Збережено'))).catch(e => toast(e.message, true));
@@ -105,12 +182,16 @@
   }
   function drawBot(s, force) {
     const B = s.bot; if (!B || !$('cmdBox')) return;
-    const key = JSON.stringify([B.cmds.map(c => [c.name, c.text, c.who, c.cd, c.on, c.aliases]), B.timers.map(t => [t.id, t.text, t.every, t.lines, t.on])]);
-    if (force || (botDraft !== key && !$('cmdBox').contains(document.activeElement) && !$('timerBox').contains(document.activeElement))) {
+    const key = JSON.stringify([B.cmds.map(c => [c.name, c.text, c.who, c.cd, c.on, c.aliases, c.script, c.err, c.cost, c.kw, c.desc]), B.timers.map(t => [t.id, t.text, t.every, t.lines, t.on, t.ann, t.game])]);
+    const editing = $('cmdBox').contains(document.activeElement) || $('timerBox').contains(document.activeElement);
+    if (force || (botDraft !== key && !editing)) {
       botDraft = key;
-      $('cmdList').innerHTML = ''; B.cmds.forEach(c => $('cmdList').appendChild(cmdRow(c)));
+      const opened = new Set($$('#cmdList .cmd-ed[open]').map(r => r.dataset.was));
+      $('cmdList').innerHTML = ''; B.cmds.forEach(c => $('cmdList').appendChild(cmdRow(c, opened.has(c.name))));
+      if (!B.cmds.length) $('cmdList').innerHTML = `<div class="dim" style="padding:6px 2px">${tr('Поки немає своїх команд. Додай першу — напр. !пк, !розклад, !дс')}</div>`;
       $('timerList').innerHTML = ''; B.timers.forEach(t => $('timerList').appendChild(timerRow(t)));
     }
+    drawHelp(B);
     $('cmdSt').textContent = B.canChat ? '' : '⚠️ ' + tr('бот не може писати: натисни «🔗 Дати доступ до чату» від свого акаунта стрімера');
     $('ygOn').checked = B.young.on; $('ygDays').value = String(B.young.days); $('ygAct').value = B.young.act;
   }
@@ -180,7 +261,7 @@
     li.innerHTML = `<img alt="" loading="lazy"><div class="t"><b></b><span></span></div><div class="a"></div>`;
     li.querySelector('img').src = `https://i.ytimg.com/vi/${x.vid}/default.jpg`;
     li.querySelector('b').textContent = x.title;
-    li.querySelector('span').textContent = `${x.dur ? fmtMS(x.dur) + ' · ' : ''}🙋 ${x.by.name}${x.playedAt ? ' · ' + hhmm(x.playedAt) + (x.skipped ? ' · ⏭' : '') : ''}`;
+    li.querySelector('span').textContent = `${x.dur ? fmtMS(x.dur) + ' · ' : ''}${x.via === 'points' ? '💜 ' : ''}🙋 ${x.by.name}${x.playedAt ? ' · ' + hhmm(x.playedAt) + (x.skipped ? ' · ⏭' : '') : ''}`;
     const a = li.querySelector('.a');
     if (queue) {
       if (i > 0) a.appendChild(btn('⤒', 'ghost', () => srAct({ action: 'top', id: x.id }), tr('Наступним')));
@@ -208,13 +289,34 @@
     $('srHistBox').hidden = !(S.history || []).length;
     $('srObsBox').hidden = me.role !== 'broadcaster'; if (me.role === 'broadcaster' && cfg.urls) $('srObsLink').value = cfg.urls.music || '';
     $('srCfgBox').hidden = !o;
+    drawFb(S, o);
+    if (o) { $('srCostRow').hidden = !(S.pay === 'seeds' || S.pay === 'both'); $('srPtsRow').hidden = !(S.pay === 'points' || S.pay === 'both');
+      $('srPtsSt').textContent = S.rewardErr ? '⚠️ ' + S.rewardErr : S.needReconnect ? '⚠️ ' + tr('Натисни ще раз «Підключити Twitch», щоб дозволити нагороди за бали') : S.hasReward ? '✅ ' + tr('Нагорода «🎵 Замовити пісню» є на каналі') : tr('Програма сама створить нагороду «🎵 Замовити пісню»'); }
     if (o && !$('srCfgBox').contains(document.activeElement)) {
+      $('srPay').value = S.pay; $('srPts').value = S.pts; $('srSkipFb').checked = S.skipFb;
       $('srOn').checked = S.enabled; $('srWho').value = S.who; $('srCost').value = S.cost; $('srMax').value = Math.round((S.maxSec || 0) / 60); $('srPer').value = S.perUser; $('srQmax').value = S.queueMax;
       $('srVote').value = S.voteSkip; $('srChat').checked = S.chat; $('srVideo').checked = S.video; $('srBlockList').value = S.block || '';
       $('srCost').disabled = !S.seeds; $('srCost').title = S.seeds ? '' : tr('Увімкни насінинки (Ігри чату), щоб брати плату');
       const bn = $('srBanned'); bn.innerHTML = '';
       if ((S.banned || []).length) { bn.innerHTML = `<div class="section-h" style="margin-top:10px">${tr('Закрито замовлення')}</div>`; for (const l of S.banned) bn.appendChild(btn('@' + l + ' ✕', 'ghost', () => srAct({ action: 'unban', login: l }), tr('Повернути'))); }
     }
+  }
+  function drawFb(S, o) {
+    const F = S.fb; if (!F || !$('srFbBox')) return;
+    $('srFbBox').hidden = !o;
+    if (!o) return;
+    $('srFbOn').checked = F.on; $('srFbShuf').checked = F.shuffle;
+    $('srFbSub').textContent = F.count ? `${F.name ? '«' + F.name + '» · ' : ''}${F.count} ${tr('треків')}` : tr('грає, коли ніхто нічого не замовив');
+    const key = F.list.map(x => x.vid).join(','); if ($('srFbList').dataset.key === key) return; $('srFbList').dataset.key = key;
+    const ul = $('srFbList'); ul.innerHTML = '';
+    for (const x of F.list.slice(0, 200)) {
+      const li = document.createElement('li'); li.innerHTML = '<img alt="" loading="lazy"><div class="t"><b></b><span></span></div><div class="a"></div>';
+      li.querySelector('img').src = `https://i.ytimg.com/vi/${encodeURIComponent(x.vid)}/default.jpg`; li.querySelector('b').textContent = x.title; li.querySelector('span').textContent = (x.dur ? fmtMS(x.dur) + ' · ' : '') + x.channel;
+      li.querySelector('.a').appendChild(btn('▶', 'ghost', () => srAct({ action: 'add', vid: x.vid }, '🎵 ' + tr('Додано в чергу')), tr('У чергу')));
+      li.querySelector('.a').appendChild(btn('✕', 'ghost', () => srAct({ action: 'fbRemove', vid: x.vid }), tr('Прибрати')));
+      ul.appendChild(li);
+    }
+    if (F.count > 200) { const li = document.createElement('li'); li.className = 'dim'; li.textContent = `… ${tr('і ще')} ${F.count - 200}`; ul.appendChild(li); }
   }
   function initMusic() {
     if (!$('musicView')) return;
@@ -234,6 +336,7 @@
           const d = document.createElement('div'); d.className = 'sr-hit';
           d.innerHTML = `<img alt="" loading="lazy"><div class="t"><b></b><span></span></div>`;
           d.querySelector('img').src = `https://i.ytimg.com/vi/${encodeURIComponent(x.vid)}/default.jpg`; d.querySelector('b').textContent = x.title; d.querySelector('span').textContent = `${fmtMS(x.dur)} · ${x.channel}`;
+          if (owner2()) d.appendChild(btn('🎶', 'ghost', () => srAct({ action: 'fbAdd', vid: x.vid }, '🎶 ' + tr('Додано у фоновий плейлист')), tr('У фоновий плейлист')));
           d.appendChild(btn('➕', 'sky', () => srAct({ action: 'add', vid: x.vid }, '🎵 ' + tr('Додано в чергу')).then(rr => { if (rr) { $('srRes').innerHTML = ''; $('srQ').value = ''; } }), tr('У чергу')));
           $('srRes').appendChild(d);
         }
@@ -243,7 +346,13 @@
       srHere = !srHere; $('srHere').textContent = srHere ? '⏹ ' + tr('Не слухати тут') : '▶ ' + tr('Слухати тут');
       $('srHereBox').innerHTML = srHere && cfg.urls ? `<iframe class="sr-frame" src="${cfg.urls.music.replace(/^https?:\/\/[^/]+/, '')}" allow="autoplay"></iframe>` : '';
     };
-    $('srSave').onclick = () => srAct({ action: 'settings', enabled: $('srOn').checked, who: $('srWho').value, cost: +$('srCost').value, maxSec: +$('srMax').value * 60, perUser: +$('srPer').value, queueMax: +$('srQmax').value, voteSkip: +$('srVote').value, chat: $('srChat').checked, video: $('srVideo').checked, block: $('srBlockList').value }, '💾 ' + tr('Збережено'));
+    $('srPay').onchange = () => { $('srCostRow').hidden = !/seeds|both/.test($('srPay').value); $('srPtsRow').hidden = !/points|both/.test($('srPay').value); };
+    $('srFbOn').onchange = e => srAct({ action: 'fbSettings', on: e.target.checked });
+    $('srFbShuf').onchange = e => srAct({ action: 'fbSettings', shuffle: e.target.checked });
+    const imp = replace => { const url = $('srFbUrl').value.trim(); if (!url) return toast(tr('Встав посилання на плейлист YouTube'), true); toast('⏳ ' + tr('Завантажую плейлист…')); srAct({ action: 'fbImport', url, replace }).then(r => { if (r) { $('srFbUrl').value = ''; toast(`🎶 ${tr('Треків')}: ${r.sr.fb.count}`); } }); };
+    $('srFbImp').onclick = () => imp(true); $('srFbAddPl').onclick = () => imp(false);
+    $('srFbClear').onclick = () => confirm(tr('Очистити фоновий плейлист?')) && srAct({ action: 'fbClear' });
+    $('srSave').onclick = () => srAct({ action: 'settings', pay: $('srPay').value, pts: +$('srPts').value, skipFb: $('srSkipFb').checked, enabled: $('srOn').checked, who: $('srWho').value, cost: +$('srCost').value, maxSec: +$('srMax').value * 60, perUser: +$('srPer').value, queueMax: +$('srQmax').value, voteSkip: +$('srVote').value, chat: $('srChat').checked, video: $('srVideo').checked, block: $('srBlockList').value }, '💾 ' + tr('Збережено'));
     $('srOn').onchange = () => $('srSave').click();
     setInterval(() => { if (view === 'music' && SR && SR.cur && !SR.paused) { SR.cur.pos = (SR.cur.pos || 0) + 1; const sp = $('srNow').querySelector('span'), bar = $('srNow').querySelector('.bar i'); if (sp) sp.textContent = `🙋 ${SR.cur.by.name} · ${fmtMS(SR.cur.pos)}${SR.cur.dur ? ' / ' + fmtMS(SR.cur.dur) : ''}`; if (bar && SR.cur.dur) bar.style.width = Math.min(100, SR.cur.pos / SR.cur.dur * 100).toFixed(1) + '%'; } }, 1000);
   }
@@ -316,4 +425,41 @@
     out.setUint32(24, 16000, true); out.setUint32(28, 32000, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, pcm.length * 2, true);
     for (let i = 0; i < pcm.length; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 0x7fff, true);
     return new Blob([out], { type: 'audio/wav' });
+  }
+
+  // ── 🎰 казино й 🎱 бінго ──
+  let bingoOpen = false;
+  function initCasino() {
+    if ($('bingoBtn')) {
+      $('bingoBtn').onclick = () => { bingoOpen = !bingoOpen; renderBingo(st); };
+      $('bingoX').onclick = () => { bingoOpen = false; renderBingo(st); };
+      const go = action => api('/api/casino', { json: { action } }).catch(er => toast(er.message, true));
+      $('bingoStart').onclick = () => go('bingo'); $('bingoGo').onclick = () => go('bingoGo');
+      $('bingoStop').onclick = () => confirm(tr('Скасувати бінго й повернути насінинки за картки?')) && go('bingoStop');
+    }
+    if (!$('casinoBox')) return;
+    $('csSave').onclick = () => api('/api/casino', { json: { action: 'settings', chat: $('csChat').checked,
+      roulette: { on: $('csROn').checked, chance: +$('csRCh').value, min: +$('csRMin').value, max: +$('csRMax').value, cd: +$('csRCd').value },
+      slots: { on: $('csSOn').checked, min: +$('csSMin').value, max: +$('csSMax').value, cd: +$('csSCd').value, overlay: $('csSOv').checked },
+      bingo: { on: $('csBOn').checked, price: +$('csBPrice').value, bonus: +$('csBBonus').value, join: +$('csBJoin').value, every: +$('csBEvery').value, chatStart: $('csBStart').value } } })
+      .then(() => toast('💾 ' + tr('Збережено'))).catch(e => toast(e.message, true));
+  }
+  function drawCasino(s) {
+    const C = s.casino; if (!C || !$('casinoBox') || $('casinoBox').contains(document.activeElement)) return;
+    $('csROn').checked = C.roulette.on; $('csRCh').value = C.roulette.chance; $('csRMin').value = C.roulette.min; $('csRMax').value = C.roulette.max; $('csRCd').value = C.roulette.cd;
+    $('csSOn').checked = C.slots.on; $('csSMin').value = C.slots.min; $('csSMax').value = C.slots.max; $('csSCd').value = C.slots.cd; $('csSOv').checked = C.slots.overlay;
+    const B = C.bingo; $('csBOn').checked = B.on; $('csBPrice').value = B.price; $('csBBonus').value = B.bonus; $('csBJoin').value = String(B.join); $('csBEvery').value = String(B.every); $('csBStart').value = B.chatStart;
+    $('csChat').checked = C.chat;
+    $('csStats').textContent = C.seeds ? `${tr('Казино забрало')}: ${C.stats.won} ${C.icon} · ${tr('віддало понад ставки')}: ${C.stats.lost} ${C.icon}` : '⚠️ ' + tr('Насінинки вимкнено — увімкни їх у «🎮 Ігри чату»');
+  }
+  function renderBingo(s) {
+    if (!s || !s.casino || !$('bingoBtn')) return;
+    const B = s.casino.bingo, L = B.live, games = !(cfg.deny || []).includes('games');
+    $('bingoBtn').hidden = !B.on || !games || !s.casino.seeds; $('bingoBtn').classList.toggle('on', !!L);
+    $('bingoBox').hidden = !(bingoOpen && B.on);
+    if ($('bingoBox').hidden) return;
+    $('bingoStart').hidden = !!L && L.phase !== 'done'; $('bingoGo').hidden = !(L && L.phase === 'join'); $('bingoStop').hidden = !(L && L.phase !== 'done');
+    $('bingoSub').textContent = !L ? '' : L.phase === 'join' ? `${tr('вхід')} · ${L.players} ${tr('гравців')} · ${tr('банк')} ${L.pot} ${L.icon}` : L.phase === 'draw' ? `${tr('кулька')} №${L.drawn.length} · ${L.players} ${tr('гравців')} · ${tr('банк')} ${L.pot} ${L.icon}` : '🎉 ' + (L.winners || []).map(w => `${w.name} +${w.won}`).join(', ');
+    const set = new Set(L ? L.drawn : []), last = L && L.drawn[L.drawn.length - 1];
+    $('bingoGrid').innerHTML = [...Array(30)].map((_, i) => `<b class="${set.has(i + 1) ? (i + 1 === last ? 'last' : 'on') : ''}">${i + 1}</b>`).join('');
   }

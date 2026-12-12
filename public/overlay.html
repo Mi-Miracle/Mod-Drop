@@ -58,7 +58,7 @@
   // 🐣 тамагочі: шкали поруч із маскотом
   const guessG = MDGuess.create(document.getElementById('drawRoot'));
   const quizQ = MDQuiz.create(document.getElementById('drawRoot'));
-  const raceR = MDRace.create(document.getElementById('drawRoot')), geoM = MDGeo.create(document.getElementById('drawRoot')), tttB = MDTtt.create(document.getElementById('drawRoot'));
+  const raceR = MDRace.create(document.getElementById('drawRoot')), geoM = MDGeo.create(document.getElementById('drawRoot')), tttB = MDTtt.create(document.getElementById('drawRoot')), slots = MDSlots.create(document.getElementById('drawRoot')), bingoB = MDBingo.create(document.getElementById('drawRoot'));
   const croc = MDCroc.create(document.getElementById('drawRoot'), { mascot: () => (mascotCfg.enabled ? mascot : null), cfg: () => mascotCfg });
   const pet = MDPet.create(document.getElementById('drawRoot'), { mascot: () => (mascotCfg.enabled ? mascot : null) });
   // 🎉 фоловери, підписки, рейди, бітси — тематичні анімації; маскот теж радіє
@@ -181,11 +181,13 @@
       es.addEventListener('race', e => raceR.set(JSON.parse(e.data)));
       es.addEventListener('geo', e => geoM.set(JSON.parse(e.data)));
       es.addEventListener('ttt', e => tttB.set(JSON.parse(e.data)));
+      es.addEventListener('slots', e => slots.show(JSON.parse(e.data)));
+      es.addEventListener('bingo', e => bingoB.set(JSON.parse(e.data)));
       // 🐣 тамагочі
       es.addEventListener('pet', e => pet.set(JSON.parse(e.data)));
       es.addEventListener('petevent', e => pet.event(JSON.parse(e.data)));
     }
-    if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); MDDuel.stop(); MDWords.hide(); croc.hide(); guessG.hide(); quizQ.hide(); raceR.hide(); geoM.hide(); tttB.hide(); pet.hide(); } });
+    if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); MDDuel.stop(); MDWords.hide(); croc.hide(); guessG.hide(); quizQ.hide(); raceR.hide(); geoM.hide(); tttB.hide(); slots.hide(); bingoB.hide(); pet.hide(); } });
     es.addEventListener('drawremove', e => draw.remove(JSON.parse(e.data).id));
     es.addEventListener('drawclear', e => draw.clear(JSON.parse(e.data).login));
     es.addEventListener('drawsync', e => {

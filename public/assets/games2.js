@@ -124,4 +124,68 @@
       };
     },
   };
+
+  // 🎰 слоти: три барабани крутяться ~1,5 с і зупиняються по черзі
+  const CSS2 = `
+  .slt { position: fixed; z-index: 39; right: 50px; bottom: 60px; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: sIn .45s cubic-bezier(.2,1.4,.5,1) both; }
+  .slt.out { animation: sOut .5s ease both; } @keyframes sIn { from { transform: translateY(140%); } } @keyframes sOut { to { transform: translateY(140%); opacity: 0; } }
+  .slt-b { padding: 12px 16px 14px; border-radius: 20px; background: #f4ecdb; box-shadow: 0 0 0 5px #c8172b, 0 0 0 9px #f4ecdb, 0 18px 46px rgba(0,0,0,.5); width: 330px; }
+  .slt-h { font-weight: 900; font-size: 16px; color: #a3121f; display: flex; gap: 6px; } .slt-h span { margin-left: auto; color: #2b1d13; }
+  .slt-r { display: flex; gap: 8px; margin: 8px 0 6px; } .slt-r div { flex: 1; height: 86px; border-radius: 14px; background: #fffaf0; box-shadow: inset 0 0 0 2px rgba(163,18,31,.25); overflow: hidden; position: relative; }
+  .slt-r div i { position: absolute; left: 0; right: 0; text-align: center; font-size: 56px; line-height: 86px; font-style: normal; }
+  .slt-r div.spin i { animation: sp .12s linear infinite; } @keyframes sp { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+  .slt-f { text-align: center; font-weight: 900; font-size: 18px; min-height: 24px; } .slt-f.w { color: #1f8a4c; } .slt-f.l { color: #6a5544; }
+  .bng { position: fixed; z-index: 38; left: 50%; top: 40px; transform: translateX(-50%); pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: bIn .5s cubic-bezier(.2,1.3,.5,1) both; }
+  @keyframes bIn { from { transform: translate(-50%, -140%); } }
+  .bng-b { padding: 12px 16px 14px; border-radius: 22px; background: #f4ecdb; box-shadow: 0 0 0 5px #0057b7, 0 0 0 9px #f4ecdb, 0 18px 46px rgba(0,0,0,.5); width: 620px; display: grid; grid-template-columns: 130px 1fr; gap: 14px; align-items: center; }
+  .bng-ball { width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle at 28% 24%, #fff 0 7%, #ffe38a 12%, #ffc531 40%, #e0a000 100%); box-shadow: inset -8px -10px 18px rgba(0,0,0,.25), 0 6px 14px rgba(0,0,0,.3); display: grid; place-items: center; font-size: 50px; font-weight: 900; color: #2b1d13; }
+  .bng-ball.pop { animation: bp .6s cubic-bezier(.2,1.8,.5,1); } @keyframes bp { from { transform: scale(.3) rotate(-90deg); } }
+  .bng-h { display: flex; font-weight: 900; font-size: 18px; color: #0b3f8a; } .bng-h span { margin-left: auto; color: #2b1d13; font-size: 15px; }
+  .bng-g { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin: 8px 0 6px; } .bng-g b { height: 26px; border-radius: 7px; background: #fffaf0; display: grid; place-items: center; font-size: 13px; color: #b9a690; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .bng-g b.on { background: #0057b7; color: #fff; } .bng-g b.last { background: #ffc531; color: #2b1d13; }
+  .bng-f { font-weight: 800; font-size: 14px; color: #6a5544; } .bng-f.w { color: #1f8a4c; font-size: 18px; font-weight: 900; }`;
+  const st2 = document.createElement('style'); st2.textContent = CSS2; document.head.appendChild(st2);
+  const esc2 = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const SYM = ['🌻', '🍒', '🍋', '⭐', '🔔', '💎'];
+  window.MDSlots = {
+    create(parent) {
+      let el = null, t1 = null, t2 = null;
+      return {
+        show(d) {
+          clearTimeout(t1); clearTimeout(t2); if (el) el.remove();
+          el = document.createElement('div'); el.className = 'slt';
+          el.innerHTML = `<div class="slt-b"><div class="slt-h">🎰 <b></b><span>${d.bet} ${esc2(d.icon)}</span></div><div class="slt-r">${[0, 1, 2].map(() => `<div class="spin"><i>${SYM[Math.floor(Math.random() * 6)]}</i></div>`).join('')}</div><div class="slt-f"></div></div>`;
+          el.querySelector('b').textContent = d.name; if (d.color) el.querySelector('b').style.color = d.color;
+          parent.appendChild(el);
+          const cells = [...el.querySelectorAll('.slt-r div')], cur = el;
+          const roll = setInterval(() => cells.forEach(c => { if (c.classList.contains('spin')) c.firstChild.textContent = SYM[Math.floor(Math.random() * 6)]; }), 110);
+          cells.forEach((c, i) => setTimeout(() => { c.classList.remove('spin'); c.firstChild.textContent = d.reels[i]; if (i === 2) { clearInterval(roll); const f = cur.querySelector('.slt-f'); f.className = 'slt-f ' + (d.win ? 'w' : 'l'); f.textContent = d.win ? `${d.x >= 5 ? '🎉 ДЖЕКПОТ! ' : ''}+${d.win} ${d.icon}` : 'Не пощастило'; } }, 700 + i * 450));
+          t1 = setTimeout(() => cur.classList.add('out'), 5200); t2 = setTimeout(() => { cur.remove(); if (el === cur) el = null; }, 5800);
+        },
+        hide() { clearTimeout(t1); clearTimeout(t2); if (el) { el.remove(); el = null; } },
+      };
+    },
+  };
+  window.MDBingo = {
+    create(parent) {
+      let el = null, tick = null, lastN = 0;
+      return {
+        set(d) {
+          clearInterval(tick);
+          if (!d || d.gone) { if (el) { el.remove(); el = null; } lastN = 0; return; }
+          if (!el) { el = document.createElement('div'); el.className = 'bng'; parent.appendChild(el); }
+          const last = d.drawn[d.drawn.length - 1], set = new Set(d.drawn);
+          el.innerHTML = `<div class="bng-b"><div class="bng-ball${d.drawn.length !== lastN && last ? ' pop' : ''}">${last || '🎱'}</div><div><div class="bng-h">🎱 Бінго<span>👥 ${d.players} · банк ${d.pot} ${esc2(d.icon)}</span></div>
+            <div class="bng-g">${[...Array(30)].map((_, i) => `<b class="${set.has(i + 1) ? (i + 1 === last ? 'last' : 'on') : ''}">${i + 1}</b>`).join('')}</div>
+            <div class="bng-f${d.winners ? ' w' : ''}"></div></div></div>`;
+          lastN = d.drawn.length;
+          const f = el.querySelector('.bng-f');
+          if (d.winners) f.textContent = '🎉 БІНГО: ' + d.winners.map(w => `${w.name} +${w.won}`).join(', ');
+          else if (d.phase === 'join') { const g = () => { f.textContent = `Пиши !бінго — картка${d.price ? ` за ${d.price} ${d.icon}` : ' безкоштовно'} · ще ${Math.max(0, Math.ceil((d.endsAt - Date.now()) / 1000))} с`; }; g(); tick = setInterval(g, 500); }
+          else f.textContent = `Кулька №${d.drawn.length} · закрий ряд, стовпчик чи діагональ · !картка — твоя картка`;
+        },
+        hide() { clearInterval(tick); if (el) { el.remove(); el = null; } },
+      };
+    },
+  };
 })();

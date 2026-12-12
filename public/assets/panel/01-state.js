@@ -268,7 +268,7 @@
     try { if (me && me.role === 'broadcaster') { drawDiscord(s); drawDnt(s); } } catch (e) { console.warn(e); }
     try { srRender(s); } catch (e) { console.warn(e); }
     try { if (me && me.role === 'broadcaster') drawCoopCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
-    try { if (me && (me.role === 'broadcaster' || me.super)) drawDuelCfg(s); drawWordsCfg(s); drawCrocCfg(s); drawGuessCfg(s); drawPetCfg(s); drawQuizCfg(s); drawGames2Cfg(s); drawBot(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
+    try { if (me && (me.role === 'broadcaster' || me.super)) drawDuelCfg(s); drawWordsCfg(s); drawCrocCfg(s); drawGuessCfg(s); drawPetCfg(s); drawQuizCfg(s); drawGames2Cfg(s); drawBot(s); drawCasino(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (s.voice && !s.voice.subsLive) { $('subBar').hidden = true; $('subPill').hidden = true; } } catch {}
     $('mascotBtn').hidden = !s.mascotOn;
     // кнопка показати / сховати: стрімеру завжди, модерам — якщо дозволено

@@ -9,14 +9,17 @@
     if (!$('quizBtn')) return;
     $('quizBtn').onclick = () => { quizOpen = !quizOpen; renderQuiz(st); };
     $('quizX').onclick = () => { quizOpen = false; renderQuiz(st); };
-    const go = json => api('/api/quiz/start', { json }).then(() => toast(tr('❓ Питання на стрімі — чат відповідає'))).catch(er => toast(er.message, true));
+    const go = json => api('/api/quiz/start', { json }).then(() => { toast(tr('❓ Питання на стрімі — чат відповідає')); return true; }).catch(er => { toast(er.message, true); return false; });
+    $('quizSaveL').hidden = !(me.role === 'broadcaster' || me.super);
     $('quizRand').onclick = () => go({});
     $('quizWho').onclick = () => go({ who: true });
     $('quizForm').onsubmit = e => {
       e.preventDefault();
-      const p = $('quizOwn').value.split('|').map(x => x.trim()).filter(Boolean);
-      if (p.length < 3) return toast(tr('Формат: Питання? | правильна | хибна | хибна'), true);
-      go({ q: p[0], a: p.slice(1, 5) }).then(() => { $('quizOwn').value = ''; });
+      const a = $$('#quizForm .quiz-ans input').map(x => x.value.trim()).filter(Boolean), p = [$('quizOwn').value.trim(), ...a];
+      if (!p[0]) return toast(tr('Напиши питання'), true);
+      if (!a[0]) return toast(tr('Перше поле — правильна відповідь'), true);
+      if (a.length < 2) return toast(tr('Потрібна хоча б одна хибна відповідь'), true);
+      go({ q: p[0], a: a.slice(0, 4), save: $('quizSave').checked }).then(ok => { if (ok) { $('quizOwn').value = ''; $$('#quizForm .quiz-ans input').forEach(x => { x.value = ''; }); } });
     };
     $('quizShow').onclick = () => $('quizOpts').classList.toggle('reveal');
     $('quizStop').onclick = () => confirm(tr('Зупинити питання без результату?')) && api('/api/quiz/stop', { json: {} }).catch(er => toast(er.message, true));
@@ -50,16 +53,38 @@
     $('qcWho').onchange = e => save({ who: e.target.checked }, tr('Збережено'));
     $('qcStart').onchange = e => save({ chatStart: e.target.value }, tr('Збережено'));
     $('qcGap').onchange = e => save({ chatGap: +e.target.value }, tr('Збережено'));
-    $('qcText').oninput = () => { $('qcText').dataset.dirty = '1'; };
-    $('qcSave').onclick = () => save({ text: $('qcText').value }).then(r => { if (!r) return; $('qcText').dataset.dirty = ''; toast(`${tr('Збережено питань')}: ${r.quiz.count}`); });
+    $('qcList').oninput = () => { $('qcList').dataset.dirty = '1'; };
+    $('qcAdd').onclick = () => { $('qcList').dataset.dirty = '1'; const r = qcRow({ q: '', a: [] }); $('qcList').prepend(r); r.querySelector('input').focus(); };
+    $('qcImport').onclick = () => {
+      const rows = $('qcText').value.split(/\r?\n/).map(l => l.split('|').map(x => x.trim())).filter(p => p[0] && p.length >= 3);
+      if (!rows.length) return toast(tr('Формат: Питання? | правильна | хибна | хибна'), true);
+      rows.reverse().forEach(p => $('qcList').prepend(qcRow({ q: p[0], a: p.slice(1, 5) })));
+      $('qcText').value = ''; $('qcList').dataset.dirty = '1'; toast(`${tr('Додано')}: ${rows.length} — ${tr('не забудь зберегти')}`);
+    };
+    $('qcSave').onclick = () => {
+      const questions = $$('#qcList .qc-row').map(r => { const v = [...r.querySelectorAll('input')].map(x => x.value.trim()); return { q: v[0], a: v.slice(1).filter(Boolean) }; }).filter(x => x.q || x.a.length);
+      const bad = questions.findIndex(x => !x.q || x.a.length < 2);
+      if (bad >= 0) return toast(`${tr('Питання')} ${bad + 1}: ${tr('потрібні текст і хоча б 2 відповіді')}`, true);
+      save({ questions }).then(r => { if (!r) return; $('qcList').dataset.dirty = ''; toast(`${tr('Збережено питань')}: ${r.quiz.count}`); drawQuizCfg({ quiz: r.quiz }, true); });
+    };
     $('qcReset').onclick = () => confirm(tr('Обнулити таблицю знавців?')) && save({ resetTop: true }, tr('Обнулено'));
+  }
+  function qcRow(x) {
+    const r = document.createElement('div'); r.className = 'qc-row';
+    r.innerHTML = `<input class="input qc-q" maxlength="200" placeholder="${tr('Питання')}"><div class="quiz-ans">${[0, 1, 2, 3].map(i => `<label${i ? '' : ' class="ok"'}><span>${i + 1}${i ? '' : ' ✅'}</span><input class="input" maxlength="60" placeholder="${i ? tr('хибна') : tr('правильна')}"></label>`).join('')}</div><button class="btn ghost" type="button" title="${tr('Прибрати')}">✕</button>`;
+    const ins = r.querySelectorAll('input'); ins[0].value = x.q || ''; (x.a || []).slice(0, 4).forEach((v, i) => { ins[i + 1].value = v; });
+    r.querySelector('button').onclick = () => { r.remove(); $('qcList').dataset.dirty = '1'; };
+    return r;
   }
   function drawQuizCfg(s) {
     const Q = s.quiz; if (!Q || !$('quizCfgBox')) return;
     $('qcOn').checked = Q.enabled; $('qcSec').value = String(Q.seconds); $('qcChat').checked = Q.chat; $('qcWho').checked = Q.who;
     $('qcStart').value = Q.chatStart; $('qcGap').value = String(Q.chatGap);
     $('qcCount').textContent = Q.count ? `${tr('Твоїх питань')}: ${Q.count}` : tr('Поки немає своїх питань — програма бере кілька прикладів');
-    if (!$('qcText').dataset.dirty) $('qcText').value = Q.text || '';
+    if ((!$('qcList').dataset.dirty || arguments[1]) && !$('qcList').contains(document.activeElement)) {
+      const key = JSON.stringify(Q.questions || []);
+      if (arguments[1] || $('qcList').dataset.key !== key) { $('qcList').dataset.key = key; $('qcList').innerHTML = ''; (Q.questions || []).forEach(x => $('qcList').appendChild(qcRow(x))); }
+    }
     topRows($('qcTop'), Q.top, x => x.w);
   }
 

@@ -68,6 +68,9 @@ function live(url, headers = {}) {
   const { Store } = require(path.join(ROOT, 'lib', 'store.js'));
   const c0 = await new Store(path.join(DATA, 'config.enc')).load(PW);
   const KEY = c0.overlayKey;
+  // підключений Twitch стрімера з дозволом на нагороди за бали (для замовлення музики за бали)
+  c0.bcAuth = { id: '123', login: 'mi_miracle', refresh: 'r1', scopes: ['channel:manage:redemptions'] };
+  await new Store(path.join(DATA, 'config.enc')).save(c0, PW);
   await start({ MASTER_PASSWORD: PW });
   for (let i = 0; i < 40 && !ircSock; i++) await sleep(200);
   await sleep(500);
@@ -499,6 +502,140 @@ function live(url, headers = {}) {
     check((await mod.get('/api/app')).status === 403, 'модерам — ні');
     const t = await (await fetch(BASE + '/thanks.json')).json();
     check(t.url === 'https://donatello.to/Mi_Miracle', 'кнопка «Подякувати» веде на сторінку Donatello');
+  }
+
+  // ═════ 🤖 бот v2: налаштування команд, скрипти, тригери ═════
+  {
+    const r = await (await st.post('/api/bot', { cmds: [
+      { name: 'обійми', text: '{user} обіймає {target}', who: 'all', cd: 0 },
+      { name: 'бонус', text: '', script: 'const n = 7; seeds.add(user.login, n); store.n = (store.n || 0) + 1; return `🎁 ${user.name} +${n} (${store.n})`;', cd: 0, ucd: 3600 },
+      { name: 'кава', text: 'Кава для {user} ☕', cost: 15, cd: 0 },
+      { name: 'привітання', text: 'Привіт, {user}!', kw: ['добрий вечір'], cd: 0 },
+      { name: 'вибір', text: '{pick:так|ні} {args}', cd: 0 },
+    ] })).json();
+    check(r.ok && r.canScript && r.bot.cmds.length === 5 && r.bot.cmds[1].script.includes('seeds.add'), 'команди з налаштуваннями й скриптом збережено (стрімер на своєму ПК)');
+    const t1 = await (await st.post('/api/bot/test', { name: 'обійми', arg: '@Олена' })).json();
+    check(t1.out[0] === 'mi_miracle обіймає Олена', '🧪 перевірка в панелі: {user} і {target}', JSON.stringify(t1));
+    const t2 = await (await st.post('/api/bot/test', { name: 'вибір', arg: 'йти спати?' })).json();
+    check(/^(так|ні) йти спати\?$/.test(t2.out[0]), '{pick:…} і {args}');
+    check((await st.post('/api/bot', { cmds: [{ name: 'зламана', script: 'return (' }] })).status === 400, 'скрипт з помилкою не зберігається');
+    const loop = await (await st.post('/api/bot', { cmds: [...r.bot.cmds, { name: 'цикл', script: 'while (true) {}' }] })).json();
+    const t3 = await (await st.post('/api/bot/test', { name: 'цикл' })).json();
+    check(t3.err && /timed out|час/i.test(t3.err), 'нескінченний цикл у скрипті зупиняється (0,15 с)', JSON.stringify(t3));
+    const t4 = await (await st.post('/api/bot/test', { name: 'бонус' })).json();
+    check(/\+7 \(1\)/.test(t4.out[0]), 'скрипт: сховище й насінинки (у перевірці — без нарахування)');
+    say('bonusguy', '!бонус'); await sleep(700); say('bonusguy', '!бонус'); await sleep(700);
+    let s1 = await (await st.get('/api/state')).json();
+    check((s1.seeds.top.find(x => x.login === 'bonusguy') || {}).n === 7, 'скрипт з чату нарахував насінинки; пауза для глядача не дала вдруге');
+    await st.post('/api/seeds/give', { login: 'coffee', n: 20 });
+    say('coffee', '!кава'); await sleep(700); say('coffee2', '!кава'); await sleep(700);
+    s1 = await (await st.get('/api/state')).json();
+    check((s1.seeds.top.find(x => x.login === 'coffee') || {}).n === 5 && s1.bot.cmds.find(c => c.name === 'кава').uses === 1, 'платна команда: списала 15, без насінинок не спрацювала');
+    say('greeter', 'усім добрий вечір!'); await sleep(700);
+    check((await (await st.get('/api/state')).json()).bot.cmds.find(c => c.name === 'привітання').uses === 1, 'слово-тригер без «!»');
+    // модер з панелі не може змінити скрипт
+    const m1 = await (await mod.post('/api/bot', { cmds: [{ name: 'бонус', script: 'return 1' }] })).json();
+    check(m1.error || (m1.bot && m1.bot.cmds.find(c => c.name === 'бонус').script.includes('seeds.add')), 'модер не змінює скрипт');
+    say('test_mod', '!команда кулдаун !обійми 42', 'moderator/1'); await sleep(600);
+    check((await (await st.get('/api/state')).json()).bot.cmds.find(c => c.name === 'обійми').cd === 42, '!команда кулдаун з чату');
+  }
+
+  // ═════ ❓ вікторина: 4 поля замість «|» ═════
+  {
+    await st.post('/api/quiz/settings', { enabled: true });
+    const q = await (await st.post('/api/quiz/settings', { questions: [{ q: 'Столиця України?', a: ['Київ', 'Львів', '', 'Харків'] }, { q: 'Без відповідей', a: ['x'] }] })).json();
+    check(q.quiz.count === 1 && q.quiz.questions[0].a.length === 3, 'питання збережено списком (порожні поля й неповні питання відкинуто)');
+    const r = await (await st.post('/api/quiz/start', { q: 'Скільки ніг у павука?', a: ['8', '6', '10'], save: true })).json();
+    check(r.ok && r.quiz.count === 2, 'своє питання на стрім і в мої питання');
+    await st.post('/api/quiz/stop', {});
+  }
+
+  // баланс будь-кого (у стані лише топ-10): через скрипт тестової команди
+  const cmdsNow = (await (await st.get('/api/state')).json()).bot.cmds;
+  await st.post('/api/bot', { cmds: [...cmdsNow.map(c => ({ ...c, was: c.name })), { name: 'скільки', script: 'return seeds.get(args[0])', cd: 0 }] });
+  const bal = async l => +((await (await st.post('/api/bot/test', { name: 'скільки', arg: l })).json()).out[0] || 0);
+  // ═════ 🎰 казино ═════
+  {
+    await st.post('/api/casino', { action: 'settings', roulette: { on: true, chance: 50, min: 10, max: 100, cd: 0 }, slots: { on: true, min: 5, max: 100, cd: 0, overlay: true }, bingo: { on: true, price: 10, bonus: 50, join: 30, every: 3 } });
+    await st.post('/api/seeds/give', { login: 'gambler', n: 100 });
+    say('gambler', '!рулетка 40'); await sleep(700);
+    let b = ((await (await st.get('/api/state')).json()).seeds.top.find(x => x.login === 'gambler') || { n: 0 }).n;
+    check(b === 60 || b === 140, 'рулетка: або −40, або +40', String(b));
+    say('gambler', '!рулетка 5000'); await sleep(500);
+    check(((await (await st.get('/api/state')).json()).seeds.top.find(x => x.login === 'gambler') || { n: 0 }).n === b, 'ставка понад ліміт — не приймається');
+    say('gambler', '!слоти 10');
+    const sl = await ov.wait('slots', 3000, d => d && d.name === 'gambler');
+    check(sl && sl.reels.length === 3 && sl.bet === 10, 'слоти на оверлеї');
+    await sleep(2200);
+    const b2 = ((await (await st.get('/api/state')).json()).seeds.top.find(x => x.login === 'gambler') || { n: 0 }).n;
+    check(b2 === b - 10 + sl.win, 'слоти: баланс збігається з барабанами', `${b} → ${b2}, win ${sl.win}`);
+    for (const l of ['bngA', 'bngB', 'bngC']) await st.post('/api/seeds/give', { login: l, n: 10 });
+    const bs = await (await st.post('/api/casino', { action: 'bingo' })).json();
+    check(bs.ok && bs.casino.bingo.live.phase === 'join', 'бінго: вхід відкрито');
+    say('bngA', '!бінго'); say('bngB', '!бінго'); say('bngC', '!бінго'); say('nomoney', '!бінго');
+    await sleep(1200);
+    const bv = await ov.wait('bingo', 3000, d => d && d.players === 3);
+    check(bv && bv.pot === 80, 'три картки по 10 + бонус 50 = банк 80');
+    await st.post('/api/casino', { action: 'bingoGo' });
+    const done = await ov.wait('bingo', 120000, d => d && d.winners);
+    check(done && done.winners.length >= 1, `бінго: переможець після ${done ? done.drawn.length : '?'} куль`);
+    let total = 0; for (const l of ['bnga', 'bngb', 'bngc']) total += await bal(l);
+    check(Math.abs(total - 80) <= 2, 'банк роздано переможцям', String(total));
+  }
+
+  // ═════ 🎵 музика: оплата, модерам безкоштовно, бали каналу, фоновий плейлист ═════
+  {
+    await st.post('/api/sr', { action: 'clear' }); await st.post('/api/sr', { action: 'skip' });
+    await st.post('/api/sr', { action: 'settings', enabled: true, pay: 'seeds', cost: 25, perUser: 5, block: '' });
+    await st.post('/api/seeds/give', { login: 'payfan', n: 30 });
+    say('payfan', '!sr eeeeeeeeee5'); await sleep(1000);
+    let s = await (await st.get('/api/sr')).json();
+    const fan = await bal('payfan');
+    check((s.cur && s.cur.by.login === 'payfan' || s.queue.some(x => x.by.login === 'payfan')) && fan === 5, 'замовлення за насінинки (−25)');
+    say('test_mod', '!sr gggggggggg7', 'moderator/1'); await sleep(1000);
+    s = await (await st.get('/api/sr')).json();
+    check(s.queue.some(x => x.by.login === 'test_mod') || (s.cur && s.cur.by.login === 'test_mod'), 'модерам безкоштовно (у модера 0 насінинок)');
+    await st.post('/api/sr', { action: 'clear' }); await st.post('/api/sr', { action: 'skip' });
+    await st.post('/api/sr', { action: 'settings', pay: 'points', pts: 400 });
+    await sleep(800);
+    const calls = fs.readFileSync(path.join(os.tmpdir(), 'md-test-calls.log'), 'utf8');
+    check(/REWARD POST .*"title":"🎵 Замовити пісню".*"cost":400/.test(calls), 'нагороду «🎵 Замовити пісню» за 400 балів створено на Twitch');
+    say('pointsfan', '!sr Stefania'); await sleep(800);
+    s = await (await st.get('/api/sr')).json();
+    check(!s.queue.some(x => x.by.login === 'pointsfan'), 'лише за бали: !sr без балів не приймається');
+    s = await (await st.get('/api/sr')).json();
+    check(s.hasReward && s.pay === 'points', 'статус нагороди в панелі');
+    const emitR = await fetch('http://127.0.0.1:' + (process.env.MOCK_EVS_PORT || 9911), { method: 'POST', body: JSON.stringify({ type: 'channel.channel_points_custom_reward_redemption.add', event: { id: 'red1', user_login: 'pointsfan', user_name: 'PointsFan', user_input: 'https://youtu.be/ffffffffff6', reward: { id: 'rw1' } } }) }).then(r => r.text()).catch(e => e.message);
+    await sleep(1500);
+    s = await (await st.get('/api/sr')).json();
+    const got = (s.cur && s.cur.by.login === 'pointsfan') || s.queue.some(x => x.by.login === 'pointsfan' && x.via === 'points');
+    check(got, 'нагорода за бали → трек у черзі', emitR + ' ' + JSON.stringify(s).slice(0, 400) + '\n' + fs.readFileSync(path.join(os.tmpdir(), 'md-test-calls.log'), 'utf8').split('\n').filter(l => /EVS|REWARD|REDEMP/.test(l)).slice(-8).join('\n') + '\n' + srv.out.slice(-1500));
+    await fetch('http://127.0.0.1:' + (process.env.MOCK_EVS_PORT || 9911), { method: 'POST', body: JSON.stringify({ type: 'channel.channel_points_custom_reward_redemption.add', event: { id: 'red2', user_login: 'rufan2', user_name: 'RuFan2', user_input: 'русская песня', reward: { id: 'rw1' } } }) }).catch(() => {});
+    await sleep(1500);
+    const c2 = fs.readFileSync(path.join(os.tmpdir(), 'md-test-calls.log'), 'utf8');
+    check(/REDEMPTIONS PATCH id=red2.*"status":"CANCELED"/.test(c2), 'не підійшов трек — бали повернуто (CANCELED)');
+    check(/REDEMPTIONS PATCH id=red1.*"status":"FULFILLED"/.test(c2), 'заграв трек за бали — нагороду виконано (FULFILLED)');
+    // 🎶 фоновий плейлист
+    await st.post('/api/sr', { action: 'clear' }); await st.post('/api/sr', { action: 'skip' });
+    const fb = await (await st.post('/api/sr', { action: 'fbImport', url: 'https://www.youtube.com/playlist?list=PLtest1234567' })).json();
+    check(fb.ok && fb.sr.fb.count === 3 && fb.sr.fb.on && fb.sr.fb.name === 'Українське для стріму', 'плейлист YouTube завантажено (російське відфільтровано)', JSON.stringify(fb.sr && fb.sr.fb).slice(0, 300));
+    const player = live('/music/events?key=' + KEY);
+    const p0 = await player.wait('sr', 4000, d => d && d.cur && d.cur.fb);
+    check(!!p0, 'черга порожня — грає фоновий плейлист');
+    const addR = await (await st.post('/api/sr', { action: 'add', q: 'hhhhhhhhhh8' })).json();
+    s = await (await st.get('/api/sr')).json();
+    const cur = s.cur;
+    check(cur && !cur.fb, 'замовлення перериває фоновий трек', JSON.stringify(addR).slice(0, 300));
+    // 🎵 гарячі клавіші / Stream Deck
+    const ex = await (await st.get('/api/extras')).json();
+    const vol0 = (await (await st.get('/api/sr')).json()).volume;
+    await fetch(ex.controlUrls.srvolup.replace(/^https?:\/\/[^/]+/, BASE));
+    check((await (await st.get('/api/sr')).json()).volume === Math.min(100, vol0 + 10), 'Stream Deck / клавіша: гучніше');
+    await fetch(ex.controlUrls.srpause.replace(/^https?:\/\/[^/]+/, BASE));
+    check((await (await st.get('/api/sr')).json()).paused, 'Stream Deck / клавіша: пауза');
+    await fetch(ex.controlUrls.srpause.replace(/^https?:\/\/[^/]+/, BASE));
+    try { player.ws.close(); } catch {}
+    await st.post('/api/sr', { action: 'settings', enabled: false });
   }
 
   // ═════ 🎞 стискання відео ═════

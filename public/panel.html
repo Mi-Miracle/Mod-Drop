@@ -132,6 +132,7 @@
       <button class="btn qb" type="button" id="guessBtn" hidden title="Вгадай гру: на екрані розмитий скрін гри, чат вгадує назву">🎮 <span>Гра</span></button>
       <button class="btn qb" type="button" id="raceBtn" hidden title="Перегони соняшників: глядачі ставлять насінинки, забіг на стрімі">🏁 <span>Перегони</span></button>
       <button class="btn qb" type="button" id="tttBtn" hidden title="Хрестики-нулики: чат проти стрімера">❌⭕ <span>Хрестики</span></button>
+      <button class="btn qb" type="button" id="bingoBtn" hidden title="Бінго за насінинки: глядачі беруть картки, кулі на стрімі">🎱 <span>Бінго</span></button>
       <button class="btn qb" type="button" id="geoBtn" hidden title="Показати на стрімі мапу: звідки дивляться (глядачі пишуть !місто)">🗺 <span>Мапа</span></button>
       <button class="btn qb" type="button" id="quizBtn" hidden title="Вікторина й «Хто це сказав?»: питання з 4 варіантами, чат відповідає цифрою">❓ <span>Вікторина</span></button>
       <button class="btn qb" type="button" id="predBtn" hidden title="Прогноз Twitch на бали каналу">🎲 <span>Прогноз</span></button>
@@ -226,9 +227,16 @@
       </div>
       <div id="quizIdle">
         <div class="btns" style="margin-bottom:8px"><button class="btn primary" type="button" id="quizRand">🎲 Випадкове питання</button><button class="btn ghost" type="button" id="quizWho">🗨 Хто це сказав?</button></div>
-        <form id="quizForm" autocomplete="off" class="pred-row">
-          <input class="input" id="quizOwn" maxlength="400" placeholder="своє: Питання? | правильна | хибна | хибна" style="flex:1;min-width:200px">
-          <button class="btn ghost" type="submit">❓ Запитати</button>
+        <form id="quizForm" autocomplete="off" class="quiz-form">
+          <input class="input" id="quizOwn" maxlength="200" placeholder="Своє питання…">
+          <div class="quiz-ans">
+            <label class="ok"><span>1 ✅</span><input class="input" maxlength="60" placeholder="правильна відповідь"></label>
+            <label><span>2</span><input class="input" maxlength="60" placeholder="хибна"></label>
+            <label><span>3</span><input class="input" maxlength="60" placeholder="хибна (необов'язково)"></label>
+            <label><span>4</span><input class="input" maxlength="60" placeholder="хибна (необов'язково)"></label>
+          </div>
+          <div class="btns"><label class="sv-chk" id="quizSaveL"><input type="checkbox" id="quizSave"> 💾 зберегти в мої питання</label><span class="sp"></span><button class="btn primary" type="submit">❓ Запитати</button></div>
+          <div class="hint" style="margin:4px 0 0">Варіанти програма перемішає сама — глядачі не знатимуть, що правильна перша.</div>
         </form>
       </div>
     </div>
@@ -243,6 +251,12 @@
       <div class="ttt-pg" id="tttGrid"></div>
       <div class="btns"><button class="btn primary" type="button" id="tttStart">❌⭕ Нова гра</button><button class="btn ghost" type="button" id="tttStop">⏹ Зупинити</button></div>
       <div class="hint" id="tttHint">Чат грає хрестиками й голосує цифрою 1–9, стрімер ходить ноликами — кліком по клітинці тут.</div>
+    </div>
+    <div class="glass predbox" id="bingoBox" hidden>
+      <div class="pred-h">🎱 <b>Бінго</b><span class="dim" id="bingoSub"></span><span class="sp"></span><button class="btn ghost icon" type="button" id="bingoX" title="Сховати">✕</button></div>
+      <div class="bingo-pg" id="bingoGrid"></div>
+      <div class="btns"><button class="btn primary" type="button" id="bingoStart">🎱 Почати бінго</button><button class="btn ghost" type="button" id="bingoGo">▶ Кулі зараз</button><button class="btn ghost" type="button" id="bingoStop">⏹ Скасувати й повернути</button></div>
+      <div class="hint">Глядачі пишуть <code>!бінго</code> — отримують картку 3×3 з чисел 1–30. Кулі падають на стрімі, перший, хто закрив ряд, стовпчик чи діагональ, забирає банк. <code>!картка</code> — подивитись свою.</div>
     </div>
     <div class="glass predbox" id="predBox" hidden>
       <div class="pred-h">🎲 <b id="predTitle">Прогноз</b><span class="dim" id="predSub"></span><span class="sp"></span><button class="btn ghost icon" type="button" id="predX" title="Сховати">✕</button></div>
@@ -734,7 +748,10 @@
           <div class="card-title">⚙️ Налаштування замовлень</div>
           <div class="row-switch"><div class="t"><b>Приймати замовлення</b><span>Команда <code>!sr</code> у чаті й вкладка «Музика» в модерів</span></div><label class="switch"><input type="checkbox" id="srOn"><span></span></label></div>
           <div class="row-switch"><div class="t"><b>Хто може замовляти</b></div><select class="input" id="srWho" style="width:auto"><option value="all">усі глядачі</option><option value="subs">підписники й VIP</option><option value="vip">VIP</option><option value="mods">лише модери</option></select></div>
-          <div class="row-switch"><div class="t"><b>Ціна в насінинках</b><span>0 — безкоштовно. Повертається, якщо трек приберуть до початку</span></div><input class="input" type="number" id="srCost" min="0" style="width:90px"></div>
+          <div class="row-switch"><div class="t"><b>💰 Оплата замовлення</b><span>Модерам і стрімеру завжди безкоштовно. Якщо трек приберуть до початку — оплата повертається</span></div><select class="input" id="srPay" style="width:auto"><option value="free">безкоштовно</option><option value="seeds">насінинки 🌻</option><option value="points">бали каналу</option><option value="both">насінинки або бали</option></select></div>
+          <div class="row-switch" id="srCostRow"><div class="t"><b>Ціна в насінинках</b><span>Через <code>!sr</code> у чаті</span></div><input class="input" type="number" id="srCost" min="0" style="width:90px"></div>
+          <div class="row-switch" id="srPtsRow"><div class="t"><b>Ціна в балах каналу</b><span id="srPtsSt">Програма сама створить нагороду «🎵 Замовити пісню»</span></div><input class="input" type="number" id="srPts" min="1" style="width:90px"></div>
+          <div class="row-switch"><div class="t"><b>🎶 Замовлення перериває фоновий плейлист</b><span>Інакше дочекається кінця фонового треку</span></div><label class="switch"><input type="checkbox" id="srSkipFb"><span></span></label></div>
           <div class="row-switch"><div class="t"><b>Найдовший трек, хв</b><span>0 — без обмеження</span></div><input class="input" type="number" id="srMax" min="0" max="60" style="width:90px"></div>
           <div class="row-switch"><div class="t"><b>Скільки в черзі від одного глядача</b></div><input class="input" type="number" id="srPer" min="1" max="20" style="width:90px"></div>
           <div class="row-switch"><div class="t"><b>Розмір черги</b></div><input class="input" type="number" id="srQmax" min="1" max="200" style="width:90px"></div>
@@ -746,6 +763,16 @@
           <div class="btns" style="margin-top:6px"><button class="btn primary" type="button" id="srSave">💾 Зберегти</button></div>
           <div class="hint">Російське не грається, якщо ввімкнено фільтр російського контенту (Основне).</div>
           <div id="srBanned"></div>
+        </div>
+        <div class="glass card" id="srFbBox" hidden>
+          <div class="card-title">🎶 Фоновий плейлист <span class="sub" id="srFbSub">грає, коли ніхто нічого не замовив</span></div>
+          <div class="row-switch"><div class="t"><b>Грати, коли черга порожня</b></div><label class="switch"><input type="checkbox" id="srFbOn"><span></span></label></div>
+          <div class="row-switch"><div class="t"><b>🔀 Перемішувати</b></div><label class="switch"><input type="checkbox" id="srFbShuf"><span></span></label></div>
+          <label class="lbl">Плейлист YouTube (відкритий або «за посиланням»)</label>
+          <div class="copyline"><input class="input" id="srFbUrl" placeholder="https://www.youtube.com/playlist?list=…"><button class="btn primary" type="button" id="srFbImp">⬇ Завантажити</button></div>
+          <div class="btns" style="margin-top:4px"><button class="btn ghost" type="button" id="srFbAddPl">➕ Додати до наявних</button><span class="sp"></span><button class="btn ghost danger" type="button" id="srFbClear">🗑 Очистити</button></div>
+          <div class="hint" style="margin:4px 0 6px">Окремі треки можна додати з пошуку зліва кнопкою 🎶.</div>
+          <ol class="sr-q sr-fb" id="srFbList"></ol>
         </div>
         <div class="glass card" id="srHistBox">
           <div class="card-title">🕘 Уже грало</div>
@@ -1227,13 +1254,40 @@
         <div class="row-switch"><div class="t"><b>🎲 Запуск з чату</b><span>Хто може написати <code>!вікторина</code></span></div><select class="input" id="qcStart" style="width:auto"><option value="all">усі глядачі</option><option value="mods">лише модери</option><option value="off">ніхто</option></select></div>
         <div class="row-switch"><div class="t"><b>⏳ Пауза між питаннями</b><span>Для глядачів (модерам не діє)</span></div><select class="input" id="qcGap" style="width:auto"><option value="0">без паузи</option><option value="1">1 хв</option><option value="2">2 хв</option><option value="5">5 хв</option><option value="10">10 хв</option></select></div>
         <div class="section-h" style="margin-top:14px">Свої питання</div>
-        <div class="hint" style="margin:0 0 6px"><span id="qcCount"></span>. Кожне питання з нового рядка: <code>Питання? | правильна | хибна | хибна</code> — варіанти програма перемішає сама</div>
-        <textarea class="input" id="qcText" rows="4" placeholder="Як звали першого боса в Elden Ring? | Margit | Godrick | Rennala | Radahn"></textarea>
-        <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="qcSave">💾 Зберегти питання</button></div>
+        <div class="hint" style="margin:0 0 6px"><span id="qcCount"></span>. Перше поле — правильна відповідь, решта — хибні (2–4 варіанти). На стрімі програма їх перемішає.</div>
+        <div class="qc-list" id="qcList"></div>
+        <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="qcAdd">➕ Питання</button><button class="btn primary" type="button" id="qcSave">💾 Зберегти питання</button></div>
+        <details class="qc-bulk"><summary class="dim">📋 Вставити багато одразу (рядками <code>Питання? | правильна | хибна | хибна</code>)</summary>
+          <textarea class="input" id="qcText" rows="4" placeholder="Як звали першого боса в Elden Ring? | Margit | Godrick | Rennala | Radahn"></textarea>
+          <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="qcImport">➕ Додати до списку</button></div>
+        </details>
         <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">🏆 Знавці<span style="flex:1"></span><button class="btn ghost" type="button" id="qcReset" style="padding:6px 10px;font-size:12px">Обнулити</button></div>
         <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Правильно</th></tr></thead><tbody id="qcTop"></tbody></table>
       </div>
 
+      <div class="glass card" id="casinoBox" data-group="duels">
+        <div class="card-title">🎰 Казино <span class="sub">рулетка, слоти, бінго — на насінинки</span></div>
+        <div class="hint" style="margin:0 0 10px">Потрібні увімкнені насінинки. <span id="csStats"></span></div>
+        <div class="section-h">🎡 Рулетка <span class="sub">!рулетка 50 · !рулетка все</span></div>
+        <div class="row-switch"><div class="t"><b>Увімкнути</b><span>Виграш — подвоєна ставка</span></div><label class="switch"><input type="checkbox" id="csROn"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>Шанс виграти, %</b><span>Менше 50 — насінинки поступово «згорають», щоб не було інфляції</span></div><input class="input" type="number" id="csRCh" min="5" max="50" style="width:80px"></div>
+        <div class="row-switch"><div class="t"><b>Ставка від / до</b></div><span><input class="input" type="number" id="csRMin" min="1" style="width:80px"> <input class="input" type="number" id="csRMax" min="1" style="width:90px"></span></div>
+        <div class="row-switch"><div class="t"><b>Пауза для глядача, с</b></div><input class="input" type="number" id="csRCd" min="0" max="3600" style="width:80px"></div>
+        <div class="section-h" style="margin-top:12px">🎰 Слоти <span class="sub">!слоти 20</span></div>
+        <div class="row-switch"><div class="t"><b>Увімкнути</b><span>Дві однакові — ×1,5, три: 🍒🍋🔔 ×5, ⭐ ×10, 🌻 ×15, 💎 ×25</span></div><label class="switch"><input type="checkbox" id="csSOn"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>Ставка від / до</b></div><span><input class="input" type="number" id="csSMin" min="1" style="width:80px"> <input class="input" type="number" id="csSMax" min="1" style="width:90px"></span></div>
+        <div class="row-switch"><div class="t"><b>Пауза для глядача, с</b></div><input class="input" type="number" id="csSCd" min="0" max="3600" style="width:80px"></div>
+        <div class="row-switch"><div class="t"><b>Барабани на стрімі</b><span>Маленьке вікно в кутку, не частіше ніж раз на 2,5 с</span></div><label class="switch"><input type="checkbox" id="csSOv"><span></span></label></div>
+        <div class="section-h" style="margin-top:12px">🎱 Бінго <span class="sub">кнопка «🎱 Бінго», !бінго</span></div>
+        <div class="row-switch"><div class="t"><b>Увімкнути</b></div><label class="switch"><input type="checkbox" id="csBOn"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>Ціна картки</b><span>0 — безкоштовно</span></div><input class="input" type="number" id="csBPrice" min="0" style="width:90px"></div>
+        <div class="row-switch"><div class="t"><b>Бонус до банку</b><span>Скільки програма докладає від себе</span></div><input class="input" type="number" id="csBBonus" min="0" style="width:90px"></div>
+        <div class="row-switch"><div class="t"><b>⏱ Час на вхід</b></div><select class="input" id="csBJoin" style="width:auto"><option value="30">30 с</option><option value="45">45 с</option><option value="60">1 хв</option><option value="90">1,5 хв</option><option value="120">2 хв</option></select></div>
+        <div class="row-switch"><div class="t"><b>Кулька кожні</b></div><select class="input" id="csBEvery" style="width:auto"><option value="3">3 с</option><option value="4">4 с</option><option value="5">5 с</option><option value="6">6 с</option><option value="8">8 с</option><option value="10">10 с</option></select></div>
+        <div class="row-switch"><div class="t"><b>Запуск з чату</b><span><code>!бінго старт</code></span></div><select class="input" id="csBStart" style="width:auto"><option value="mods">модери</option><option value="off">ніхто</option></select></div>
+        <div class="row-switch"><div class="t"><b>💬 Писати в чат</b><span>Результати рулетки й слотів, старт і переможці бінго</span></div><label class="switch"><input type="checkbox" id="csChat"><span></span></label></div>
+        <div class="btns" style="margin-top:6px"><button class="btn primary" type="button" id="csSave">💾 Зберегти</button></div>
+      </div>
       <div class="glass card" id="g2CfgBox" data-group="duels">
         <div class="card-title">🏁 Перегони · 🗺 Мапа · ❌⭕ Хрестики</div>
         <div class="section-h">🏁 Перегони соняшників <span class="sub">ставки насінинками</span></div>
@@ -1325,7 +1379,50 @@
       <!-- ═════ 💛 Банка Monobank ═════ -->
       <div class="glass card" id="cmdBox" data-group="bot">
         <div class="card-title">🤖 Свої команди <span class="sub">бот відповідає в чат</span></div>
-        <div class="hint" style="margin:0 0 10px">Відповідь пише бот від твого імені (потрібен «🔗 Дати доступ до чату», як для дуелей). У тексті можна: <code>{user}</code> — хто написав, <code>{target}</code> — кого згадали, <code>{count}</code> — скільки разів викликали, <code>{uptime}</code>, <code>{game}</code>, <code>{title}</code>, <code>{seeds}</code>, <code>{random:1-100}</code>. Модери можуть і з чату: <code>!команда додати !пк Текст</code>, <code>!команда видалити !пк</code>.</div>
+        <div class="hint" style="margin:0 0 10px">Відповідь пише бот від твого імені (потрібен «🔗 Дати доступ до чату», як для дуелей). Натисни на команду, щоб відкрити всі її налаштування. Модери можуть керувати й з чату: <code>!команда додати !пк Текст</code>.</div>
+        <details class="bot-help" id="botHelp">
+          <summary class="btn ghost">📖 Довідка: усі команди чату й правила написання</summary>
+          <div class="bh-body">
+            <div class="section-h">Команди програми <span class="sub">працюють, якщо відповідна гра чи функція увімкнена</span></div>
+            <table class="bh-t" id="bhBuiltin"><thead><tr><th>Команда</th><th>Що робить</th><th>Хто</th></tr></thead><tbody></tbody></table>
+            <div class="section-h">Твої команди</div>
+            <table class="bh-t" id="bhOwn"><thead><tr><th>Команда</th><th>Що робить</th><th>Хто</th></tr></thead><tbody></tbody></table>
+            <div class="section-h">Як писати відповідь</div>
+            <ul class="bh-l">
+              <li><b>Кілька рядків</b> — кілька варіантів. «Випадковий» бере будь-який, «По черзі» — наступний щоразу, «Усі» — до 3 повідомлень підряд.</li>
+              <li><code>{user}</code> — хто написав; <code>{target}</code> — перше слово після команди (або сам автор): <code>!обійми @нік</code> → «{user} обіймає {target}».</li>
+              <li><code>{args}</code> — увесь текст після команди; <code>{1}</code>…<code>{9}</code> — окремі слова.</li>
+              <li><code>{random:1-100}</code> — випадкове число; <code>{pick:так|ні|можливо}</code> — випадковий варіант; <code>{randomuser}</code> — хтось із тих, хто писав останні 20 хв.</li>
+              <li><code>{count}</code> — скільки разів викликали команду (лічильник: «Смертей: {count}»).</li>
+              <li><code>{seeds}</code> — насінинки автора; <code>{seeds:нік}</code> — чиїсь; <code>{top}</code> — трійка багатіїв.</li>
+              <li><code>{game}</code>, <code>{title}</code>, <code>{uptime}</code>, <code>{time}</code>, <code>{date}</code>, <code>{channel}</code>, <code>{song}</code> — що грає, <code>{queue}</code> — скільки в черзі музики.</li>
+              <li><code>{urlfetch https://…}</code> — вставити текст із сайту (до 400 символів). Лише в командах, які зберіг сам стрімер.</li>
+            </ul>
+            <div class="section-h">Налаштування команди</div>
+            <ul class="bh-l">
+              <li><b>Хто</b> — усі, підписники, VIP, модери або тільки стрімер. <b>Коли</b> — завжди, лише під час стріму або лише офлайн.</li>
+              <li><b>Пауза</b> — між будь-якими викликами; <b>пауза для глядача</b> — для кожного окремо (модерам паузи не діють).</li>
+              <li><b>Ціна</b> — насінинки за виклик (модерам безкоштовно). <b>Куди</b> — у чат, відповіддю на повідомлення, шепотом або оголошенням.</li>
+              <li><b>Ще</b> — озвучити відповідь на стрімі, показати її дропом або дати автору тайм-аут (жартівливе <code>!зникнути</code>).</li>
+              <li><b>Слова-тригери</b> — бот відповідає, коли ці слова трапляються в будь-якому повідомленні (без «!»). Власні відповіді бота їх не запускають.</li>
+            </ul>
+            <div class="section-h">🧩 Скрипт <span class="sub">для складних команд, JavaScript</span></div>
+            <div class="hint" style="margin:0 0 6px">Пишеться лише з ПК стрімера. Працює в пісочниці до 0,15 с, без доступу до файлів і мережі. Що поверне <code>return</code> (або <code>say(…)</code>, до 3 разів) — те бот і напише; змінні <code>{user}</code> теж працюють. Не вставляй код, якому не довіряєш.</div>
+            <ul class="bh-l">
+              <li><code>user</code> — <code>{ login, name, mod, vip, sub, owner }</code>; <code>args</code> — слова після команди; <code>text</code> — усе повідомлення; <code>count</code> — лічильник.</li>
+              <li><code>store</code> — сховище команди, переживає перезапуск (до 16 КБ); <code>seeds.get(нік)</code>, <code>seeds.add(нік, n)</code> — насінинки (n може бути від'ємним).</li>
+              <li><code>random(a, b)</code>, <code>pick([…])</code>, <code>chatters</code>, <code>game</code>, <code>title</code>, <code>live</code>, <code>uptime</code> (хв).</li>
+            </ul>
+            <pre class="bh-code">// !бонус — раз на добу (пауза для глядача 86400 с)
+const n = random(5, 25);
+seeds.add(user.login, n);
+return `🎁 ${user.name} отримує ${n} 🌻!`;
+
+// !смерть — лічильник смертей у цій грі
+store[game] = (store[game] || 0) + 1;
+return `💀 Смертей у ${game}: ${store[game]}`;</pre>
+          </div>
+        </details>
         <div class="bot-list" id="cmdList"></div>
         <div class="btns"><button class="btn ghost" type="button" id="cmdAdd">➕ Команда</button><button class="btn primary" type="button" id="cmdSave">💾 Зберегти</button><span class="dim" id="cmdSt"></span></div>
       </div>
