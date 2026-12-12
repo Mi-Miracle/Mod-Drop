@@ -126,4 +126,13 @@ function onCrash(code, signal) {
 const stop = () => { stopping = true; if (child) child.kill('SIGINT'); else process.exit(0); };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
-autoUpdate().finally(run);
+// 📦 ModDrop.exe: у фоні, щоб не затримувати запуск. Перехід зі start.bat і нові версії самого exe
+function exeSoon() {
+  if (process.platform !== 'win32' || process.env.MODDROP_NO_AUTOUPDATE === '1' || readSettings().autoUpdate === false) return;
+  setTimeout(async () => {
+    let up; try { up = require('./lib/updater'); } catch { return; }
+    try { const msg = await withTimeout(up.ensureExe(__dirname, m => console.log(m)), 15 * 60000, 'ModDrop.exe'); if (msg) console.log('\n📦 ' + msg + '\n'); }
+    catch (e) { console.log('⚠️  ModDrop.exe:', e.message); }
+  }, 20000);
+}
+autoUpdate().finally(() => { run(); exeSoon(); });

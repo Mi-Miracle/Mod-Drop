@@ -24,3 +24,74 @@ jobs:
         run: npm i --no-save --no-audit --no-fund playwright@1 && npx playwright install --with-deps chromium
       - name: Програма відкривається без помилок
         run: node test/smoke.js
+
+  # 📦 ModDrop.exe: Node.js + запускач в одному файлі. Збирається на Windows після автотесту
+  # і публікується в реліз vX.Y.Z разом з контрольними сумами. Програма бере звідти exe сама.
+  exe:
+    name: 📦 Збірка ModDrop.exe
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Залежності для Windows
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Збираю ModDrop.exe
+        shell: pwsh
+        run: |
+          node --experimental-sea-config build/sea-config.json
+          Copy-Item (Get-Command node).Source ModDrop.exe
+          npx --yes rcedit@4 ModDrop.exe --set-icon build/icon.ico --set-version-string ProductName "Mod Drop" --set-version-string FileDescription "Mod Drop" --set-version-string CompanyName "Mi_Miracle" --set-version-string OriginalFilename "ModDrop.exe" --set-file-version "$((Get-Content package.json | ConvertFrom-Json).version)"
+          npx --yes postject@1.0.0-alpha.6 ModDrop.exe NODE_SEA_BLOB build/sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+      - name: Перевіряю exe на Windows
+        shell: pwsh
+        run: |
+          .\ModDrop.exe --moddrop-info
+          .\ModDrop.exe test\check.js
+          if ($LASTEXITCODE -ne 0) { throw 'check.js під ModDrop.exe не пройшов' }
+          $env:PORT = '3399'; $env:NO_OPEN = '1'; $env:MODDROP_NO_AUTOUPDATE = '1'
+          $p = Start-Process -FilePath .\ModDrop.exe -PassThru -NoNewWindow -RedirectStandardOutput run.log -RedirectStandardError run.err
+          $ok = $false
+          for ($i = 0; $i -lt 40 -and -not $ok; $i++) { Start-Sleep 1; try { $r = Invoke-WebRequest http://localhost:3399/setup -UseBasicParsing -TimeoutSec 3; $ok = $r.StatusCode -eq 200 } catch {} }
+          Get-Content run.log -ErrorAction SilentlyContinue | Select-Object -First 20
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Get-Process ModDrop -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $ok) { Get-Content run.err -ErrorAction SilentlyContinue; throw 'ModDrop.exe не запустив програму' }
+          Remove-Item -Recurse -Force data -ErrorAction SilentlyContinue
+      - name: Пакую реліз
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          $npm = Join-Path (Split-Path (Get-Command node).Source) 'node_modules\npm'
+          New-Item -ItemType Directory dist, dist\exe, dist\npm, dist\full\ModDrop | Out-Null
+          Copy-Item ModDrop.exe dist\exe\
+          Copy-Item $npm dist\npm\npm -Recurse
+          git archive --format=zip -o app.zip HEAD
+          Expand-Archive app.zip dist\full\ModDrop
+          Remove-Item -Recurse -Force dist\full\ModDrop\test, dist\full\ModDrop\.github, dist\full\ModDrop\build -ErrorAction SilentlyContinue
+          Copy-Item node_modules dist\full\ModDrop\node_modules -Recurse
+          New-Item -ItemType Directory dist\full\ModDrop\runtime | Out-Null
+          Copy-Item $npm dist\full\ModDrop\runtime\npm -Recurse
+          Copy-Item ModDrop.exe dist\full\ModDrop\
+          Compress-Archive dist\exe\* dist\ModDrop-exe.zip
+          Compress-Archive dist\npm\* dist\ModDrop-npm.zip
+          Compress-Archive dist\full\* dist\ModDrop-win-x64.zip
+          $sums = Get-ChildItem dist\*.zip | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
+          $sums | Set-Content -Encoding ascii dist\SHA256SUMS.txt
+          $sums
+          "VERSION=$v" >> $env:GITHUB_ENV
+      - name: Публікую реліз
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          $notes = "Mod Drop $env:VERSION для Windows.`n`nНове встановлення: завантаж ModDrop-win-x64.zip, розпакуй у будь-яку папку й запусти ModDrop.exe. Node.js ставити не треба.`nВже встановлений Mod Drop оновлюється сам кнопкою оновлення."
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload $tag dist\ModDrop-exe.zip dist\ModDrop-npm.zip dist\ModDrop-win-x64.zip dist\SHA256SUMS.txt --clobber }
+          else { gh release create $tag dist\ModDrop-exe.zip dist\ModDrop-npm.zip dist\ModDrop-win-x64.zip dist\SHA256SUMS.txt --title "Mod Drop $env:VERSION" --notes $notes --target $env:GITHUB_SHA --latest }
