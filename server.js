@@ -390,7 +390,9 @@ function sanitizeSec(x) {
     devices: (Array.isArray(s.devices) ? s.devices : []).filter(d => d && /^[0-9a-f]{32}$/.test(d.id || '')).slice(-30)
       .map(d => ({ id: d.id, ua: String(d.ua || '').slice(0, 80), place: String(d.place || '').slice(0, 80), how: String(d.how || '').slice(0, 30), first: Number(d.first) || 0, last: Number(d.last) || 0 })),
     notifyNew: s.notifyNew !== false,
-    modTfa: ['off', 'optional', 'required'].includes(s.modTfa) ? s.modTfa : 'optional',   // 🔐 код для модерів
+    // 🔐 код для модерів: за замовчуванням вимкнено (лише Twitch); змінюється тільки, коли стрімер сам вибере
+    modTfa: s.modTfaSet === true && ['off', 'optional', 'required'].includes(s.modTfa) ? s.modTfa : 'off',
+    modTfaSet: s.modTfaSet === true,
     kill: (Array.isArray(s.kill) ? s.kill : []).filter(k => k && /^[0-9a-f]{64}$/.test(k.h || '') && Number(k.exp) > Date.now()).slice(-20).map(k => ({ h: k.h, exp: Number(k.exp) })),
     fileKey: typeof s.fileKey === 'string' && Buffer.from(s.fileKey, 'base64').length === 32 ? s.fileKey : crypto.randomBytes(32).toString('base64'),
     fileHours: FILE_HOURS.includes(Number(s.fileHours)) ? Number(s.fileHours) : 24,
@@ -4930,7 +4932,7 @@ app.post('/api/sec/logout-all', requireUser, requireBroadcaster, (req, res) => {
 app.post('/api/sec/settings', requireUser, requireBroadcaster, (req, res) => {
   const b = req.body || {};
   if (typeof b.notifyNew === 'boolean') cfg.sec.notifyNew = b.notifyNew;
-  if (['off', 'optional', 'required'].includes(b.modTfa)) { cfg.sec.modTfa = b.modTfa; for (const [c, x] of panelClients) if (x && x.role === 'mod') sse(c, 'reload', {}); }
+  if (['off', 'optional', 'required'].includes(b.modTfa)) { cfg.sec.modTfa = b.modTfa; cfg.sec.modTfaSet = true; for (const [c, x] of panelClients) if (x && x.role === 'mod') sse(c, 'reload', {}); }
   if (FILE_HOURS.includes(Number(b.fileHours))) { cfg.sec.fileHours = Number(b.fileHours); setTimeout(cleanUploads, 500); }
   secOk(req, res);
 });

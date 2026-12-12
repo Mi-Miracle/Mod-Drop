@@ -175,6 +175,8 @@ const totpNow = (secret, d = 0) => twofa.hotp(secret, twofa.stepNow() + d);
     const g1 = client(true); await g1.get('/auth/dev?login=good_mod');
     const g2 = client(true); await g2.get('/auth/dev?login=good_mod');
     await pc2.post('/api/mods/good_mod', { status: 'allow' });
+    check((await (await g1.get('/api/my2fa')).json()).policy === 'off', 'за замовчуванням код для модерів вимкнено (лише Twitch)');
+    await pc2.post('/api/sec/settings', { modTfa: 'optional' });
     const my = await (await g1.get('/api/my2fa')).json();
     check(my.policy === 'optional' && !my.on, 'модер: автентифікатор за бажанням');
     const mb = await (await g1.post('/api/my2fa/begin')).json(), msec = mb.secret.replace(/\s/g, '');
