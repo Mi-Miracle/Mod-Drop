@@ -50,6 +50,17 @@
   .reqrow button#reqX { background: rgba(255,255,255,.08); color: #f3f0fa; }
   .reqnote { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 7; padding: 10px 14px; border-radius: 12px; background: rgba(20,40,70,.92); border: 1px solid rgba(96,165,250,.6); font-weight: 800; font-size: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
   .reqnote small { display: block; font-weight: 600; color: #b9c7dd; margin-top: 2px; }
+  .remindban { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 8; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: rgba(255,197,49,.95); color: #231700; font-weight: 800; font-size: 15px; box-shadow: 0 8px 24px rgba(0,0,0,.45); animation: rbIn .4s cubic-bezier(.2,1.4,.5,1); }
+  .remindban small { display: block; font-weight: 600; font-size: 12px; opacity: .75; }
+  .remindban button { margin-left: auto; flex: none; width: 34px; height: 34px; border-radius: 10px; border: 0; background: rgba(35,23,0,.15); color: #231700; font-weight: 900; cursor: pointer; }
+  @keyframes rbIn { from { transform: translateY(-20px); opacity: 0; } }
+  .cheat { margin: 0 10px 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.03); }
+  .embed .cheat { margin: 8px 0 0; }
+  .cheat summary { cursor: pointer; padding: 8px 10px; font-size: 13px; list-style: none; }
+  .cheat summary::-webkit-details-marker { display: none; }
+  .cheat summary span { color: var(--dim); font-weight: 600; }
+  .cheat pre { margin: 0; padding: 0 12px 10px; white-space: pre-wrap; word-break: break-word; font: 600 13px/1.5 "Manrope", "Segoe UI", sans-serif; max-height: 260px; overflow: auto; }
+  .cheat .by { padding: 0 12px 8px; font-size: 11px; color: var(--dim); }
   .soundgate { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: rgba(10,8,16,.75); cursor: pointer; font-weight: 800; color: var(--sun); text-align: center; padding: 10px; }
 </style>
 </head>
@@ -68,9 +79,11 @@
   <div class="md-stage" id="stage"></div>
   <button class="close" id="close" title="Прибрати" hidden>✕</button>
   <div class="reqnote" id="reqNote" hidden></div>
+  <div class="remindban" id="remindBan" hidden><span>⏰ <span id="remindTxt"></span><small id="remindBy"></small></span><button type="button" id="remindOk" title="Ок">✓</button></div>
   <div class="soundgate" id="gate" hidden>🔊 Клацни, щоб увімкнути звук</div>
 </div>
 <ul class="list" id="list"></ul>
+<details class="cheat" id="cheat" hidden><summary>📒 <b>Шпаргалка</b> <span id="cheatGame"></span></summary><pre id="cheatText"></pre><div class="by" id="cheatBy"></div></details>
 <div class="hint" id="hint">Щоб глядачі не почули звук: в OBS захоплюй гру через «Захоплення звуку програми», а не весь «Звук робочого столу», або вибери вище пристрій, який не йде в OBS.</div>
 
 <script src="/assets/render.js"></script>
@@ -115,6 +128,7 @@
   }
   function clear() { if (cur) cur.destroy(true); cur = null; curId = null; $('empty').hidden = false; $('close').hidden = true; drawList(); }
   $('close').onclick = clear;
+  $('remindOk').onclick = () => { $('remindBan').hidden = true; };
   // 🙋 покликати модерів прямо з дока OBS
   $('reqOpen').onclick = () => { $('reqRow').hidden = !$('reqRow').hidden; if (!$('reqRow').hidden) $('reqIn').focus(); };
   $('reqX').onclick = () => { $('reqRow').hidden = true; };
@@ -189,6 +203,19 @@
       n.querySelector('small').textContent = '🙋 ' + d.text;
       n.hidden = false; clearTimeout(n._t); n._t = setTimeout(() => { n.hidden = true; }, 9000);
       try { MDRender.chime('ping', 60); } catch {}
+    });
+    // 📒 шпаргалка модерів по поточній грі
+    es.addEventListener('cheat', e => {
+      const d = JSON.parse(e.data), c = $('cheat');
+      c.hidden = !d.text; $('cheatText').textContent = d.text || ''; $('cheatGame').textContent = d.game ? '· ' + d.game : '';
+      $('cheatBy').textContent = d.by ? 'змінив ' + d.by + ' · ' + new Date(d.at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : '';
+    });
+    // ⏰ нагадування від модерів: висить, доки не натиснеш ✓
+    es.addEventListener('remind', e => {
+      const d = JSON.parse(e.data);
+      $('remindTxt').textContent = d.text; $('remindBy').textContent = d.by ? 'від ' + d.by : '';
+      $('remindBan').hidden = false;
+      try { MDRender.chime('ping', 80); setTimeout(() => MDRender.chime('ping', 80), 700); } catch {}
     });
     es.addEventListener('feed', e => { feed = JSON.parse(e.data).items || []; drawList(); try { parent !== window && feed.length && parent.postMessage({ md: 'privfeed', n: feed.length }, location.origin); } catch {} });
     // 📻 рація: шматочки аудіо програються одразу (MediaSource), а якщо браузер не вміє — цілим записом у кінці
@@ -280,5 +307,6 @@
   if (parent !== window) new ResizeObserver(() => { try { parent.postMessage({ md: 'height', h: document.documentElement.scrollHeight }, location.origin); } catch {} }).observe(document.body);
 })();
 </script>
+<script src="/assets/thanks.js"></script>
 </body>
 </html>

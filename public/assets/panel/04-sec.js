@@ -182,7 +182,7 @@
     $('secHours').innerHTML = S.fileHoursList.map(h => `<option value="${h}">${h < 24 ? h + ' год' : h / 24 + ' ' + (h === 24 ? 'доба' : 'доби/діб')}</option>`).join('');
     $('secHours').value = String(S.fileHours);
     $('secVaultSt').textContent = tr(S.vault ? '🗄 сейф увімкнено: файли на диску зашифровані' : 'сейф ще не готовий');
-    drawModTfa(); drawSecExtra();
+    drawModTfa(); drawSecExtra(); drawSecWatch(S);
     $('secSetupLink').innerHTML = S.isLocal ? ': <a href="/setup" target="_blank">відкрити</a>' : '';
   }
   async function loadSec() { try { secS = await api('/api/sec'); drawSec(); } catch (e) { toast(e.message, true); } }

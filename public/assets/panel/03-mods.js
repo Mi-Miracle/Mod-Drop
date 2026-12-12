@@ -69,9 +69,9 @@
   // супер-модератор: ті самі налаштування, що в стрімера, але без ключів, людей і особистого вікна
   function initSuperMod() {
     initViews();
-    try { initDuelCfg(); initWordsCfg(); initCrocCfg(); initGuessCfg(); initPetCfg(); } catch (e) { console.warn(e); }
+    try { initDuelCfg(); initWordsCfg(); initCrocCfg(); initGuessCfg(); initPetCfg(); initQuizCfg(); } catch (e) { console.warn(e); }
     MDSecret.enhance($('manage'));
-    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox', 'coopBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
+    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox', 'coopBox', 'discordBox', 'secWatch']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
     $('setupLink').hidden = true; $('setupTop').hidden = true;
     const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = '⭐ супер-модератор';
     const note = document.createElement('div'); note.className = 'hint'; note.style.margin = '0 0 10px';
@@ -115,7 +115,8 @@
         m.twitchMod ? '<span class="badge2 tw">Twitch-мод</span>' : '',
         m.status === 'allow' ? '<span class="badge2 ok">доступ дано вручну</span>' : '',
         m.status === 'block' ? '<span class="badge2 bad">⛔ доступ забрано</span>' : '',
-        !ok && m.status !== 'block' ? '<span class="badge2 bad">не модер</span>' : '',
+        m.sleep ? `<span class="badge2 bad" title="${tr('Доступ призупинено автоматично: давно не заходив у панель')}">💤 ${tr('давно не заходив')}</span>` : '',
+        !ok && m.status !== 'block' && !m.sleep ? '<span class="badge2 bad">не модер</span>' : '',
         paused ? `<span class="badge2 pz">⏸ до ${new Date(m.pausedUntil).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}</span>` : '',
         m.cooldown != null ? `<span class="badge2">⏱ ${m.cooldown ? fmtCd(m.cooldown) : 'без кулдауну'}</span>` : '',
         m.sent ? `<span class="badge2">📤 ${m.sent}</span>` : '',
@@ -152,7 +153,10 @@
         ctl.appendChild(btn(m.super ? '⭐ Супер ✓' : '☆ Супер', m.super ? 'sky' : 'ghost', () => modAct(m.login, { super: !m.super }).then(() => toast(m.super ? 'Права супер-модератора знято' : `⭐ @${m.login} — супер-модератор`)), m.super ? 'Супер-модератор: має доступ до налаштувань. Натисни, щоб зняти' : 'Дати доступ до налаштувань стріму (без ключів і керування людьми)'));
         const P = cfg.perms || {}, nP = Object.keys(P).length, nD = (m.deny || []).length;
         ctl.appendChild(btn(nD ? `🔑 ${nP - nD}/${nP}` : '🔑 Права', nD ? 'sky' : 'ghost', () => togglePerms(row, m), tr('Що цьому модеру можна')));
+        ctl.appendChild(btn(`📱 ${(m.devs || []).length}`, 'ghost', () => toggleDevices(row, m), tr('Пристрої модера: з чого він заходить, вийти з будь-якого')));
         ctl.appendChild(btn('Забрати доступ', 'danger', () => confirm(`Забрати доступ у @${m.login}? Його одразу викине з панелі.`) && modAct(m.login, { status: 'block' })));
+      } else if (m.sleep && m.status !== 'block') {
+        ctl.appendChild(btn('💤 ' + tr('Повернути доступ'), 'sky', () => modAct(m.login, { wake: true })));
       } else {
         ctl.appendChild(btn('Дати доступ', 'sky', () => modAct(m.login, { status: 'allow' })));
       }
@@ -180,7 +184,7 @@
     cfg.deny = deny || [];
     for (const k of Object.keys(cfg.perms || {})) document.body.classList.toggle('deny-' + k, cfg.deny.includes(k));
   }
-  const hasAccess = m => m.status === 'allow' || (m.status !== 'block' && m.twitchMod);
+  const hasAccess = m => !m.sleep && (m.status === 'allow' || (m.status !== 'block' && m.twitchMod));
   function btn(txt, cls, fn, title) { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = txt; b.onclick = fn; if (title) b.title = title; return b; }
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function modAct(login, body) { return api('/api/mods/' + login, { json: body }).catch(er => toast(er.message, true)); }

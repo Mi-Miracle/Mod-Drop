@@ -68,11 +68,11 @@
       initMascotCfg();
       initInboxCfg();
       initVoiceHelper();
-      initDuelCfg(); initWordsCfg(); initCrocCfg(); initGuessCfg(); initPetCfg();
+      initDuelCfg(); initWordsCfg(); initCrocCfg(); initGuessCfg(); initPetCfg(); initQuizCfg();
       initCoopCfg();
       initRegenKey();
       initTg();
-      initSec(); initMono(); initFf();
+      initSec(); initMono(); initFf(); initDiscord(); initSecWatch();
       $('undoSec').onchange = e => api('/api/settings/undo', { json: { sec: +e.target.value } }).then(() => toast('💾 Збережено')).catch(er => toast(er.message, true));
       $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
       $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
@@ -86,7 +86,7 @@
     initPrivOpt();
     initVoice();
     initModChat();
-    initChapters();
+    initChapters(); initCheat(); initReminders(); initTcExtra(); initLayout();
     initPalette(); runShortcut(); initTour();
     if (me.role === 'mod') applyDeny(cfg.deny);
     initMyTfa();
@@ -204,8 +204,11 @@
     es.addEventListener('reload', () => { toast('Права змінено, оновлюю панель…'); setTimeout(() => location.reload(), 900); });
     es.addEventListener('dropsent', e => { const d = JSON.parse(e.data); $('undoBar').hidden = true; d.error ? toast(d.error, true) : toast(sentMsg(d, '✅ Показано')); });
     es.addEventListener('perms', e => { applyDeny(JSON.parse(e.data).deny); toast(tr('🔑 Стрімер змінив твої права')); });
-    es.addEventListener('secalert', e => toast(JSON.parse(e.data).text, true));
-    es.addEventListener('kicked', e => { let d = {}; try { d = JSON.parse(e.data); } catch {} location.href = '/?err=' + encodeURIComponent(d.why ? '🔐 Вихід на всіх пристроях (' + d.why + '). Увійди знову' : 'Стрімер закрив тобі доступ'); });
+    es.addEventListener('secalert', e => { const d = JSON.parse(e.data); toast(d.text, true); if (d.regen) setTimeout(() => regenOverlay(), 400); });
+    es.addEventListener('cheat', e => onCheatEvent(JSON.parse(e.data)));
+    es.addEventListener('reminders', e => drawReminders(JSON.parse(e.data).list));
+    es.addEventListener('remind', e => onRemind(JSON.parse(e.data)));
+    es.addEventListener('kicked', e => { let d = {}; try { d = JSON.parse(e.data); } catch {} location.href = '/?err=' + encodeURIComponent(d.why === 'device' ? 'Стрімер вилогінив цей пристрій' : d.why === 'sleep' ? 'Доступ призупинено: ти давно не заходив. Попроси стрімера повернути' : d.why ? '🔐 Вихід на всіх пристроях (' + d.why + '). Увійди знову' : 'Стрімер закрив тобі доступ'); });
     es.onerror = () => { es.close(); setTimeout(listen, 3000); };
   }
   function itemLabel(i) {
@@ -261,8 +264,9 @@
     try { if (me && me.role === 'broadcaster') drawTg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (me && me.role === 'broadcaster') drawVoiceHelper(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (me && me.role === 'broadcaster') drawMono(s); } catch (e) { console.warn(e); }
+    try { if (me && me.role === 'broadcaster') drawDiscord(s); } catch (e) { console.warn(e); }
     try { if (me && me.role === 'broadcaster') drawCoopCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
-    try { if (me && (me.role === 'broadcaster' || me.super)) drawDuelCfg(s); drawWordsCfg(s); drawCrocCfg(s); drawGuessCfg(s); drawPetCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
+    try { if (me && (me.role === 'broadcaster' || me.super)) drawDuelCfg(s); drawWordsCfg(s); drawCrocCfg(s); drawGuessCfg(s); drawPetCfg(s); drawQuizCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (s.voice && !s.voice.subsLive) { $('subBar').hidden = true; $('subPill').hidden = true; } } catch {}
     $('mascotBtn').hidden = !s.mascotOn;
     // кнопка показати / сховати: стрімеру завжди, модерам — якщо дозволено

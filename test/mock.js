@@ -31,6 +31,13 @@ globalThis.fetch = async (url, opt = {}) => {
   // 🎬 пошук постерів: Steam, AniTube (сторінка результатів як на справжньому сайті), Вікіпедія, сам постер
   if (u.includes('store.steampowered.com/api/storesearch')) return J({ items: [{ id: 1145350, name: 'Hades II' }, { id: 1145360, name: 'Hades' }, { id: 9, name: 'Hades Soundtrack' }] });
   if (u.includes('store.steampowered.com/api/appdetails') && u.includes('filters=screenshots')) { const id = (u.match(/appids=(\d+)/) || [])[1]; return J({ [id]: { data: { screenshots: [1, 2, 3].map(i => ({ path_full: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/ss_${i}.jpg` })) } } }); }
+  // 🎮 Discord-вебхук: тексти й файли пишемо в журнал викликів
+  if (/discord\.com\/api\/webhooks\//.test(u)) {
+    if (opt.body && typeof opt.body !== 'string' && opt.body.get) { const f = opt.body.get('files[0]'); log('DISCORD', 'file', f && f.name, f && f.size); }
+    else log('DISCORD', m, body && (body.content || ''), body && body.username || '', body && body.embeds ? 'embed' : '');
+    if (/\/0+\//.test(u)) return J({ message: 'Unknown Webhook' }, 404);
+    return J({ id: '1234567890' });
+  }
   // 💛 Monobank (особистий API)
   if (u.includes('api.monobank.ua/personal/client-info')) return J({ name: 'Мі Міракл', jars: [{ id: 'jarAbc123', sendId: 'jar/xyz', title: 'На дрон', balance: 1250000, goal: 5000000, currencyCode: 980 }] });
   if (u.includes('api.monobank.ua/personal/statement/')) return J([{ id: 'tx1', time: Math.floor(Date.now() / 1000) - 100, description: 'Від: Олена', comment: 'Тримайтесь!', amount: 20000, balance: 1250000 }]);

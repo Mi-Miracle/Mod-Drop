@@ -142,6 +142,15 @@ const DEFAULTS = () => ({
   undoSec: 3,             // ↩ секунд, щоб відкликати свій дроп (0 — одразу)
   mono: null,             // 💛 банка Monobank
   compress: true,         // 🎞 стискати важкі відео з телефона
+  quiz: null,             // ❓ вікторина і «Хто це сказав?»
+  sleepDays: 60,          // 💤 призупиняти доступ модерам, які не заходили стільки днів (0 — ні)
+  punish: null,           // 💬 причина покарання глядачу
+  sharedBans: [],         // 🤝 чорний список від партнерів
+  shareAuto: false,       // 🤝 одразу банити тих, кого забанили партнери
+  cheat: {},              // 📒 шпаргалки по іграх
+  reminders: [],          // ⏰ нагадування стрімеру
+  discord: null,          // 🎮 вебхук Discord
+  bcLayout: null,         // 🧩 вигляд панелі стрімера
   pet: null,              // 🐣 тамагочі каналу
   lookV: 0,               // версія одноразових міграцій вигляду
   liteMode: 'auto',       // ⚡ легкий режим оверлею: auto — сам, коли OBS пропускає кадри; on — завжди; off — ніколи
@@ -335,7 +344,7 @@ function sanitizeConfig(input, base) {
       c.duels = { enabled: D.enabled === true, cooldown: Math.min(3600, Math.max(0, Math.round(Number(D.cooldown ?? 120)) || 0)), accept: Math.min(300, Math.max(15, Math.round(Number(D.accept) || 60))), chat: D.chat !== false,
         stats: Object.fromEntries(Object.entries(st).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), w: +v.w || 0, l: +v.l || 0, streak: +v.streak || 0, best: +v.best || 0, r: Math.round(+v.r || 1000), at: +v.at || 0 }])) }; }
     { const C = c.coop && typeof c.coop === 'object' ? c.coop : {};
-      c.coop = { peers: (Array.isArray(C.peers) ? C.peers : []).filter(p => p && p.id && p.url && p.myToken && p.theirToken).slice(0, 3).map(p => ({ id: String(p.id), url: String(p.url).slice(0, 300), name: String(p.name || '').slice(0, 25), myToken: String(p.myToken), theirToken: String(p.theirToken), accept: p.accept !== false, since: +p.since || Date.now() })) }; }
+      c.coop = { peers: (Array.isArray(C.peers) ? C.peers : []).filter(p => p && p.id && p.url && p.myToken && p.theirToken).slice(0, 3).map(p => ({ id: String(p.id), url: String(p.url).slice(0, 300), name: String(p.name || '').slice(0, 25), myToken: String(p.myToken), theirToken: String(p.theirToken), accept: p.accept !== false, bans: p.bans === true, since: +p.since || Date.now() })) }; }
     { const W = c.words && typeof c.words === 'object' ? c.words : {};
       const st = W.stats && typeof W.stats === 'object' ? W.stats : {};
       c.words = { enabled: W.enabled === true, minutes: Math.min(15, Math.max(1, Math.round(Number(W.minutes) || 5))), cooldown: Math.min(120, Math.max(0, Math.round(Number(W.cooldown ?? 15)) || 0)),
@@ -357,7 +366,7 @@ function sanitizeConfig(input, base) {
       const bal = S.bal && typeof S.bal === 'object' ? S.bal : {}, n = (v, d, max = 10000) => Math.min(max, Math.max(0, Math.round(Number(v ?? d)) || 0));
       c.seeds = { enabled: S.enabled !== false, name: String(S.name || 'насінинки').replace(/\s+/g, ' ').trim().slice(0, 24) || 'насінинки', icon: String(S.icon || '🌻').slice(0, 4),
         perMin: n(S.perMin, 1, 100), liveOnly: S.liveOnly !== false, chat: S.chat !== false,
-        win: { duel: n(W.duel, 20), words: n(W.words, 30), croc: n(W.croc, 15), guess: n(W.guess, 25), pet: n(W.pet, 2, 100) },
+        win: { duel: n(W.duel, 20), words: n(W.words, 30), croc: n(W.croc, 15), guess: n(W.guess, 25), quiz: n(W.quiz, 10), pet: n(W.pet, 2, 100) },
         shop: (Array.isArray(S.shop) ? S.shop : SEED_SHOP()).filter(x => x && SHOP_KINDS[x.kind]).slice(0, 12).map(x => ({ title: String(x.title || SHOP_KINDS[x.kind]).replace(/\s+/g, ' ').trim().slice(0, 50), cost: n(x.cost, 100, 1e6), kind: x.kind })),
         bal: Object.fromEntries(Object.entries(bal).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 5000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), n: Math.max(0, Math.round(+v.n || 0)), at: Number(v.at) || 0 }])) }; }
     { const P = c.pet && typeof c.pet === 'object' ? c.pet : {};
@@ -389,6 +398,27 @@ function sanitizeConfig(input, base) {
       recent: (Array.isArray(M.recent) ? M.recent : []).slice(0, 20).map(d => ({ name: String(d.name || '').slice(0, 40), amount: Math.round(+d.amount || 0), comment: String(d.comment || '').slice(0, 300), at: Number(d.at) || 0 })) }; }
   c.compress = c.compress !== false;
   c.undoSec = [0, 3, 5, 10].includes(Number(c.undoSec)) ? Number(c.undoSec) : 3;
+  { const Q = c.quiz && typeof c.quiz === 'object' ? c.quiz : {}, st = Q.stats && typeof Q.stats === 'object' ? Q.stats : {};
+    c.quiz = { enabled: Q.enabled !== false, seconds: QUIZ_SECS.includes(+Q.seconds) ? +Q.seconds : 25, chat: Q.chat !== false, who: Q.who !== false,
+      chatStart: ['all', 'mods', 'off'].includes(Q.chatStart) ? Q.chatStart : 'mods', chatGap: Math.min(30, Math.max(0, Math.round(Number(Q.chatGap ?? 2)) || 0)),
+      questions: (Array.isArray(Q.questions) ? Q.questions : []).map(x => cleanQuizQ(x)).filter(Boolean).slice(0, 300),
+      stats: Object.fromEntries(Object.entries(st).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), w: +v.w || 0, at: Number(v.at) || 0 }])) }; }
+  c.sleepDays = [0, 30, 60, 90, 180].includes(Number(c.sleepDays)) ? Number(c.sleepDays) : 60;
+  { const P = c.punish && typeof c.punish === 'object' ? c.punish : {};
+    c.punish = { on: P.on === true, how: P.how === 'chat' ? 'chat' : 'whisper', tpl: String(P.tpl || '').replace(/\s+/g, ' ').trim().slice(0, 300) || 'Ти отримав {act}. Причина: {reason}. Будь ласка, дотримуйся правил чату 🌻' }; }
+  c.sharedBans = (Array.isArray(c.sharedBans) ? c.sharedBans : []).filter(b => b && /^[a-z0-9_]{2,25}$/.test(b.login || '')).slice(-1000)
+    .map(b => ({ login: b.login, uid: String(b.uid || '').replace(/\D/g, '').slice(0, 20), reason: String(b.reason || '').slice(0, 120), from: (Array.isArray(b.from) ? b.from : [b.from]).map(x => String(x || '').replace(/[^\w]/g, '').slice(0, 25)).filter(Boolean).slice(0, 5), at: Number(b.at) || 0 }))
+    .filter(b => b.from.length);
+  c.shareAuto = c.shareAuto === true;
+  c.cheat = Object.fromEntries(Object.entries(c.cheat && typeof c.cheat === 'object' ? c.cheat : {}).filter(([k, v]) => k && v && typeof v === 'object' && typeof v.text === 'string').slice(0, 60)
+    .map(([k, v]) => [String(k).slice(0, 80), { game: String(v.game || '').slice(0, 80), text: v.text.slice(0, 4000), by: String(v.by || '').slice(0, 40), at: Number(v.at) || 0 }]));
+  c.reminders = (Array.isArray(c.reminders) ? c.reminders : []).filter(x => x && typeof x.text === 'string' && Number(x.at) > 0).slice(0, 30)
+    .map(x => ({ id: String(x.id || rand(6)).replace(/[^\w]/g, '').slice(0, 12), text: x.text.slice(0, 160), at: Number(x.at), every: [0, 15, 30, 45, 60, 90, 120].includes(+x.every) ? +x.every : 0, by: String(x.by || '').slice(0, 25), byName: String(x.byName || '').slice(0, 40), created: Number(x.created) || 0 }));
+  { const D = c.discord && typeof c.discord === 'object' ? c.discord : {};
+    c.discord = { hook: /^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d{5,25}\/[\w-]{20,100}$/.test(D.hook || '') ? D.hook : '', ann: D.ann !== false, backup: D.backup === true, modchat: D.modchat === true, alarms: D.alarms === true,
+      text: typeof D.text === 'string' ? D.text.slice(0, 500) : '', error: String(D.error || '').slice(0, 200), bakLast: Number(D.bakLast) || 0,
+      last: D.last && typeof D.last === 'object' ? { since: Number(D.last.since) || 0, id: String(D.last.id || '').replace(/\D/g, '').slice(0, 25), ended: !!D.last.ended, failed: !!D.last.failed } : null }; }
+  c.bcLayout = cleanLayout(c.bcLayout);
   c.banned = (Array.isArray(c.banned) ? c.banned : []).filter(b => b && /^[a-z0-9_]{2,25}$/.test(b.login || '')).slice(-500).map(b => ({ login: b.login, at: Number(b.at) || 0 }));
   c.flagWords = [...new Set((Array.isArray(c.flagWords) ? c.flagWords : []).map(t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40)).filter(t => t.length >= 2))].slice(0, 150);
   c.banReasons = (Array.isArray(c.banReasons) ? c.banReasons : []).map(t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).slice(0, 20);
@@ -427,6 +457,9 @@ function sanitizeSec(x) {
     modTfa: s.modTfaSet === true && ['off', 'optional', 'required'].includes(s.modTfa) ? s.modTfa : 'off',
     modTfaSet: s.modTfaSet === true,
     linkCheck: s.linkCheck !== false,
+    ovWatch: s.ovWatch !== false,   // 🚨 сигналізація: посилання оверлею відкрили не з цього ПК
+    ovSeen: (Array.isArray(s.ovSeen) ? s.ovSeen : []).filter(e => e && /^[0-9a-f]{24}$/.test(e.k || '')).slice(-20)
+      .map(e => ({ k: e.k, ip: String(e.ip || '').slice(0, 60), ua: String(e.ua || '').slice(0, 80), where: e.where === 'private' ? 'private' : 'overlay', place: String(e.place || '').slice(0, 80), first: Number(e.first) || 0, last: Number(e.last) || 0 })),
     kill: (Array.isArray(s.kill) ? s.kill : []).filter(k => k && /^[0-9a-f]{64}$/.test(k.h || '') && Number(k.exp) > Date.now()).slice(-20).map(k => ({ h: k.h, exp: Number(k.exp) })),
     fileKey: typeof s.fileKey === 'string' && Buffer.from(s.fileKey, 'base64').length === 32 ? s.fileKey : crypto.randomBytes(32).toString('base64'),
     fileHours: FILE_HOURS.includes(Number(s.fileHours)) ? Number(s.fileHours) : 24,
@@ -463,6 +496,11 @@ function sanitizeUsers(u) {
       tfa: v.tfa && typeof v.tfa === 'object' && /^[A-Z2-7]{16,64}$/.test(v.tfa.secret || '') ? { secret: v.tfa.secret, on: v.tfa.on === true, last: Number.isFinite(+v.tfa.last) ? +v.tfa.last : -1, at: Number(v.tfa.at) || 0, recovery: (Array.isArray(v.tfa.recovery) ? v.tfa.recovery : []).filter(h => /^[0-9a-f]{64}$/.test(h || '')).slice(0, 10) } : null,
       tgen: Math.max(0, Math.round(Number(v.tgen) || 0)),
       deny: (Array.isArray(v.deny) ? v.deny : []).filter(p => PERMS[p]).slice(0, 20),   // 🔑 що стрімер заборонив цьому модеру
+      // 📱 пристрої модера і ті, з яких стрімер його вилогінив
+      devs: (Array.isArray(v.devs) ? v.devs : []).filter(d => d && /^[0-9a-f]{32}$/.test(d.id || '')).slice(-10).map(d => ({ id: d.id, ua: String(d.ua || '').slice(0, 80), place: String(d.place || '').slice(0, 80), first: Number(d.first) || 0, last: Number(d.last) || 0 })),
+      revoked: (Array.isArray(v.revoked) ? v.revoked : []).filter(x => /^[0-9a-f]{32}$/.test(x || '')).slice(-30),
+      sleep: v.sleep === true, sleptAt: Number(v.sleptAt) || 0,   // 💤 доступ призупинено через неактивність
+      layout: cleanLayout(v.layout),
     };
   }
   return out;
@@ -489,6 +527,7 @@ function accessRole(login, twitchMod) {
   if (login === cfg.channel) return 'broadcaster';
   const u = cfg.users[login];
   if (u && u.status === 'block') return null;
+  if (u && u.sleep) return null;   // 💤 давно не заходив — стрімер має повернути доступ
   if (u && u.status === 'allow') return 'mod';
   return twitchMod || (u && u.twitchMod) ? 'mod' : null;
 }
@@ -516,7 +555,7 @@ function myLimits(user) {
 function modsList() {
   return Object.values(cfg.users)
     .filter(u => u.login !== cfg.channel)
-    .map(u => ({ ...u, tfa: !!(u.tfa && u.tfa.on), tgen: undefined, online: [...panelClients.values()].some(c => c.login === u.login) }))
+    .map(u => ({ ...u, tfa: !!(u.tfa && u.tfa.on), tgen: undefined, layout: undefined, ...devView(u), online: [...panelClients.values()].some(c => c.login === u.login) }))
     .sort((a, b) => (b.online - a.online) || ((b.twitchMod || b.status === 'allow') - (a.twitchMod || a.status === 'allow')) || a.login.localeCompare(b.login));
 }
 function sendToUser(login, event, data) {
@@ -702,6 +741,7 @@ function publicState() {
     panic: state.panic, shiftNote: cfg ? cfg.shiftNote : null,
     requests: activeRequests(),
     inbox: inboxPublic(),
+    quiz: quizPublic(), discord: discordPublic(),
     duels: duelPublic(),
     words: wordsPublic(),
     croc: crocPublic(),
@@ -1458,7 +1498,7 @@ const COOP_H = { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning
 const coopPeers = () => cfg.coop.peers;
 function coopPublic() {
   if (!cfg) return null;
-  return { peers: coopPeers().map(p => ({ id: p.id, name: p.name, accept: p.accept, since: p.since, ok: (coopStatus.get(p.id) || {}).ok !== false, error: (coopStatus.get(p.id) || {}).error || '' })),
+  return { peers: coopPeers().map(p => ({ id: p.id, name: p.name, accept: p.accept, bans: !!p.bans, since: p.since, ok: (coopStatus.get(p.id) || {}).ok !== false, error: (coopStatus.get(p.id) || {}).error || '' })),
     canHost: !/localhost|127\.0\.0\.1/.test(publicUrl()) };
 }
 function coopAuth(req) {
@@ -2066,7 +2106,7 @@ app.use((req, res, next) => (sessionMw ? sessionMw(req, res, next) : next()));
 
 // 🧱 Жорсткий захист сторінок (Content-Security-Policy): скрипти — лише з цього сервера (і YouTube-плеєр),
 // вбудовані скрипти — тільки з одноразовим ключем (nonce) цієї відповіді. Чужий скрипт, підкинутий будь-як, не виконається.
-const FRAME_SRC = 'https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv https://clips.twitch.tv https://www.twitch.tv https://player.vimeo.com https://streamable.com https://www.tiktok.com';
+const FRAME_SRC = 'https://donatello.to https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv https://clips.twitch.tv https://www.twitch.tv https://player.vimeo.com https://streamable.com https://www.tiktok.com';
 function csp(nonce) {
   return [
     "default-src 'self'",
@@ -2330,7 +2370,7 @@ async function regenOverlayKey() {
   clearTimeout(persistTimer);
   const next = { ...cfg, overlayKey: rand(18) };
   await store.save(next, masterPassword);
-  cfg = next;
+  cfg = next; cfg.sec.ovSeen = [];
   for (const set of [overlayClients, privateClients, voiceClients, rehearsalClients]) { for (const c of set) { try { c.end(); } catch {} } set.clear(); }
   overlayInfo.clear();
   let obsChanged = null, obsError = '';
@@ -2598,9 +2638,9 @@ app.get('/auth/callback', async (req, res) => {
     if (!role) {
       if (keepChat && !connected) revoke();
       req.session.user = null;
-      const blocked = cfg.users[me.login] && cfg.users[me.login].status === 'block';
+      const blocked = cfg.users[me.login] && cfg.users[me.login].status === 'block', asleep = cfg.users[me.login] && cfg.users[me.login].sleep;
       if (cfg.users[me.login]) upsertUser(me.login, { twitchMod });
-      return res.redirect('/?err=' + encodeURIComponent(blocked ? `@${me.login}, стрімер закрив тобі доступ` : `@${me.login} не є модератором каналу ${cfg.channel}`));
+      return res.redirect('/?err=' + encodeURIComponent(blocked ? `@${me.login}, стрімер закрив тобі доступ` : asleep ? `@${me.login}, твій доступ призупинено, бо ти давно не заходив. Попроси стрімера повернути його` : `@${me.login} не є модератором каналу ${cfg.channel}`));
     }
     let twitchColor = '';
     if (role === 'mod') {
@@ -2622,8 +2662,7 @@ app.get('/auth/callback', async (req, res) => {
         req.session.user = null; req.session.pend = { user: sessUser, at: Date.now(), tries: 0 };
         return res.redirect('/?twofa=1');
       }
-      sessUser.tgen = (cfg.users[me.login] || {}).tgen || 0;
-      req.session.user = sessUser;
+      if (!modIn(req, res, sessUser)) return res.redirect('/?err=' + encodeURIComponent('Стрімер вилогінив цей пристрій. Попроси його повернути доступ (список модерів → 📱)'));
     }
     console.log(`✅ Вхід: ${me.login} (${role})`);
     if (keepChat) {
@@ -2745,7 +2784,9 @@ app.get('/auth/dev', (req, res) => {
     if (!accessRole(login, true)) return res.redirect('/?err=' + encodeURIComponent('Доступ закрито'));
     upsertUser(login, { twitchMod: true, source: (cfg.users[login] || {}).source || 'dev', lastSeen: Date.now() });
   }
-  req.session.user = { id: 'dev-' + login, login, name: login, avatar: '', role: login === cfg.channel ? 'broadcaster' : 'mod', gen: cfg.sec.gen, tgen: (cfg.users[login] || {}).tgen || 0 };
+  const du = { id: 'dev-' + login, login, name: login, avatar: '', role: login === cfg.channel ? 'broadcaster' : 'mod', gen: cfg.sec.gen, tgen: (cfg.users[login] || {}).tgen || 0 };
+  if (du.role === 'mod') { if (!modIn(req, res, du)) return res.redirect('/?err=' + encodeURIComponent('Стрімер вилогінив цей пристрій')); }
+  else req.session.user = du;
   res.redirect('/');
 });
 app.post('/auth/logout', (req, res) => { if (req.session) req.session = null; res.json({ ok: true }); });
@@ -2757,6 +2798,7 @@ function requireUser(req, res, next) {
   // 🔐 «вийти скрізь» / нове друге підтвердження: старі входи стрімера більше не діють
   if (u.role === 'broadcaster' && (u.gen || 0) !== cfg.sec.gen) { req.session = null; return res.status(401).json({ error: 'Сесію завершено — увійди знову' }); }
   if (u.role === 'mod' && (u.tgen || 0) !== ((cfg.users[u.login] || {}).tgen || 0)) { req.session = null; return res.status(401).json({ error: 'Сесію завершено — увійди знову' }); }
+  if (u.role === 'mod' && !modDevCheck(u)) { req.session = null; return res.status(401).json({ error: 'Стрімер вилогінив цей пристрій' }); }
   // 🔐 стрімер вимагає код від модерів, а в цього модера ще немає автентифікатора: поки що доступне лише його підключення
   if (modMustSetup(u) && !req.path.startsWith('/api/my2fa')) return res.status(403).json({ error: '🔐 Спершу підключи автентифікатор', needTfa: true });
   // доступ можуть забрати будь-коли — перевіряємо на кожному запиті
@@ -2886,6 +2928,7 @@ async function onChatMessage(msg) {
   if (onWordChat(msg)) return;   // 🔤 спроба в «Слові дня»
   if (onCrocChat(msg)) return;   // 🐊 «Крокодил»: !крокодил і відгадки
   if (onGuessChat(msg)) return;  // 🎮 «Вгадай гру»
+  if (onQuizChat(msg)) return;   // ❓ вікторина: !вікторина, !хтосказав і відповіді 1–4
   if (onSeedsChat(msg)) return;  // 🌻 насінинки: !насінинки, !топ, !магазин, !купити
   if (onPetChat(msg)) return;    // 🐣 !нагодувати, !погратись, !колискова, !маскот
   if (!cfg.chatCommands) return;
@@ -2987,6 +3030,7 @@ app.get('/api/me', (req, res) => {
     version: APP_VERSION,
     myColor: u ? (u.role === 'broadcaster' ? { color: cfg.broadcasterColor || '', twitchColor: '' } : { color: (cfg.users[u.login] || {}).color || '', twitchColor: (cfg.users[u.login] || {}).twitchColor || '' }) : null,
     super: !!(u && u.role === 'mod' && isSuper(u.login)),
+    layout: u ? layoutOf(u) : null,
     e2e: u ? { on: cfg.sec.e2e.on, kid: cfg.sec.e2e.kid } : null,
     secAlert: !!(u && u.role === 'broadcaster' && !has2fa()),
     needTfa: !!(u && modMustSetup(u)),
@@ -3001,7 +3045,8 @@ app.get('/api/events', requireUser, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   sse(res, 'state', req.user.role === 'broadcaster' ? publicState() : forMods(publicState()));
   sse(res, 'me', myLimits(req.user));
-  panelClients.set(res, { login: req.user.login, role: req.user.role, name: req.user.name, avatar: req.user.avatar || '' });
+  panelClients.set(res, { login: req.user.login, role: req.user.role, name: req.user.name, avatar: req.user.avatar || '', dev: req.user.dev || '' });
+  if (req.user.role === 'mod' && cfg.users[req.user.login]) { cfg.users[req.user.login].lastSeen = Date.now(); persistSoon(); }
   sse(res, 'modchat', { messages: modChat.recent() });
   sse(res, 'drawsync', { list: state.drawings });
   if (req.user.role === 'broadcaster') sse(res, 'mods', { mods: modsList(), defaultCooldown: cfg.defaultCooldown });
@@ -3013,7 +3058,7 @@ app.get('/api/events', requireUser, (req, res) => {
 // ═════ 🌻 Власний чат Twitch у панелі + інструменти модератора ═════
 // Читаємо чат анонімно (lib/chat.js), а пишемо й модеруємо через Helix від імені самого модера (його дозвіл — cfg.chatAuth).
 const MOD_SCOPES = ['user:write:chat', 'moderator:read:followers', 'moderator:manage:automod', 'moderator:manage:unban_requests', 'moderator:read:chatters', 'moderator:manage:banned_users', 'moderator:manage:chat_messages', 'moderator:manage:chat_settings',
-  'moderator:manage:announcements', 'moderator:manage:shoutouts', 'moderator:manage:shield_mode', 'moderator:manage:warnings'];
+  'moderator:manage:announcements', 'moderator:manage:shoutouts', 'moderator:manage:shield_mode', 'moderator:manage:warnings', 'user:manage:whispers'];
 const tchat = { msgs: [], room: {}, shield: null };
 const BADGE_KEYS = ['broadcaster', 'moderator', 'vip', 'subscriber', 'founder', 'partner', 'staff', 'artist-badge', 'turbo', 'premium'];
 function tchatMsg(t, login, raw) {
@@ -3065,6 +3110,8 @@ function onChatEvent(ev) {
     if (cfg.flagWords.some(w => low.includes(w))) chatAlarm('flag', '🚩 Підозріле в чаті', `@${m.login}: ${m.text}`, 90000);
     const like = evasionOf(m.login);
     if (like) { m.evade = like; tchatSend({ evade: { id: m.id, login: m.login, like } }); chatAlarm('evade:' + m.login, '🕵️ Схоже на обхід бану', `@${m.login} дуже схожий на забаненого @${like}`, 10 * 60000); }
+    waveCheck(m);    // 🌊 хвиля однакових повідомлень
+    sharedCheck(m);  // 🤝 забанений у партнера
   } else if (ev.command === 'CLEARMSG') {
     const id = t['target-msg-id'], m = tchat.msgs.find(x => x.id === id); if (m) m.del = true;
     tchatSend({ del: id });
@@ -3077,7 +3124,7 @@ function onChatEvent(ev) {
     const login = ev.text.trim().toLowerCase(), uid = t['target-user-id'] || '', dur = Number(t['ban-duration']) || 0;
     for (const m of tchat.msgs) if (m.login === login) m.del = true;
     const s = { id: rand(8), sys: dur ? 'timeout' : 'ban', login, uid, dur, ts: Date.now() }; tchatPush(s);
-    if (!dur && login && !cfg.banned.some(b => b.login === login)) { cfg.banned.push({ login, at: Date.now() }); cfg.banned = cfg.banned.slice(-500); evadeSeen.clear(); persistSoon(); }
+    if (!dur && login && !cfg.banned.some(b => b.login === login)) { cfg.banned.push({ login, at: Date.now() }); cfg.banned = cfg.banned.slice(-500); evadeSeen.clear(); persistSoon(); setTimeout(() => onLocalBan(login, uid), 1500); }
     tchatSend({ ban: { login, uid, dur }, add: s });
   } else if (ev.command === 'ROOMSTATE') {
     const map = { 'emote-only': 'emote', 'followers-only': 'followers', r9k: 'unique', slow: 'slow', 'subs-only': 'subs' };
@@ -3131,7 +3178,7 @@ async function modAuth(login) {
   return { id: a.id, h: { 'Client-Id': cfg.twitchClientId, Authorization: `Bearer ${t.token}`, 'Content-Type': 'application/json' } };
 }
 // без них основне працює; потрібні для картки (фоловить?), AutoMod, запитів на розбан і списку глядачів — інакше беремо дозвіл стрімера
-const OPTIONAL_SCOPES = ['moderator:read:followers', 'moderator:manage:automod', 'moderator:manage:unban_requests', 'moderator:read:chatters'];
+const OPTIONAL_SCOPES = ['moderator:read:followers', 'moderator:manage:automod', 'moderator:manage:unban_requests', 'moderator:read:chatters', 'user:manage:whispers'];
 const bcHas = sc => !!(cfg.bcAuth && (cfg.bcAuth.scopes || []).includes(sc));
 const tchatMe = login => { const a = cfg.chatAuth[login]; const has = sc => !!(a && a.scopes.includes(sc)) || bcHas(sc);
   return { can: !!a, missing: a ? MOD_SCOPES.filter(x => !OPTIONAL_SCOPES.includes(x) && !a.scopes.includes(x)) : MOD_SCOPES,
@@ -3192,6 +3239,7 @@ function chatAlarm(kind, title, body, every = 120000) {
   alarmAt.set(kind, now);
   tchatSend({ alarm: { kind, title, body: String(body || '').slice(0, 200) } });
   notify(subLogins().filter(hasAccessNow), 'alarm', { title, body: String(body || '').slice(0, 200), tag: 'md-alarm-' + kind, url: '/#stream' });
+  if (kind !== 'wave') discordAlarm(title, body);
 }
 const speedTs = [];
 function chatSpeedCheck(ts) {
@@ -3262,8 +3310,9 @@ function logModAct(user, e) {
 }
 async function modAct(user, b) {
   const r = await modActRaw(user, b);
-  if (r.done === 'unban') { const l = String(b.login || '').toLowerCase().replace(/^@/, ''); if (l) { cfg.banned = cfg.banned.filter(x => x.login !== l); evadeSeen.clear(); persistSoon(); } }
   const m = b.msgId ? tchat.msgs.find(x => x.id === b.msgId) : null;
+  if (r.done === 'unban') { const l = String(b.login || '').toLowerCase().replace(/^@/, ''); if (l) { cfg.banned = cfg.banned.filter(x => x.login !== l); evadeSeen.clear(); persistSoon(); shareBans([], [l]); } }
+  if (!b.silent) punishNote(user, r, String((m && m.login) || b.login || '').toLowerCase().replace(/^@/, ''), b.reason).catch(() => {});
   logModAct(user, { action: r.done, login: String((m && m.login) || b.login || '').toLowerCase().replace(/^@/, '').slice(0, 25), uid: r.uid || (m && m.uid) || '', dur: r.dur || 0, reason: cleanReason(b.reason), text: m ? m.text.slice(0, 200) : '' });
   return r;
 }
@@ -3285,7 +3334,9 @@ async function modActRaw(user, { action, msgId, uid, login, dur, reason }) {
 }
 
 app.get('/api/tchat', requireUser, async (req, res) => { await Promise.race([tchatHistory(), new Promise(r => setTimeout(r, 3500))]); res.json({ msgs: tchat.msgs.slice(-150), room: tchat.room, shield: tchat.shield, me: tchatMe(req.user.login), status: chat.status, channel: cfg.channel,
-  notes: cfg.modNotes, quick: cfg.quickReplies, flags: cfg.flagWords, log: cfg.modLog.slice(-60), reasons: cfg.banReasons, held: [...amHeld.values()], poll, pollTemplates: cfg.pollTemplates, canPoll: canPredict(req.user) }); });
+  notes: cfg.modNotes, quick: cfg.quickReplies, flags: cfg.flagWords, log: cfg.modLog.slice(-60), reasons: cfg.banReasons, held: [...amHeld.values()], poll, pollTemplates: cfg.pollTemplates, canPoll: canPredict(req.user),
+  sharedBans: sharedBansView(), shareAuto: cfg.shareAuto, sharePeers: coopPeers().filter(p => p.bans).map(p => p.name), punish: cfg.punish,
+  waves: [...waves.values()].filter(w => w.shown && !w.done && Date.now() - w.last < 5 * 60000).map(waveView) }); });
 // 👤 картка глядача: вік акаунта, скільки фоловить, що писав і що з ним робили
 app.get('/api/tchat/user', requireUser, async (req, res) => {
   const login = String(req.query.login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 25);
@@ -3597,6 +3648,7 @@ app.post('/api/mods/:login', requireUser, requireBroadcaster, (req, res) => {
   if ('cooldown' in b) patch.cooldown = b.cooldown === null || b.cooldown === '' ? null : b.cooldown;
   if ('color' in b) patch.color = hexColor(b.color);
   if (typeof b.super === 'boolean') patch.super = b.super;
+  if (b.wake === true) { patch.sleep = false; patch.lastSeen = Date.now(); }
   const before = cfg.users[login] ? { ...cfg.users[login] } : {};
   const u = upsertUser(login, patch);
   if (patch.pausedUntil != null) notify([login], 'other', patch.pausedUntil
@@ -3959,7 +4011,7 @@ app.post('/api/panic', requireUser, needPerm('panic'), (req, res) => {
   state.current = null; state.queue = [];
   broadcastOverlay('hide', { reason: 'panic' });
   clearDrawings();                       // стирає малюнки + шле overlay drawclear
-  duelStop(); wordStop(); crocStop(); guessStop();
+  duelStop(); wordStop(); crocStop(); guessStop(); quizStop();
   broadcastOverlay('panic', { on: true });
   mascotSync(true);                      // маскот сховається (panic у mascotState)
   const by = byOf(req.user);
@@ -4318,6 +4370,11 @@ app.post('/api/coop/peer', requireUser, requireBroadcaster, (req, res) => {
   const b = req.body || {}, p = coopPeers().find(x => x.id === b.id);
   if (!p) return res.status(404).json({ error: 'Партнера не знайдено' });
   if (typeof b.accept === 'boolean') p.accept = b.accept;
+  if (typeof b.bans === 'boolean' && b.bans !== !!p.bans) {
+    p.bans = b.bans;
+    // щойно погодились ділитися — відправляємо партнеру свої останні бани (у нього вони стануть, лише якщо він теж погодився)
+    if (p.bans) coopCall(p, '/coop/bans', { bans: cfg.banned.slice(-300).map(x => ({ login: x.login, uid: '', reason: '' })), unban: [] }).catch(() => {});
+  }
   if (b.leave) coopRemove(p.id, true);
   persistSoon(); broadcastPanels(); res.json({ ok: true });
 });
@@ -4578,6 +4635,7 @@ function onLiveEnd() {
       if (st.marks.length) { chatSystem(chanBy(), `📑 Розділи для YouTube (${ch.count}) готові — «Стрім і чат» → «Розділи для YouTube»`, { kind: 'live' });
         const B = cfg.tg && cfg.tg.backup; if (cfg.tg && cfg.tg.token && B && B.chat) tgApi('sendMessage', { chat_id: B.chat, text: `📑 Розділи для опису запису на YouTube:\n\n${ch.text}`.slice(0, 4000), disable_notification: true }).catch(() => {}); } } }
   tgOnEnd(liveSt.endedSince || 0, liveSt.title, liveSt.game).catch(() => {});
+  discordOnEnd(liveSt.endedSince || 0).catch(() => {});
   if (cfg.autoLive.accept && state.enabled) { control('off'); chatSystem(chanBy(), '⚫ Стрім закінчився — прийом дропів вимкнено', { kind: 'live' }); }
 }
 async function pollLive() {
@@ -4602,6 +4660,7 @@ async function pollLive() {
     liveSt.checkedAt = Date.now();
     if (JSON.stringify([liveSt.live, liveSt.title, liveSt.game, true]) !== before) broadcastPanels();
     tgTick().catch(() => {});
+    discordTick().catch(() => {});
   } catch {}
 }
 setInterval(pollLive, 60 * 1000);
@@ -5328,12 +5387,12 @@ app.post('/auth/2fa/code', (req, res) => {
   if (p.user.role !== 'broadcaster') {
     const U = cfg.users[p.user.login], T = U && U.tfa;
     if (!U || !accessRole(p.user.login, false)) { req.session.pend = null; return res.status(401).json({ error: 'Доступ закрито', restart: true }); }
-    if (!T || !T.on) { req.session.pend = null; req.session.user = { ...p.user, tgen: U.tgen || 0 }; return res.json({ ok: true }); }
+    if (!T || !T.on) { if (!modIn(req, res, { ...p.user })) return res.status(401).json({ error: 'Стрімер вилогінив цей пристрій', restart: true }); return res.json({ ok: true }); }
     let how = '';
     if (/^\d{6}$/.test(code.replace(/\s/g, ''))) { const st = twofa.totpCheck(T.secret, code, T.last); if (st >= 0) { T.last = st; how = 'code'; } }
     if (!how) { const i = twofa.useRecovery(T.recovery, code); if (i >= 0) { T.recovery.splice(i, 1); how = 'recovery'; } }
     if (!how) return pendFail(req, res, 'Код не підходить. Перевір час на телефоні й спробуй новий код');
-    req.session.pend = null; req.session.user = { ...p.user, tgen: U.tgen || 0 };
+    if (!modIn(req, res, { ...p.user })) return res.status(401).json({ error: 'Стрімер вилогінив цей пристрій', restart: true });
     upsertUser(p.user.login, { lastSeen: Date.now() }); persistSoon();
     console.log(`✅ Вхід: ${p.user.login} (mod, з кодом)`);
     return res.json({ ok: true, ...(how === 'recovery' ? { left: T.recovery.length } : {}) });
@@ -5407,6 +5466,8 @@ function secView(req) {
     modTfa: S.modTfa, mods: modsList().filter(m => accessRole(m.login, false)).map(m => ({ login: m.login, name: m.name, tfa: m.tfa })),
     blocked: [...guard.blocked].filter(([, b]) => b.until > Date.now()).map(([ip, b]) => ({ ip, kind: GUARD_KIND[b.kind] || b.kind, until: b.until, n: b.n })),
     linkCheck: S.linkCheck, linkList: linkCheck.status(),
+    ovWatch: S.ovWatch, ovSeen: S.ovSeen.slice().reverse().map(({ k, ...e }) => ({ ...e, id: k })), sleepDays: cfg.sleepDays, sleepList: SLEEP_DAYS,
+    sleeping: Object.values(cfg.users).filter(u => u.sleep).map(u => ({ login: u.login, name: u.name, at: u.sleptAt, last: u.lastSeen })),
     notifyNew: S.notifyNew, tgReady: !!(cfg.tg && cfg.tg.token && cfg.tg.backup && cfg.tg.backup.chat),
     fileHours: S.fileHours, fileHoursList: FILE_HOURS, vault: vault.on,
     e2e: S.e2e, isLocal: isLocal(req),
@@ -5494,6 +5555,9 @@ app.post('/api/sec/settings', requireUser, requireBroadcaster, (req, res) => {
   const b = req.body || {};
   if (typeof b.notifyNew === 'boolean') cfg.sec.notifyNew = b.notifyNew;
   if (typeof b.linkCheck === 'boolean') cfg.sec.linkCheck = b.linkCheck;
+  if (typeof b.ovWatch === 'boolean') cfg.sec.ovWatch = b.ovWatch;
+  if (b.ovForget) cfg.sec.ovSeen = b.ovForget === 'all' ? [] : cfg.sec.ovSeen.filter(e => e.k !== b.ovForget);
+  if (SLEEP_DAYS.includes(Number(b.sleepDays))) { cfg.sleepDays = Number(b.sleepDays); setTimeout(sleepCheck, 500); }
   if (['off', 'optional', 'required'].includes(b.modTfa)) { cfg.sec.modTfa = b.modTfa; cfg.sec.modTfaSet = true; for (const [c, x] of panelClients) if (x && x.role === 'mod') sse(c, 'reload', {}); }
   if (FILE_HOURS.includes(Number(b.fileHours))) { cfg.sec.fileHours = Number(b.fileHours); setTimeout(cleanUploads, 500); }
   secOk(req, res);
@@ -5643,6 +5707,7 @@ app.post('/api/modchat', requireUser, (req, res) => {
       .catch(e => console.warn('🗣 чат модерів:', e.message));
   }
   notify(subLogins().filter(l => l !== req.user.login && hasAccessNow(l)), 'chat', { title: `💬 ${by.name}${req.user.role === 'broadcaster' ? ' 👑' : ''}`, body: text.slice(0, 300), tag: 'md-chat', url: '/#chat' });
+  discordModChat(by.name, text);   // 🎮 копія в Discord (лише незашифроване)
   res.json({ ok: true });
 });
 app.delete('/api/modchat/:id', requireUser, (req, res) => {
@@ -5693,6 +5758,10 @@ app.post('/api/log/clear', requireUser, requireSettings, (req, res) => { dropLog
 
 // ═════ Пошук (проксі, щоб не було CORS і ключі не світились у браузері) ═════
 const searchCache = new Map();
+// ⚡ кеш пошуку переживає перезапуск: повторний запит — миттєво й без трафіку (кліпи — 10 хв, решта — 12 год)
+const SEARCH_CACHE_FILE = path.join(DATA_DIR, 'search-cache.json');
+try { const j = JSON.parse(fs.readFileSync(SEARCH_CACHE_FILE, 'utf8')); const lim = Date.now() - 12 * 3600000; for (const [k, x] of Array.isArray(j) ? j : []) if (x && x.t > lim) searchCache.set(k, x); } catch {}
+function searchCacheSave() { clearTimeout(searchCacheSave.t); searchCacheSave.t = setTimeout(() => { try { fs.writeFileSync(SEARCH_CACHE_FILE, JSON.stringify([...searchCache].slice(-500))); } catch {} }, 5000); }
 const lastSearch = new Map();
 const KINDS = ['image', 'gif', 'youtube', 'music', 'clips'];
 app.get('/api/search', requireUser, async (req, res) => {
@@ -5707,7 +5776,7 @@ app.get('/api/search', requireUser, async (req, res) => {
   lastSearch.set(k2, now);
   const key = [kind, cfg.filterRu ? 'f' : '', p, q.toLowerCase()].join('|');
   const hit = searchCache.get(key);
-  if (hit && now - hit.t < 10 * 60 * 1000) return res.json(hit.v);
+  if (hit && now - hit.t < (kind === 'clips' ? 10 * 60000 : 12 * 3600000)) return res.json({ ...hit.v, cached: true });
 
   const jobs = []; // [назва, promise]
   // картинки й GIF — паралельно мовою запиту та англійською (див. lib/search.js → toEnglish)
@@ -5762,7 +5831,8 @@ app.get('/api/search', requireUser, async (req, res) => {
   const uniq = a => [...new Set(a)];
   const v = { results: kind === 'clips' ? results : results.slice(0, 80), total: results.length, hidden, translated: en, source: uniq(ok).join(' + '), failed: uniq(failed).filter(f => !ok.includes(f)), more: kind !== 'clips' && rawCount >= 15 };
   searchCache.set(key, { t: now, v });
-  if (searchCache.size > 400) searchCache.delete(searchCache.keys().next().value);
+  if (searchCache.size > 500) searchCache.delete(searchCache.keys().next().value);
+  searchCacheSave();
   res.json(v);
 });
 
@@ -6002,6 +6072,7 @@ app.get('/rehearsal/events', requireUser, (req, res) => {
 });
 app.get('/overlay', (req, res) => sendPage(res, 'overlay.html'));
 app.get('/overlay/events', checkKey, (req, res) => {
+  ovWatch(req, 'overlay');
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   if (state.current) sse(res, 'show', state.current);
   sse(res, 'drawsync', { list: state.drawings });
@@ -6010,6 +6081,7 @@ app.get('/overlay/events', checkKey, (req, res) => {
   if (wg) sse(res, 'wordsync', wgView()); else sse(res, 'wordpos', { pos: cfg.words.pos });
   if (cg) sse(res, 'crocstart', cgView());
   if (gx) sse(res, 'guessstart', gxView());
+  if (qz) sse(res, 'quizstart', qzView());
   sse(res, 'monobar', monoBar());
   sse(res, 'pet', petView());
   sse(res, 'field', fieldState());
@@ -6125,8 +6197,10 @@ app.post('/api/voice/listen', requireUser, requireBroadcaster, (req, res) => res
 app.post('/api/voice/try', requireUser, requireBroadcaster, async (req, res) => res.json(await runVoice(String((req.body || {}).text || '').slice(0, 300))));
 app.get('/private', (req, res) => sendPage(res, 'private.html'));
 app.get('/private/events', checkKey, (req, res) => {
+  ovWatch(req, 'private');
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   sse(res, 'feed', { items: state.privateFeed });
+  sse(res, 'cheat', cheatView(cheatGame()));
   privateClients.add(res);
   req.on('close', () => privateClients.delete(res));
 });
@@ -6140,6 +6214,533 @@ app.get('/', (req, res) => {
 
 setInterval(() => { for (const c of [...overlayClients, ...privateClients, ...voiceClients, ...rehearsalClients, ...panelClients.keys()]) c.write(': ping\n\n'); }, 25000);
 setInterval(cleanUploads, 10 * 60 * 1000);
+
+// ═════════════════════ v3.34 ═════════════════════
+
+// ── 📱 Пристрої модерів: з яких телефонів і ПК заходить модер; стрімер може вийти з будь-якого ──
+// повертає false, якщо цей пристрій стрімер вилогінив (тоді вхід з нього закрито, доки не поверне)
+function modIn(req, res, sessUser) {
+  const id = deviceId(req, res), now = Date.now(), U = cfg.users[sessUser.login];
+  if (U && (U.revoked || []).includes(id)) { req.session.user = null; req.session.pend = null; return false; }
+  sessUser.tgen = (U || {}).tgen || 0; sessUser.dev = id;
+  req.session.user = sessUser; req.session.pend = null;
+  if (!U) return true;
+  const ua = uaLabel(req.headers['user-agent']);
+  let d = U.devs.find(x => x.id === id);
+  if (d) { d.last = now; d.ua = ua; }
+  else {
+    d = { id, ua, place: isLocal(req) ? 'цей ПК' : '', first: now, last: now }; U.devs.push(d); U.devs = U.devs.slice(-10);
+    if (!isLocal(req)) ipPlace(clientIp(req)).then(p => { d.place = p || ''; persistSoon(); notifyMods(); }).catch(() => {});
+  }
+  persistSoon(); notifyMods();
+  return true;
+}
+// на кожному запиті модера: чи не вилогінено цей пристрій; раз на 5 хв оновлюємо «востаннє»
+function modDevCheck(u) {
+  const U = cfg.users[u.login]; if (!U || !u.dev) return true;
+  if ((U.revoked || []).includes(u.dev)) return false;
+  const d = U.devs.find(x => x.id === u.dev), now = Date.now();
+  if (d && now - d.last > 5 * 60000) { d.last = now; U.lastSeen = now; persistSoon(); }
+  return true;
+}
+const devView = U => ({ devs: (U.devs || []).slice().sort((a, b) => b.last - a.last).map(d => ({ id: d.id, ua: d.ua, place: d.place, first: d.first, last: d.last, online: [...panelClients.values()].some(c => c.login === U.login && c.dev === d.id) })), revoked: (U.revoked || []).length });
+app.post('/api/mods/:login/devices', requireUser, requireBroadcaster, (req, res) => {
+  const U = cfg.users[String(req.params.login).toLowerCase()];
+  if (!U) return res.status(404).json({ error: 'Не знайдено' });
+  const b = req.body || {}, id = String(b.id || '');
+  if (b.action === 'out' && /^[0-9a-f]{32}$/.test(id)) {
+    U.devs = U.devs.filter(d => d.id !== id);
+    U.revoked = [...new Set([...(U.revoked || []), id])].slice(-30);
+    for (const [r, c] of panelClients) if (c.login === U.login && c.dev === id) { try { sse(r, 'kicked', { why: 'device' }); r.end(); } catch {} }
+  } else if (b.action === 'outall') {
+    U.tgen = (U.tgen || 0) + 1; U.revoked = [...new Set([...(U.revoked || []), ...U.devs.map(d => d.id)])].slice(-30); U.devs = [];
+    sendToUser(U.login, 'kicked', { why: 'device' });
+  } else if (b.action === 'unrevoke') U.revoked = [];
+  else return res.status(400).json({ error: 'Невідома дія' });
+  persistSoon(); notifyMods(); res.json({ ok: true, ...devView(U) });
+});
+
+// ── 💤 Сплячі модери: хто давно не заходив, тому доступ призупиняється (повертає стрімер одним кліком) ──
+const SLEEP_DAYS = [0, 30, 60, 90, 180];
+function sleepCheck() {
+  if (!cfg || !cfg.sleepDays) return;
+  const lim = Date.now() - cfg.sleepDays * 86400000, slept = [];
+  for (const u of Object.values(cfg.users)) {
+    if (u.login === cfg.channel || u.sleep || u.status === 'block' || !u.lastSeen) continue;
+    if (!(u.status === 'allow' || u.twitchMod) || u.lastSeen > lim) continue;
+    u.sleep = true; u.sleptAt = Date.now(); slept.push(u.login);
+    sendToUser(u.login, 'kicked', { why: 'sleep' });
+  }
+  if (!slept.length) return;
+  persistSoon(); notifyMods();
+  console.log('💤 Призупинено доступ неактивним модерам:', slept.join(', '));
+  chatSystem(chanBy(), `💤 Призупинено доступ модерам, які не заходили понад ${cfg.sleepDays} днів: ${slept.map(l => '@' + l).join(', ')}. Повернути — у списку модерів`, { kind: 'alert' });
+}
+setInterval(sleepCheck, 3600000); setTimeout(sleepCheck, 90000);
+
+// ── 🚨 Сигналізація посилання оверлею: якщо посилання для OBS відкрили не з цього ПК — тривога ──
+function ovWatch(req, where) {
+  if (!cfg || !cfg.sec.ovWatch || isLocal(req)) return;
+  const su = req.session && req.session.user;
+  if (su && su.role === 'broadcaster') return;   // стрімер сам відкрив панель з телефона — вікно «Тільки для тебе» в ній
+  const ip = clientIp(req), ua = uaLabel(req.headers['user-agent']), now = Date.now();
+  const k = sha256('ov:' + ip + '|' + ua).slice(0, 24), S = cfg.sec;
+  let e = S.ovSeen.find(x => x.k === k);
+  if (e) { if (now - e.last > 60000) { e.last = now; persistSoon(); } return; }
+  e = { k, ip, ua, where, place: '', first: now, last: now }; S.ovSeen.push(e); S.ovSeen = S.ovSeen.slice(-20); persistSoon();
+  ipPlace(ip).then(async place => {
+    e.place = place || ''; persistSoon();
+    const what = where === 'private' ? 'вікно «Тільки для тебе»' : 'оверлей (посилання для OBS)';
+    const text = `🚨 Хтось відкрив ${what} не з твого ПК: ${ua}${place ? ', ' + place : ''}${ip ? ' (' + ip + ')' : ''}. Якщо це не ти — посилання могли злити: зроби нове`;
+    for (const [r, c] of panelClients) if (c.role === 'broadcaster') sse(r, 'secalert', { text, regen: true });
+    notify([cfg.channel], 'alarm', { title: '🚨 Посилання оверлею відкрили з іншого місця', body: `${ua}${place ? ' · ' + place : ''}`, tag: 'md-ovl', url: '/#manage' });
+    discordAlarm('🚨 Посилання оверлею відкрили з іншого місця', `${ua}${place ? ' · ' + place : ''}`);
+    const B = cfg.tg && cfg.tg.backup;
+    if (cfg.tg && cfg.tg.token && B && B.chat) await tgApi('sendMessage', { chat_id: B.chat, parse_mode: 'HTML',
+      text: `🚨 <b>Хтось відкрив ${escHtml(what)} не з твого ПК</b>\n\n🌐 ${escHtml(ua)}\n📍 ${escHtml(place || 'місто невідоме')}${ip ? ` · <code>${escHtml(ip)}</code>` : ''}\n\nЯкщо це не ти: панель → 🔐 Безпека → «🔄 Нове посилання оверлею».` }).catch(() => {});
+  }).catch(() => {});
+}
+
+const QUIZ_SECS = [15, 20, 25, 30, 45, 60];
+// ── ❓ Вікторина і 🗨 «Хто це сказав?»: на екрані питання з 4 варіантами, чат відповідає цифрою 1–4 ──
+function cleanQuizQ(x) {
+  if (!x || typeof x !== 'object') return null;
+  const q = String(x.q || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const a = (Array.isArray(x.a) ? x.a : []).map(s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean).slice(0, 4);
+  return q && a.length >= 2 ? { q, a } : null;   // a[0] — правильна
+}
+// рядки «Питання? | правильна | хибна | хибна»
+const quizParse = t => String(t || '').split(/\r?\n/).map(l => l.split('|').map(s => s.trim())).filter(p => p[0] && p.length >= 3).map(p => cleanQuizQ({ q: p[0], a: p.slice(1) })).filter(Boolean).slice(0, 300);
+const quizText = list => list.map(x => [x.q, ...x.a].join(' | ')).join('\n');
+const QUIZ_DEMO = [
+  ['Як називається найвища гора України?', 'Говерла', 'Петрос', 'Піп Іван', 'Ай-Петрі'],
+  ['Скільки гравців у команді CS2 на полі?', '5', '4', '6', '3'],
+  ['Яка гра принесла славу студії GSC?', 'S.T.A.L.K.E.R.', 'Metro 2033', 'Cossacks 3', 'Hard West'],
+  ['Скільки біт у байті?', '8', '16', '4', '10'],
+  ['Яке місто — столиця Карпат?', 'Яремче', 'Мукачево', 'Ужгород', 'Чернівці'],
+].map(([q, ...a]) => ({ q, a }));
+let qz = null, qzLastEnd = 0, qzRecent = [], qzInfoAt = 0, qzTopAt = 0, qzCountT = null;
+const quizSay = text => (cfg.quiz.chat ? botSay(text) : Promise.resolve());
+function qzView(full) {
+  if (!qz) return null;
+  return { kind: qz.kind, q: qz.q, quote: qz.quote || '', opts: qz.opts, endsAt: qz.endsAt, startedAt: qz.startedAt, n: qz.ans.size, by: qz.by, ...(full ? { ok: qz.ok } : {}) };
+}
+function quizPublic() {
+  if (!cfg) return null;
+  const Q = cfg.quiz;
+  return { enabled: Q.enabled, seconds: Q.seconds, chat: Q.chat, chatStart: Q.chatStart, chatGap: Q.chatGap, who: Q.who, canChat: duelCanChat(),
+    text: quizText(Q.questions), count: Q.questions.length, demo: !Q.questions.length, live: qzView(true), whoReady: quizWhoPool().authors >= 4,
+    top: Object.entries(Q.stats).filter(([, x]) => x.w > 0).map(([login, x]) => ({ login, ...x })).sort((a, b) => b.w - a.w || b.at - a.at).slice(0, 10) };
+}
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// «Хто це сказав?»: беремо звичайне повідомлення з чату за останні 45 хв (без посилань, згадок і команд)
+function quizWhoPool() {
+  const now = Date.now(), msgs = tchat.msgs.filter(m => !m.sys && !m.del && m.login && m.login !== cfg.channel && !BOTS.has(m.login) && now - m.ts < 45 * 60000
+    && !m.text.startsWith('!') && m.text.length >= 15 && m.text.length <= 160 && !/https?:\/\/|www\.|@/i.test(m.text)
+    && !cfg.flagWords.some(w => m.text.toLowerCase().includes(w)));
+  return { msgs, authors: new Set(msgs.map(m => m.login)).size, names: new Map(tchat.msgs.filter(m => !m.sys && m.login && now - m.ts < 60 * 60000).map(m => [m.login, m.name || m.login])) };
+}
+function quizStart(by, opt = {}) {
+  const Q = cfg.quiz;
+  if (!Q.enabled) throw new UserError('Вікторину вимкнено (Налаштування дропу → 🎮 Ігри чату)');
+  if (qz) throw new UserError('Раунд уже йде');
+  let kind = 'quiz', q, opts, ok, quote = '', author = '';
+  if (opt.who) {
+    if (!Q.who) throw new UserError('«Хто це сказав?» вимкнено в налаштуваннях вікторини');
+    const P = quizWhoPool(), pool = P.msgs.filter(m => !qzRecent.includes(m.id));
+    if (P.authors < 4 || !pool.length) throw new UserError('Замало повідомлень у чаті: треба хоча б 4 різні люди за останні 45 хв');
+    const m = pool[Math.floor(Math.random() * pool.length)];
+    const others = shuffle([...P.names.keys()].filter(l => l !== m.login && !BOTS.has(l) && l !== cfg.channel)).slice(0, 3);
+    if (others.length < 3) throw new UserError('Замало людей у чаті для варіантів');
+    kind = 'who'; q = 'Хто це написав?'; quote = m.text; author = m.login;
+    opts = shuffle([m.login, ...others]); ok = opts.indexOf(m.login); opts = opts.map(l => P.names.get(l) || l);
+    qzRecent = [...qzRecent, m.id].slice(-80);
+  } else {
+    let item;
+    if (opt.q) item = cleanQuizQ({ q: opt.q, a: opt.a });
+    else {
+      const list = Q.questions.length ? Q.questions : QUIZ_DEMO;
+      const pool = list.filter(x => !qzRecent.includes(x.q));
+      item = (pool.length ? pool : list)[Math.floor(Math.random() * (pool.length || list.length))];
+      if (Number.isInteger(opt.idx) && list[opt.idx]) item = list[opt.idx];
+    }
+    if (!item) throw new UserError('Питання: текст і хоча б 2 варіанти, перший — правильний');
+    qzRecent = [...qzRecent, item.q].slice(-80);
+    const order = shuffle(item.a.map((_, i) => i));
+    q = item.q; opts = order.map(i => item.a[i]); ok = order.indexOf(0);
+  }
+  const now = Date.now();
+  qz = { kind, q, quote, opts, ok, author, by: by.name || by.login, startedAt: now, endsAt: now + Q.seconds * 1000, ans: new Map() };
+  qz.timer = setTimeout(() => quizEnd(), Q.seconds * 1000);
+  broadcastOverlay('quizstart', qzView()); broadcastPanels();
+  quizSay(kind === 'who' ? `🗨 Хто це написав у чаті? Варіанти на екрані — пиши цифру 1–${opts.length}, ${Q.seconds} с` : `❓ Вікторина! ${q} Пиши в чат цифру 1–${opts.length}, ${Q.seconds} с`);
+  return qzView(true);
+}
+function quizEnd(stopped) {
+  if (!qz) return;
+  clearTimeout(qz.timer); clearTimeout(qzCountT);
+  const r = qz; qz = null; qzLastEnd = Date.now();
+  if (stopped) { broadcastOverlay('quizend', { stopped: true }); broadcastPanels(); return; }
+  const counts = r.opts.map(() => 0), right = [];
+  for (const [login, a] of r.ans) { counts[a.i]++; if (a.i === r.ok) right.push({ login, name: a.name, color: a.color, at: a.at }); }
+  right.sort((a, b) => a.at - b.at);
+  const S = cfg.quiz.stats;
+  for (const w of right) { const x = S[w.login] || (S[w.login] = { name: w.name, w: 0 }); x.name = w.name; x.w++; x.at = Date.now(); }
+  const keys = Object.keys(S); if (keys.length > 2000) keys.sort((a, b) => (S[a].at || 0) - (S[b].at || 0)).slice(0, keys.length - 2000).forEach(k => delete S[k]);
+  for (const w of right.slice(0, 100)) seedsAdd(w, cfg.seeds.win.quiz, 'quiz');
+  persistSoon();
+  const fast = right[0] || null;
+  broadcastOverlay('quizend', { ok: r.ok, counts, n: r.ans.size, right: right.length, fastest: fast ? { name: fast.name, color: fast.color || '', secs: Math.max(1, Math.round((fast.at - r.startedAt) / 1000)) } : null, kind: r.kind });
+  broadcastPanels();
+  const ans = `${r.ok + 1}) ${r.opts[r.ok]}`;
+  if (right.length) quizSay(`${r.kind === 'who' ? '🗨' : '✅'} Правильно: ${ans}. Вгадали ${right.length} з ${r.ans.size}, найшвидший — @${fast.name}${cfg.seeds.enabled && cfg.seeds.win.quiz ? `. Кожному +${cfg.seeds.win.quiz} ${cfg.seeds.icon}` : ''}`);
+  else quizSay(`⌛ Правильно було ${ans} — ніхто не вгадав`);
+}
+const quizStop = () => quizEnd(true);
+function onQuizChat(msg) {
+  const Q = cfg.quiz; if (!Q.enabled) return false;
+  const t = msg.text.trim(), now = Date.now(), name = msg.tags['display-name'] || msg.login;
+  if (/^!(?:знавці|quiztop)\s*$/i.test(t)) {
+    if (now - qzTopAt > 20000) { qzTopAt = now; const top = Object.values(Q.stats).filter(x => x.w).sort((a, b) => b.w - a.w).slice(0, 3); quizSay(top.length ? `❓ Найкращі знавці: ${top.map((x, i) => `${['🥇', '🥈', '🥉'][i]} ${x.name} (${x.w})`).join(' · ')}` : '❓ Ще ніхто не відповів правильно'); }
+    return true;
+  }
+  const want = t.match(/^!(вікторина|quiz|хтосказав|хто)\s*$/i);
+  if (want) {
+    const isMod = msg.login === cfg.channel || /(^|,)(broadcaster|moderator)\//.test(msg.tags.badges || '');
+    const say = text => { if (now - qzInfoAt > 20000) { qzInfoAt = now; quizSay(text); } };
+    if (qz) { say('❓ Питання вже на екрані — пиши цифру!'); return true; }
+    if (Q.chatStart === 'off' || (Q.chatStart === 'mods' && !isMod)) return true;
+    const wait = Q.chatGap * 60000 - (now - qzLastEnd);
+    if (!isMod && wait > 0) { say(`❓ Нове питання можна буде попросити через ${Math.ceil(wait / 60000)} хв`); return true; }
+    try { quizStart({ login: msg.login, name }, { who: /^!(хтосказав|хто)/i.test(t) }); } catch (e) { if (e instanceof UserError) say('❓ ' + e.message); }
+    return true;
+  }
+  if (!qz) return false;
+  const m = t.match(/^([1-4])(?:[.)!]|\s*$)/);
+  if (!m || t.length > 3) return false;
+  const i = +m[1] - 1;
+  if (i >= qz.opts.length || qz.ans.has(msg.login) || msg.login === qz.author) return true;   // зараховуємо лише першу відповідь; автор цитати не грає
+  qz.ans.set(msg.login, { i, name, color: hexColor(msg.tags.color) || '', at: now });
+  if (!qzCountT) qzCountT = setTimeout(() => { qzCountT = null; if (qz) broadcastOverlay('quizcount', { n: qz.ans.size }); }, 800);
+  return true;
+}
+app.post('/api/quiz/start', requireUser, needPerm('games'), (req, res) => {
+  const b = req.body || {};
+  try {
+    const r = quizStart(byOf(req.user), { who: b.who === true, q: b.q, a: Array.isArray(b.a) ? b.a : undefined, idx: Number.isInteger(b.idx) ? b.idx : undefined });
+    chatSystem({ ...byOf(req.user), role: req.user.role }, `${r.kind === 'who' ? '🗨' : '❓'} ${byOf(req.user).name} запускає ${r.kind === 'who' ? '«Хто це сказав?»' : 'вікторину'}`, { kind: 'alert' });
+    res.json({ ok: true, quiz: quizPublic() });
+  } catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
+});
+app.post('/api/quiz/stop', requireUser, needPerm('games'), (req, res) => { quizStop(); res.json({ ok: true }); });
+app.post('/api/quiz/settings', requireUser, (q, r, n) => requireSettings(q, r, n), (req, res) => {
+  const b = req.body || {}, Q = cfg.quiz;
+  for (const k of ['enabled', 'chat', 'who']) if (typeof b[k] === 'boolean') Q[k] = b[k];
+  if (QUIZ_SECS.includes(+b.seconds)) Q.seconds = +b.seconds;
+  if (['all', 'mods', 'off'].includes(b.chatStart)) Q.chatStart = b.chatStart;
+  if (b.chatGap != null) Q.chatGap = Math.min(30, Math.max(0, Math.round(+b.chatGap) || 0));
+  if (typeof b.text === 'string') Q.questions = quizParse(b.text);
+  if (b.resetTop) Q.stats = {};
+  if (!Q.enabled) quizStop();
+  persistSoon(); broadcastPanels(); res.json({ ok: true, quiz: quizPublic() });
+});
+
+// ── 🌊 Хвилі спаму: однакові повідомлення від багатьох акаунтів за хвилину — один рядок і «забанити всіх» ──
+const waves = new Map();   // ключ тексту → { id, key, sample, first, last, users: Map(login → { uid, ids:[] }), shown, done }
+const waveKey = t => t.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/https?:\/\/(\S+)/g, ' $1 ').replace(/[^a-zа-яіїєґ0-9./]+/gi, '').replace(/(.)\1{2,}/g, '$1$1').slice(0, 120);
+const SAFE_BADGES = ['broadcaster', 'moderator', 'vip', 'subscriber', 'founder', 'staff', 'partner'];
+function waveCheck(m) {
+  if (!m.login || (m.badges || []).some(b => SAFE_BADGES.includes(b))) return;
+  const key = waveKey(m.text), link = /https?:\/\/|www\.|\.(com|ru|net|xyz|io|gg|top)\b/i.test(m.text);
+  if (key.length < (link ? 6 : 12)) return;
+  const now = Date.now();
+  for (const [k, w] of waves) if (now - w.last > 5 * 60000) waves.delete(k);
+  let w = waves.get(key);
+  if (!w) { if (waves.size > 300) waves.delete(waves.keys().next().value); w = { id: rand(8), key, sample: m.text.slice(0, 200), first: now, last: now, users: new Map(), shown: false, done: false }; waves.set(key, w); }
+  if (w.done) return;
+  w.last = now;
+  const u = w.users.get(m.login) || { uid: m.uid, name: m.name, ids: [] }; u.ids.push(m.id); u.uid = u.uid || m.uid; w.users.set(m.login, u);
+  if (w.users.size >= 4 && now - w.first < 90000 || w.shown) {
+    const first = !w.shown; w.shown = true;
+    tchatSend({ wave: waveView(w) });
+    if (first) { chatAlarm('wave', '🌊 Хвиля спаму', `${w.users.size} акаунтів пишуть: ${w.sample}`, 120000); discordAlarm('🌊 Хвиля спаму', `${w.users.size} акаунтів: ${w.sample}`); }
+  }
+}
+const waveView = w => ({ id: w.id, sample: w.sample, n: w.users.size, msgs: [...w.users.values()].reduce((s, u) => s + u.ids.length, 0), logins: [...w.users.keys()].slice(0, 50), at: w.first, done: w.done });
+app.post('/api/tchat/wave', requireUser, needPerm('ban'), tchatRoute(async (b, u) => {
+  const w = [...waves.values()].find(x => x.id === b.id);
+  if (!w) throw new UserError('Хвиля вже минула');
+  if (b.action === 'ignore') { w.done = true; tchatSend({ wave: waveView(w) }); return {}; }
+  if (!['ban', 'delete'].includes(b.action)) throw new UserError('Невідома дія');
+  w.done = true; tchatSend({ wave: waveView(w) });
+  let ok = 0, fail = 0;
+  for (const [login, x] of w.users) {
+    try {
+      if (b.action === 'ban') await modAct(u, { action: 'ban', login, uid: x.uid, reason: 'Спам (хвиля однакових повідомлень)' });
+      else for (const id of x.ids) await modActRaw(u, { action: 'delete', msgId: id });
+      ok++;
+    } catch (e) { fail++; if (/Забагато/.test(e.message)) await new Promise(r => setTimeout(r, 1500)); }
+    await new Promise(r => setTimeout(r, 120));
+  }
+  chatSystem({ ...byOf(u), role: u.role }, `🌊 ${byOf(u).name}: ${b.action === 'ban' ? 'забанив' : 'видалив повідомлення'} ${ok} акаунтів хвилі спаму${fail ? ` (не вийшло: ${fail})` : ''}`, { kind: 'alert' });
+  return { done: ok, fail };
+}));
+
+// ── 🤝 Спільний чорний список: партнери (спільний стрім) за взаємною згодою діляться банами ──
+function sharedBanOf(login) { return cfg.sharedBans.find(x => x.login === login) || null; }
+function shareBans(list, unban) {
+  const peers = coopPeers().filter(p => p.bans);
+  if (!peers.length || (!list.length && !unban.length)) return;
+  for (const p of peers) coopCall(p, '/coop/bans', { bans: list, unban }).then(() => coopMark(p, true)).catch(e => { coopMark(p, false, e.message); if (e.gone) coopRemove(p.id, false); });
+}
+function onLocalBan(login, uid) {
+  const e = cfg.modLog.slice().reverse().find(x => x.login === login && x.action === 'ban' && Date.now() - x.at < 120000);
+  shareBans([{ login, uid: uid || '', reason: e ? e.reason : '' }], []);
+}
+app.post('/coop/bans', express.json({ limit: '256kb' }), (req, res) => {
+  const p = coopAuth(req); if (!p) return res.status(401).json({ error: 'no' });
+  if (!p.bans) return res.json({ ok: true, ignored: true });   // ми не погоджувались — нічого не беремо
+  const b = req.body || {}, now = Date.now();
+  for (const x of (Array.isArray(b.bans) ? b.bans : []).slice(0, 300)) {
+    const login = String((x && x.login) || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25);
+    if (!login || login === cfg.channel || cfg.users[login]) continue;   // своїх модерів не чіпаємо
+    const prev = sharedBanOf(login);
+    if (prev) { prev.from = [...new Set([...prev.from, p.name])].slice(0, 5); prev.at = now; continue; }
+    cfg.sharedBans.push({ login, uid: String((x && x.uid) || '').replace(/\D/g, '').slice(0, 20), reason: cleanReason(x && x.reason).slice(0, 120), from: [p.name], at: now });
+  }
+  for (const l of (Array.isArray(b.unban) ? b.unban : []).slice(0, 100)) {
+    const s = sharedBanOf(String(l).toLowerCase()); if (!s) continue;
+    s.from = s.from.filter(n => n !== p.name); if (!s.from.length) cfg.sharedBans = cfg.sharedBans.filter(x => x !== s);
+  }
+  cfg.sharedBans = cfg.sharedBans.slice(-1000);
+  persistSoon(); tchatSend({ sharedBans: sharedBansView() });
+  res.json({ ok: true });
+});
+const sharedBansView = () => cfg.sharedBans.slice(-150).reverse();
+// глядач із чорного списку партнера написав у нас: підсвітити, а за бажанням стрімера — одразу бан
+function sharedCheck(m) {
+  const s = m.login && sharedBanOf(m.login); if (!s) return;
+  if (cfg.banned.some(b => b.login === m.login)) return;
+  m.shared = { from: s.from, reason: s.reason };
+  tchatSend({ shared: { id: m.id, login: m.login, from: s.from, reason: s.reason } });
+  if (cfg.shareAuto && cfg.chatAuth[cfg.channel]) {
+    modActRaw({ login: cfg.channel }, { action: 'ban', login: m.login, uid: m.uid, reason: `Забанений у партнера (${s.from.join(', ')})${s.reason ? ': ' + s.reason : ''}` })
+      .then(() => logModAct({ login: cfg.channel, name: 'автобан' }, { action: 'ban', login: m.login, uid: m.uid, dur: 0, reason: 'чорний список партнера: ' + s.from.join(', '), text: m.text.slice(0, 200) }))
+      .catch(e => console.warn('🤝 автобан:', e.message));
+  } else chatAlarm('shared:' + m.login, '🤝 Забанений у партнера пише в чат', `@${m.login} — бан у ${s.from.join(', ')}${s.reason ? ': ' + s.reason : ''}`, 10 * 60000);
+}
+app.post('/api/tchat/shared', requireUser, needPerm('ban'), tchatRoute(async (b, u) => {
+  const login = String(b.login || '').toLowerCase();
+  if (b.action === 'forget') { cfg.sharedBans = cfg.sharedBans.filter(x => x.login !== login); persistSoon(); tchatSend({ sharedBans: sharedBansView() }); return {}; }
+  if (b.action === 'auto' && u.role === 'broadcaster') { cfg.shareAuto = b.on === true; persistSoon(); tchatSend({ shareAuto: cfg.shareAuto }); return {}; }
+  const s = sharedBanOf(login); if (!s) throw new UserError('Немає в списку');
+  const r = await modAct(u, { action: 'ban', login, uid: s.uid, reason: `Забанений у партнера (${s.from.join(', ')})${s.reason ? ': ' + s.reason : ''}` });
+  return r;
+}));
+
+// ── 💬 Причина покарання — глядачу в особисті (або @нік у чат, якщо Twitch не дає шепіт) ──
+const PUNISH_TPL = 'Ти отримав {act}. Причина: {reason}. Будь ласка, дотримуйся правил чату 🌻';
+
+const punDur = s => (s >= 86400 ? Math.round(s / 86400) + ' дн' : s >= 3600 ? Math.round(s / 3600) + ' год' : s >= 60 ? Math.round(s / 60) + ' хв' : s + ' с');
+async function punishNote(user, r, login, reason) {
+  const P = cfg.punish; if (!P.on || !['timeout', 'ban'].includes(r.done) || !login) return;
+  const act = r.done === 'ban' ? 'бан на каналі' : `тайм-аут на ${punDur(r.dur || 600)}`;
+  const text = P.tpl.replace(/\{act\}/g, act).replace(/\{reason\}/g, cleanReason(reason) || 'порушення правил чату').replace(/\{channel\}/g, cfg.channel).slice(0, 450);
+  const a = cfg.chatAuth[user.login];
+  if (P.how === 'whisper' && a && a.scopes.includes('user:manage:whispers') && r.uid) {
+    try { await helixMod(user.login, 'POST', `whispers?from_user_id={m}&to_user_id=${r.uid}`, { message: text }); return 'whisper'; }
+    catch (e) { console.warn('💬 шепіт не пройшов, пишу в чат:', e.message); }
+  }
+  try { const { id, h } = await modAuth(user.login); await helixMod(user.login, 'POST', 'chat/messages', { broadcaster_id: await channelId(h), sender_id: id, message: `@${login} ${text}`.slice(0, 480) }); return 'chat'; }
+  catch (e) { console.warn('💬 причина покарання:', e.message); }
+}
+app.post('/api/tchat/punish', requireUser, (q, r, n) => requireSettings(q, r, n), (req, res) => {
+  const b = req.body || {}, P = cfg.punish;
+  if (typeof b.on === 'boolean') P.on = b.on;
+  if (['whisper', 'chat'].includes(b.how)) P.how = b.how;
+  if (typeof b.tpl === 'string') P.tpl = b.tpl.replace(/\s+/g, ' ').trim().slice(0, 300) || PUNISH_TPL;
+  persistSoon(); tchatSend({ punish: P }); res.json({ ok: true, punish: P });
+});
+
+// ── 📒 Шпаргалка по грі: модери ведуть спільну нотатку, стрімер бачить її у вікні «Тільки для тебе» ──
+const cheatKey = g => String(g || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80) || '*';
+const cheatGame = () => liveSt.game || '';
+function cheatView(game) {
+  const k = cheatKey(game), n = cfg.cheat[k];
+  return { game: game || '', key: k, text: n ? n.text : '', by: n ? n.by : '', at: n ? n.at : 0 };
+}
+const cheatList = () => Object.entries(cfg.cheat).map(([k, n]) => ({ key: k, game: n.game || (k === '*' ? '' : k), by: n.by, at: n.at, len: n.text.length })).sort((a, b) => b.at - a.at);
+function cheatPush() { const v = cheatView(cheatGame()); for (const c of privateClients) sse(c, 'cheat', v); }
+let cheatLastGame = null;
+setInterval(() => { if (cfg && cheatGame() !== cheatLastGame) { cheatLastGame = cheatGame(); cheatPush(); } }, 30000);
+app.get('/api/cheat', requireUser, (req, res) => res.json({ ...cheatView(req.query.game != null ? String(req.query.game) : cheatGame()), current: cheatGame(), list: cheatList() }));
+app.post('/api/cheat', requireUser, (req, res) => {
+  const b = req.body || {}, game = String(b.game || '').replace(/\s+/g, ' ').trim().slice(0, 80), k = cheatKey(game);
+  const text = String(b.text || '').replace(/\r/g, '').slice(0, 4000);
+  if (text.trim()) cfg.cheat[k] = { game, text, by: req.user.name || req.user.login, at: Date.now() };
+  else delete cfg.cheat[k];
+  const keys = Object.keys(cfg.cheat); if (keys.length > 60) keys.sort((a, c) => cfg.cheat[a].at - cfg.cheat[c].at).slice(0, keys.length - 60).forEach(x => delete cfg.cheat[x]);
+  persistSoon(); cheatPush();
+  for (const [r2, c] of panelClients) if (c.login !== req.user.login) sse(r2, 'cheat', { key: k, by: req.user.name || req.user.login });
+  res.json({ ok: true, ...cheatView(game), list: cheatList() });
+});
+
+// ── ⏰ Нагадування стрімеру: «через 30 хв — попий води», «о 21:00 — розіграш» ──
+const remindView = () => cfg.reminders.slice().sort((a, b) => a.at - b.at);
+function remindPush() { for (const [r, c] of panelClients) sse(r, 'reminders', { list: remindView() }); }
+function remindFire(x) {
+  const d = { id: x.id, text: x.text, by: x.byName, at: Date.now(), every: x.every };
+  for (const c of privateClients) sse(c, 'remind', d);
+  for (const [r, c] of panelClients) if (c.role === 'broadcaster') sse(r, 'remind', d);
+  notify([cfg.channel], 'other', { title: '⏰ ' + x.text, body: x.byName ? 'від ' + x.byName : '', tag: 'md-remind-' + x.id });
+  console.log('⏰ Нагадування:', x.text);
+}
+setInterval(() => {
+  if (!cfg || !cfg.reminders.length) return;
+  const now = Date.now(); let ch = false;
+  for (const x of cfg.reminders.slice()) {
+    if (x.at > now) continue;
+    if (now - x.at < 10 * 60000) remindFire(x);   // програма спала довше — старе не вистрілюємо
+    if (x.every) { while (x.at <= now) x.at += x.every * 60000; } else cfg.reminders = cfg.reminders.filter(y => y !== x);
+    ch = true;
+  }
+  if (ch) { persistSoon(); remindPush(); }
+}, 10000);
+// «о 21:00» за Києвом → найближчий такий момент
+function kyivNext(hh, mm) {
+  const now = new Date(), parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now).map(p => [p.type, p.value]));
+  const nowKyiv = (+parts.hour % 24) * 60 + +parts.minute;
+  let diff = hh * 60 + mm - nowKyiv; if (diff <= 0) diff += 1440;
+  return Math.floor(now.getTime() / 60000) * 60000 + diff * 60000;
+}
+app.get('/api/reminders', requireUser, (req, res) => res.json({ list: remindView() }));
+app.post('/api/reminders', requireUser, (req, res) => {
+  const b = req.body || {};
+  if (b.del) {
+    const x = cfg.reminders.find(y => y.id === b.del);
+    if (x && req.user.role !== 'broadcaster' && x.by !== req.user.login && !isSuper(req.user.login)) return res.status(403).json({ error: 'Прибрати може автор або стрімер' });
+    cfg.reminders = cfg.reminders.filter(y => y.id !== b.del); persistSoon(); remindPush(); return res.json({ ok: true, list: remindView() });
+  }
+  const text = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (!text) return res.status(400).json({ error: 'Напиши, про що нагадати' });
+  let at;
+  const tm = String(b.time || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (tm && +tm[1] < 24 && +tm[2] < 60) at = kyivNext(+tm[1], +tm[2]);
+  else { const mins = Math.round(Number(b.mins)); if (!(mins >= 1 && mins <= 24 * 60)) return res.status(400).json({ error: 'Коли нагадати: через 1–1440 хв або час ГГ:ХХ' }); at = Date.now() + mins * 60000; }
+  const every = [0, 15, 30, 45, 60, 90, 120].includes(+b.every) ? +b.every : 0;
+  if (cfg.reminders.length >= 30) return res.status(400).json({ error: 'Уже 30 нагадувань — прибери старі' });
+  const x = { id: rand(6), text, at, every, by: req.user.login, byName: req.user.name || req.user.login, created: Date.now() };
+  cfg.reminders.push(x); persistSoon(); remindPush();
+  if (req.user.role !== 'broadcaster') chatSystem({ ...byOf(req.user), role: req.user.role }, `⏰ ${byOf(req.user).name} поставив нагадування стрімеру: «${text}»`, { kind: 'alert' });
+  res.json({ ok: true, list: remindView() });
+});
+
+// ── 🎮 Discord: анонси, бекапи, тривоги й чат модерів — у канал через вебхук ──
+const DISCORD_RE = /^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d{5,25}\/[\w-]{20,100}$/;
+const discordOn = () => !!(cfg && cfg.discord && cfg.discord.hook);
+async function discordSend(body, file) {
+  if (!discordOn()) return null;
+  let r;
+  try {
+    if (file) {
+      const fd = new FormData(); fd.append('payload_json', JSON.stringify({ allowed_mentions: { parse: [] }, ...body }));
+      fd.append('files[0]', new Blob([file.data], { type: file.type || 'application/octet-stream' }), file.name);
+      r = await fetch(cfg.discord.hook + '?wait=true', { method: 'POST', body: fd, signal: AbortSignal.timeout(60000) });
+    } else r = await fetch(cfg.discord.hook + '?wait=true', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowed_mentions: { parse: [] }, ...body }), signal: AbortSignal.timeout(10000) });
+  } catch { throw new UserError('Немає зв\'язку з Discord'); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 404 || r.status === 401) throw new UserError('Discord: вебхук видалено або посилання неправильне');
+  if (r.status === 413) throw new UserError('Discord: файл завеликий для цього сервера');
+  if (!r.ok) throw new UserError('Discord: ' + (j.message || r.status));
+  cfg.discord.error = ''; return j;
+}
+const discordText = s => String(s || '').replace(/@(everyone|here)/g, '@​$1').slice(0, 1900);
+function discordAlarm(title, body) {
+  if (!discordOn() || !cfg.discord.alarms) return;
+  discordSend({ content: discordText(`**${title}**\n${body || ''}`) }).catch(e => { cfg.discord.error = e.message; });
+}
+function discordModChat(by, text) {
+  if (!discordOn() || !cfg.discord.modchat || !text) return;
+  discordSend({ username: `${String(by || 'модер').slice(0, 60)} · Mod Drop`, content: discordText(text) }).catch(e => { cfg.discord.error = e.message; });
+}
+let discordBusy = false;
+async function discordTick() {
+  const D = cfg && cfg.discord;
+  if (!discordOn() || !D.ann || discordBusy) return;
+  if (liveSt.live && liveSt.since && (!D.last || D.last.since !== liveSt.since)) {
+    if (Date.now() - liveSt.since < 60000 || Date.now() - liveSt.since > 2 * 3600000) return;
+    discordBusy = true;
+    try {
+      const link = 'https://twitch.tv/' + cfg.channel;
+      const j = await discordSend({ content: discordText(D.text ? tgFill(D.text) : ''), embeds: [discordEmbed(link)] });
+      D.last = { since: liveSt.since, id: j && j.id, ended: false };
+      chatSystem({ ...chanBy() }, '📣 Анонс стріму пішов у Discord', { kind: 'alert' });
+    } catch (e) { D.error = e.message; D.last = { since: liveSt.since, failed: true }; }
+    finally { discordBusy = false; persistSoon(); broadcastPanels(); }
+  }
+}
+function discordEmbed(link, ended, dur) {
+  return { title: (liveSt.title || cfg.channel).slice(0, 250), url: link, color: ended ? 0x6b6375 : 0xffc531,
+    author: { name: ended ? `⚫ ${cfg.channel} — стрім завершено` : `🔴 ${cfg.channel} в ефірі`, url: link },
+    description: [liveSt.game ? '🎮 ' + liveSt.game : '', ended && dur ? '⏱ ' + hms(dur) : ''].filter(Boolean).join('\n') || undefined,
+    ...(ended ? {} : { image: { url: `https://static-cdn.jtvnw.net/previews-ttv/live_user_${cfg.channel}-1280x720.jpg?t=${Date.now()}` } }) };
+}
+async function discordOnEnd(since) {
+  const D = cfg && cfg.discord;
+  if (!discordOn() || !D.last || !D.last.id || D.last.ended) return;
+  try {
+    const r = await fetch(cfg.discord.hook + '/messages/' + D.last.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeds: [discordEmbed('https://twitch.tv/' + cfg.channel + '/videos', true, since ? Math.round((Date.now() - since) / 1000) : 0)] }), signal: AbortSignal.timeout(10000) });
+    if (r.ok) D.last.ended = true;
+  } catch {}
+  persistSoon();
+}
+async function discordBackup(manual) {
+  if (!discordOn()) throw new UserError('Спершу встав посилання вебхука Discord');
+  const b = await makeBackup();
+  if (b.json.length > 9.5 * 1048576) throw new UserError('Копія завелика для Discord (понад 10 МБ) — збережи її з налаштувань');
+  await discordSend({ content: `🗄 Резервна копія Mod Drop · v${APP_VERSION} · ${new Date().toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' })}${manual ? '' : ' · щоденна'}\nЗашифрована майстер-паролем.` }, { data: b.json, name: b.name, type: 'application/json' });
+  cfg.discord.bakLast = Date.now(); persistSoon(); broadcastPanels();
+}
+setInterval(() => {
+  const D = cfg && cfg.discord; if (!discordOn() || !D.backup) return;
+  const hour = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', hour12: false }).format(new Date());
+  if (Date.now() - (D.bakLast || 0) < 23 * 3600000 || hour < 5) return;
+  discordBackup(false).catch(e => { D.error = e.message; D.bakLast = Date.now() - 22 * 3600000; persistSoon(); });   // не вийшло — спробуємо за годину
+}, 3600000);
+function discordPublic() {
+  if (!cfg) return null;
+  const D = cfg.discord;
+  return { on: !!D.hook, hookTail: D.hook ? '…' + D.hook.slice(-6) : '', ann: D.ann, backup: D.backup, modchat: D.modchat, alarms: D.alarms, text: D.text, error: D.error || '', bakLast: D.bakLast || 0, last: D.last ? { since: D.last.since, failed: !!D.last.failed } : null };
+}
+app.post('/api/discord', requireUser, requireBroadcaster, async (req, res) => {
+  const b = req.body || {}, D = cfg.discord;
+  try {
+    if (typeof b.hook === 'string') {
+      const h = b.hook.trim();
+      if (h && !DISCORD_RE.test(h)) throw new UserError('Це не схоже на вебхук Discord (https://discord.com/api/webhooks/…)');
+      D.hook = h; D.error = ''; D.last = null;
+      if (h) await discordSend({ content: '🌻 Mod Drop підключено до цього каналу' });
+    }
+    for (const k of ['ann', 'backup', 'modchat', 'alarms']) if (typeof b[k] === 'boolean') D[k] = b[k];
+    if (typeof b.text === 'string') D.text = b.text.slice(0, 500);
+    if (b.test) await discordSend({ content: '🧪 Перевірка зв\'язку від Mod Drop', embeds: [discordEmbed('https://twitch.tv/' + cfg.channel)] });
+    if (b.backupNow) await discordBackup(true);
+    persistSoon(); broadcastPanels(); res.json({ ok: true, discord: discordPublic() });
+  } catch (e) { if (e instanceof UserError) D.error = e.message; persistSoon(); res.status(e instanceof UserError ? 400 : 500).json({ error: e.message, discord: discordPublic() }); }
+});
+
+// ── 🧩 Свій вигляд панелі: які кнопки й вкладки показувати і в якому порядку (окремо для кожного) ──
+const cleanLayout = L => {
+  const ids = a => (Array.isArray(a) ? a : []).map(x => String(x || '').replace(/[^\w-]/g, '').slice(0, 30)).filter(Boolean).slice(0, 60);
+  const part = p => ({ order: ids(p && p.order), hide: ids(p && p.hide) });
+  return L && typeof L === 'object' ? { qb: part(L.qb), tabs: part(L.tabs) } : null;
+};
+app.post('/api/me/layout', requireUser, (req, res) => {
+  const L = cleanLayout((req.body || {}).layout);
+  if (req.user.role === 'broadcaster') cfg.bcLayout = L; else if (cfg.users[req.user.login]) cfg.users[req.user.login].layout = L;
+  persistSoon(); res.json({ ok: true, layout: L });
+});
+const layoutOf = u => (u.role === 'broadcaster' ? cfg.bcLayout : (cfg.users[u.login] || {}).layout) || null;
 
 function openBrowser(url) {
   if (process.env.NO_OPEN === '1') return;

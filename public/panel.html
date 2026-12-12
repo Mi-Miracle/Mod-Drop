@@ -130,6 +130,7 @@
       <button class="btn qb" type="button" id="wordBtn" hidden title="Слово дня: чат разом вгадує слово з 5 літер">🔤 <span>Слово</span></button>
       <button class="btn qb" type="button" id="crocBtn" hidden title="Крокодил: соняшник показує загадку з емодзі, чат вгадує">🐊 <span>Крокодил</span></button>
       <button class="btn qb" type="button" id="guessBtn" hidden title="Вгадай гру: на екрані розмитий скрін гри, чат вгадує назву">🎮 <span>Гра</span></button>
+      <button class="btn qb" type="button" id="quizBtn" hidden title="Вікторина й «Хто це сказав?»: питання з 4 варіантами, чат відповідає цифрою">❓ <span>Вікторина</span></button>
       <button class="btn qb" type="button" id="predBtn" hidden title="Прогноз Twitch на бали каналу">🎲 <span>Прогноз</span></button>
       <button class="btn qb" type="button" id="mascotTgl" hidden title="Показати / сховати маскота-соняшника на стрімі">🌻 <span>Маскот</span></button>
       <button class="btn qb" type="button" id="mascotBtn" hidden title="Маскот-соняшник скаже твій текст на стрімі">💬 <span>Сказати</span></button>
@@ -210,6 +211,21 @@
           <input class="input" id="guessTitle" maxlength="80" placeholder="своя гра: назва як у Steam" style="flex:1;min-width:140px">
           <input class="input" id="guessAl" maxlength="120" placeholder="ще варіанти: кс | cs" style="flex:1;min-width:120px">
           <button class="btn ghost" type="submit">🎮 Загадати</button>
+        </form>
+      </div>
+    </div>
+    <div class="glass predbox" id="quizBox" hidden>
+      <div class="pred-h">❓ <b>Вікторина</b><span class="dim" id="quizSub"></span><span class="sp"></span><button class="btn ghost icon" type="button" id="quizX" title="Сховати">✕</button></div>
+      <div id="quizLive" hidden>
+        <div class="quiz-q" id="quizQ"></div>
+        <ol class="quiz-opts" id="quizOpts"></ol>
+        <div class="btns"><button class="btn ghost" type="button" id="quizShow" title="Глядачі не бачать">👁 Підглянути відповідь</button><button class="btn ghost" type="button" id="quizStop">⏹ Зупинити</button></div>
+      </div>
+      <div id="quizIdle">
+        <div class="btns" style="margin-bottom:8px"><button class="btn primary" type="button" id="quizRand">🎲 Випадкове питання</button><button class="btn ghost" type="button" id="quizWho">🗨 Хто це сказав?</button></div>
+        <form id="quizForm" autocomplete="off" class="pred-row">
+          <input class="input" id="quizOwn" maxlength="400" placeholder="своє: Питання? | правильна | хибна | хибна" style="flex:1;min-width:200px">
+          <button class="btn ghost" type="submit">❓ Запитати</button>
         </form>
       </div>
     </div>
@@ -557,6 +573,23 @@
           <textarea class="input" id="chapTxt" rows="6" readonly placeholder="Тут зʼявляться таймкоди, щойно під час стріму поставлять мітки (🔖) чи кліпи"></textarea>
           <div class="btns" style="margin-top:6px"><button class="btn primary" type="button" id="chapCopy">📋 Копіювати для опису</button><span class="dim" id="chapHint"></span></div>
         </div>
+        <div class="glass card sv-cheat" id="cheatBox">
+          <div class="card-title">📒 Шпаргалка по грі <span class="sub">стрімер бачить її у вікні «Тільки для тебе»</span></div>
+          <div class="pred-row"><select class="input" id="cheatSel" style="flex:1"></select></div>
+          <textarea class="input" id="cheatTxt" rows="6" maxlength="4000" placeholder="Білди, коди, маршрути, імена босів… Зберігається саме"></textarea>
+          <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="cheatSave">💾 Зберегти</button><span class="dim" id="cheatHint"></span></div>
+        </div>
+        <div class="glass card sv-remind" id="remindBox">
+          <div class="card-title">⏰ Нагадування стрімеру <span class="sub">спливе у вікні «Тільки для тебе» і на телефоні</span></div>
+          <form class="pred-row" id="remindForm" autocomplete="off">
+            <input class="input" id="remindText" maxlength="160" placeholder="Напр.: попий води 💧" style="flex:2;min-width:150px">
+            <select class="input" id="remindWhen" style="width:auto"><option value="5">через 5 хв</option><option value="10">через 10 хв</option><option value="15">через 15 хв</option><option value="30" selected>через 30 хв</option><option value="60">через 1 год</option><option value="120">через 2 год</option><option value="time">о … (час)</option></select>
+            <input class="input" type="time" id="remindTime" hidden style="width:auto">
+            <select class="input" id="remindEvery" style="width:auto"><option value="0">один раз</option><option value="30">щопів години</option><option value="60">щогодини</option><option value="90">кожні 1,5 год</option><option value="120">кожні 2 год</option></select>
+            <button class="btn ghost" type="submit">⏰ Додати</button>
+          </form>
+          <ul class="sec-list" id="remindList"></ul>
+        </div>
       </div>
       <div class="glass card sv-right">
         <div class="seg sv-tabs" id="svTabs"><button type="button" data-c="our" class="on" title="Чат каналу з нашим фоном і свайпами модератора">🌻 Чат</button><button type="button" data-c="tw" title="Оригінальний чат Twitch">Twitch</button><button type="button" data-c="mod" title="Таємний чат модерів">🤫 <span id="svModN"></span></button><button type="button" data-c="people" title="Хто зараз у чаті">👥</button><button type="button" data-c="tools" title="Інструменти модератора: режими, рейд, голосування, запити на розбан">🛡 <span class="sv-tl">Інстр.</span> <span class="sv-badge" id="svUnbanN" hidden></span></button></div>
@@ -567,6 +600,7 @@
             <label class="tc-bgsel" title="Фон чату">🎨<select id="tcBg"><option value="linen">Льон</option><option value="night">Ніч</option><option value="field">Поле</option><option value="sun">Соняшники</option><option value="dark">Темний</option></select></label></div>
           <div class="tc-filt" id="tcFilt"><button type="button" data-f="all" class="on">Усе</button><button type="button" data-f="ment" title="Тільки де згадали тебе">@ Мене</button><button type="button" data-f="first" title="Хто пише в цьому каналі вперше">🆕 Новачки</button><button type="button" data-f="flag" title="Повідомлення з підозрілими словами (список — в «Інструментах») і посилання від новачків">🚩 <span id="tcFlagN">0</span></button><button type="button" data-f="link">🔗</button><button type="button" data-f="am" id="tcAmBtn" title="Повідомлення, які затримав AutoMod" hidden>🤖 <span id="tcAmN">0</span></button><input id="tcFind" placeholder="🔎 нік або слово" autocomplete="off"></div>
           <div class="tc-need" id="tcNeed" hidden>Щоб писати й модерувати звідси від свого імені — <a href="/auth/login?chat=1">🔗 Дати доступ до чату</a> <span>(один раз)</span></div>
+          <div class="tc-waves" id="tcWaves"></div>
           <div class="tc-list" id="tcList"><div class="tc-empty">Чат завантажується…</div></div>
           <button class="tc-more" type="button" id="tcMore" hidden>↓ Нові повідомлення</button>
           <div class="tc-undo" id="tcUndo" hidden><span></span><button type="button">Скасувати</button></div>
@@ -617,6 +651,17 @@
               <div class="tl-btns"><select class="input tl-sel" id="tlPollDur"><option value="30">30 с</option><option value="60">1 хв</option><option value="120" selected>2 хв</option><option value="180">3 хв</option><option value="300">5 хв</option><option value="600">10 хв</option></select>
                 <label class="sv-chk"><input type="checkbox" id="tlPollSave"> 💾 як шаблон</label><button class="btn primary" type="button" id="tlPollGo">🗳 Почати</button></div>
             </div>
+          </div>
+          <div class="tl-sec" id="tlPunSec" hidden><div class="tl-h">💬 Пояснення покарання <span class="sub">глядач дізнається причину тайм-ауту чи бану</span></div>
+            <div class="row-switch"><div class="t"><b>Повідомляти глядачу</b><span>У шепіт Twitch, а якщо не вийде — @нік у чат</span></div><label class="switch"><input type="checkbox" id="tlPunOn"><span></span></label></div>
+            <div class="tl-row"><select class="input tl-sel" id="tlPunHow"><option value="whisper">у шепіт (або в чат)</option><option value="chat">@нік у чат</option></select></div>
+            <div class="tl-row"><input class="input" id="tlPunTpl" maxlength="300" placeholder="Ти отримав {act}. Причина: {reason}."></div>
+            <div class="tl-btns"><button class="btn ghost" type="button" id="tlPunSave">💾 Зберегти текст</button></div>
+          </div>
+          <div class="tl-sec" id="tlShareSec"><div class="tl-h">🤝 Чорний список партнерів <span class="sub" id="tlShareSub"></span></div>
+            <div class="hint" id="tlShareHint"></div>
+            <div class="row-switch" id="tlShareAutoRow" hidden><div class="t"><b>Банити одразу</b><span>Щойно такий глядач напише в чат (від імені стрімера)</span></div><label class="switch"><input type="checkbox" id="tlShareAuto"><span></span></label></div>
+            <div class="tl-share" id="tlShare"></div>
           </div>
           <div class="tl-sec"><div class="tl-h">⚖️ Причини покарань <span class="sub">через кому · у картці глядача вибираєш одну, і вона йде в Twitch</span></div>
             <textarea class="input" id="tlReasons" rows="2"></textarea>
@@ -988,6 +1033,23 @@
           <div class="tg-row"><input class="input" id="anTmdb" data-secret="nocopy" autocomplete="off" spellcheck="false" placeholder="ключ API або Read Access Token"><button class="btn ghost" type="button" id="anTmdbSave">💾 Зберегти</button></div></details>
       </div>
 
+      <div class="glass card" id="discordBox" data-group="tg">
+        <div class="card-title">🎮 Discord <span class="sub">через вебхук каналу</span></div>
+        <div class="hint" style="margin:0 0 12px">У Discord: налаштування каналу → Інтеграції → Вебхуки → «Новий вебхук» → «Копіювати URL вебхука». Встав його сюди — і Mod Drop писатиме в цей канал.</div>
+        <div class="copyline"><input class="input" id="dcHook" placeholder="https://discord.com/api/webhooks/…" autocomplete="off" data-secret><button class="btn primary" type="button" id="dcSave">🔗 Підключити</button></div>
+        <div class="hint" id="dcSt"></div>
+        <div id="dcOpts" hidden>
+          <div class="row-switch"><div class="t"><b>📣 Анонс стріму</b><span>Коли стрім почався — картка з назвою, грою й превʼю; після стріму вона оновиться</span></div><label class="switch"><input type="checkbox" id="dcAnn"><span></span></label></div>
+          <label class="lbl">Текст над карткою (необовʼязково): <code>{title}</code>, <code>{game}</code>, <code>{link}</code></label>
+          <input class="input" id="dcText" maxlength="500" placeholder="Заходьте! 🌻">
+          <div class="row-switch"><div class="t"><b>🗄 Щоденна резервна копія</b><span>Зашифрований файл, як у Telegram (до 10 МБ)</span></div><label class="switch"><input type="checkbox" id="dcBak"><span></span></label></div>
+          <div class="row-switch"><div class="t"><b>🚨 Тривоги модерів</b><span>Рейд, хвиля спаму, обхід бану, AutoMod, чужий вхід в оверлей</span></div><label class="switch"><input type="checkbox" id="dcAlarm"><span></span></label></div>
+          <div class="row-switch"><div class="t"><b>💬 Чат модерів</b><span>Копія повідомлень (зашифровані не копіюються)</span></div><label class="switch"><input type="checkbox" id="dcChat"><span></span></label></div>
+          <div class="btns"><button class="btn ghost" type="button" id="dcTest">🧪 Перевірити</button><button class="btn ghost" type="button" id="dcBakNow">🗄 Копію зараз</button></div>
+        </div>
+        <div class="btns"><button class="btn ghost" type="button" id="dcOff" hidden>Відключити</button></div>
+      </div>
+
       <div class="glass card" id="coopBox" data-group="coop">
         <div class="card-title">🤝 Спільний стрім <span class="sub">дропи на два стріми одразу</span></div>
         <div class="hint" style="margin:0 0 12px">Граєш разом з іншим стрімером, у якого теж Mod Drop? З'єднайте програми, і модери будь-кого з вас зможуть кидати дроп одразу на обидва стріми: під кнопкою «Показати на стрімі» з'явиться галочка «🤝 Також на стрім партнера». Кожен стрімер може будь-коли перестати приймати дропи партнера або завершити спільний стрім. Максимум 3 партнери.</div>
@@ -1076,6 +1138,23 @@
         <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="gcOwnSave">💾 Зберегти ігри</button></div>
         <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">🏆 Знавці ігор<span style="flex:1"></span><button class="btn ghost" type="button" id="gcReset" style="padding:6px 10px;font-size:12px">Обнулити</button></div>
         <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Вгадав</th></tr></thead><tbody id="gcTop"></tbody></table>
+      </div>
+
+      <div class="glass card" id="quizCfgBox" data-group="duels">
+        <div class="card-title">❓ Вікторина <span class="sub">і «Хто це сказав?»</span></div>
+        <div class="hint" style="margin:0 0 12px">На екрані питання з 4 варіантами, глядачі відповідають у чаті цифрою 1–4 (зараховується перша відповідь). У «Хто це сказав?» питанням стає справжнє повідомлення з чату за останні 45 хв, а варіанти — ніки. Кожен, хто відповів правильно, отримує насінинки.</div>
+        <div class="row-switch"><div class="t"><b>Увімкнути вікторину</b><span>Кнопка «❓ Вікторина» у модерів і команди <code>!вікторина</code>, <code>!хтосказав</code></span></div><label class="switch"><input type="checkbox" id="qcOn"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>⏱ Час на відповідь</b></div><select class="input" id="qcSec" style="width:auto"><option value="15">15 с</option><option value="20">20 с</option><option value="25">25 с</option><option value="30">30 с</option><option value="45">45 с</option><option value="60">1 хв</option></select></div>
+        <div class="row-switch"><div class="t"><b>🗨 «Хто це сказав?»</b><span>Цитата з чату (без посилань, згадок і команд). Автор не може відповідати сам</span></div><label class="switch"><input type="checkbox" id="qcWho"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>💬 Писати в чат</b><span>Старт і результат (потрібен доступ до чату, як для дуелей)</span></div><label class="switch"><input type="checkbox" id="qcChat"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🎲 Запуск з чату</b><span>Хто може написати <code>!вікторина</code></span></div><select class="input" id="qcStart" style="width:auto"><option value="all">усі глядачі</option><option value="mods">лише модери</option><option value="off">ніхто</option></select></div>
+        <div class="row-switch"><div class="t"><b>⏳ Пауза між питаннями</b><span>Для глядачів (модерам не діє)</span></div><select class="input" id="qcGap" style="width:auto"><option value="0">без паузи</option><option value="1">1 хв</option><option value="2">2 хв</option><option value="5">5 хв</option><option value="10">10 хв</option></select></div>
+        <div class="section-h" style="margin-top:14px">Свої питання</div>
+        <div class="hint" style="margin:0 0 6px"><span id="qcCount"></span>. Кожне питання з нового рядка: <code>Питання? | правильна | хибна | хибна</code> — варіанти програма перемішає сама</div>
+        <textarea class="input" id="qcText" rows="4" placeholder="Як звали першого боса в Elden Ring? | Margit | Godrick | Rennala | Radahn"></textarea>
+        <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="qcSave">💾 Зберегти питання</button></div>
+        <div class="section-h" style="margin-top:14px;display:flex;align-items:center;gap:8px">🏆 Знавці<span style="flex:1"></span><button class="btn ghost" type="button" id="qcReset" style="padding:6px 10px;font-size:12px">Обнулити</button></div>
+        <table class="duel-top"><thead><tr><th></th><th>Глядач</th><th>Правильно</th></tr></thead><tbody id="qcTop"></tbody></table>
       </div>
 
       <div class="glass card" id="seedCfgBox" data-group="duels">
@@ -1208,6 +1287,15 @@
         <div class="btns"><button class="btn danger" type="button" id="secKillAll">🚫 Вийти скрізь</button><span class="dim">Усі входи стрімера (і цей теж) перестануть діяти. Модерів не зачепить.</span></div>
       </div>
 
+      <div class="glass card sec" id="secWatch" data-group="sec">
+        <div class="card-title">🚨 Сигналізація й неактивні модери</div>
+        <div class="row-switch"><div class="t"><b>🚨 Сигналізація на посилання оверлею</b><span>Якщо посилання для OBS чи вікна «Тільки для тебе» відкриють не з цього ПК — тривога в панелі, на телефон і в Telegram</span></div><label class="switch"><input type="checkbox" id="secOvWatch"><span></span></label></div>
+        <ul class="sec-list" id="secOvList"></ul>
+        <div class="btns"><button class="btn" type="button" id="secRegen">🔄 Нове посилання оверлею</button><button class="btn ghost" type="button" id="secOvForget">Забути всі</button></div>
+        <div class="row-switch" style="margin-top:12px"><div class="t"><b>💤 Призупиняти неактивних модерів</b><span>Хто не заходив у панель стільки днів, утрачає доступ, доки ти не повернеш (кнопка тут і в списку модерів)</span></div><select class="input" id="secSleep" style="width:auto"></select></div>
+        <ul class="sec-list" id="secSleepList"></ul>
+      </div>
+
       <div class="glass card sec" id="secE2e" data-group="sec">
         <div class="card-title">🔒 Шифрування чату модерів <span class="sub" id="secE2eSub"></span></div>
         <div class="hint" style="margin:0 0 12px">Повідомлення шифруються прямо в браузері, а на ПК зберігається лише шифр. Прочитати чат можна тільки з <b>ключем модерів</b>, а він є лише в браузерах модерів і в тебе. Скріни, повтори й системні повідомлення програми лишаються як були: їх захищає шифрування файлів нижче.</div>
@@ -1279,5 +1367,6 @@
 <script src="/assets/buddies.js"></script>
 <script src="/assets/i18n-en.js"></script>
 <script src="/assets/panel.js?v={{v}}"></script>
+<script src="/assets/thanks.js"></script>
 </body>
 </html>

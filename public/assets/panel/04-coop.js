@@ -46,6 +46,11 @@
       row.querySelector('.t span').textContent = (p.ok ? tr('на зв\'язку') : (p.error || tr('немає зв\'язку'))) + ' · ' + tr('з') + ' ' + new Date(p.since).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' · ' + (p.accept ? tr('їхні дропи приймаються') : tr('їхні дропи зараз не приймаються'));
       const cb = row.querySelector('input'); cb.checked = p.accept; row.querySelector('label').title = tr('Приймати дропи від модерів партнера');
       cb.onchange = () => api('/api/coop/peer', { json: { id: p.id, accept: cb.checked } }).catch(e => toast(e.message, true));
+      const sw = document.createElement('label'); sw.className = 'switch'; sw.title = tr('Ділитися банами: глядачів, яких забанив один, підсвічуватиме в чаті іншого (обидва мають увімкнути)');
+      sw.innerHTML = '<input type="checkbox"><span></span>'; const bc = sw.querySelector('input'); bc.checked = !!p.bans;
+      bc.onchange = () => api('/api/coop/peer', { json: { id: p.id, bans: bc.checked } }).then(() => toast(bc.checked ? '🤝 ' + tr('Ділимося банами з') + ' ' + p.name : tr('Бани більше не передаються'))).catch(e => toast(e.message, true));
+      const bl = document.createElement('span'); bl.className = 'dim'; bl.textContent = '⛔'; bl.title = sw.title;
+      row.querySelector('label.switch').after(bl, sw);
       row.querySelector('button').onclick = () => confirm(tr('Завершити спільний стрім з') + ' ' + p.name + '?') && api('/api/coop/peer', { json: { id: p.id, leave: true } }).then(() => toast(tr('Спільний стрім завершено'))).catch(e => toast(e.message, true));
       box.appendChild(row);
     }

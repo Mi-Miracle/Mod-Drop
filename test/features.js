@@ -202,6 +202,130 @@ function live(url, headers = {}) {
   // ═════ 📑 розділи YouTube ═════
   check(Array.isArray((await (await mod.get('/api/streams')).json()).list), 'розділи для YouTube доступні модерам');
 
+  // ═════════ v3.34 ═════════
+  const CALLS = path.join(os.tmpdir(), 'md-test-calls.log'); try { fs.writeFileSync(CALLS, ''); } catch {}
+  const calls = () => { try { return fs.readFileSync(CALLS, 'utf8'); } catch { return ''; } };
+  // 💛 подяка на всіх сторінках, крім оверлею
+  {
+    const html = await (await st.get('/')).text(), setupHtml = await (await fetch(BASE + '/setup')).text(), ovl = await (await fetch(BASE + '/overlay')).text();
+    check(html.includes('/assets/thanks.js') && setupHtml.includes('/assets/thanks.js') && !ovl.includes('thanks.js'), '💛 кнопка подяки на панелі й налаштуваннях, але не на стрімі');
+    const r = await st.get('/'); check(/frame-src[^;]*donatello\.to/.test(r.headers.get('content-security-policy') || ''), 'CSP дозволяє віджет Donatello');
+  }
+  // ❓ вікторина
+  {
+    await st.post('/api/quiz/settings', { enabled: true, chat: false, seconds: 15 });
+    const r = await (await mod.post('/api/quiz/start', { q: 'Найвища гора України?', a: ['Говерла', 'Петрос', 'Піп Іван'] })).json();
+    const L = r.quiz && r.quiz.live;
+    check(L && L.opts.length === 3 && L.opts[L.ok] === 'Говерла', 'вікторина: питання з перемішаними варіантами', JSON.stringify(r).slice(0, 200));
+    const qs = await ov.wait('quizstart', 3000);
+    check(qs && qs.q && !('ok' in qs), 'на оверлеї питання, але без правильної відповіді');
+    const wrong = (L.ok + 1) % 3;
+    say('quizfan', String(L.ok + 1)); say('quizfan', String(wrong + 1)); say('slowpoke', String(wrong + 1)); say('chatty', 'просто балачка');
+    await sleep(1200);
+    check(((await ov.wait('quizcount', 2000)) || {}).n === 2, 'зараховано 2 відповіді (друга від того самого — ні, балачка — ні)');
+    check((await mod.post('/api/quiz/start', {})).status === 400, 'другий раунд поверх першого не запускається');
+    const end = await ov.wait('quizend', 17000);
+    check(end && end.right === 1 && end.n === 2 && end.fastest.name === 'quizfan' && end.counts[L.ok] === 1, 'результат: 1 з 2 вгадав, найшвидший — quizfan', JSON.stringify(end));
+    await sleep(300);
+    const s = await (await st.get('/api/state')).json();
+    check((s.seeds.top.find(x => x.login === 'quizfan') || {}).n === 10 && s.quiz.top[0].login === 'quizfan', 'правильна відповідь: +10 насінинок і таблиця знавців');
+    // 🗨 «Хто це сказав?»
+    for (const [l, t] of [['alpha_v', 'сьогодні гра просто вогонь, дякую'], ['beta_v', 'а коли буде наступний бос?'], ['gamma_v', 'я вчора теж це проходив годину'], ['delta_v', 'музика на фоні дуже класна']]) say(l, t);
+    await sleep(800);
+    const w = await (await mod.post('/api/quiz/start', { who: true })).json();
+    const W = w.quiz && w.quiz.live;
+    check(W && W.kind === 'who' && W.quote.length >= 15 && W.opts.length === 4, '«Хто це сказав?»: цитата з чату й 4 ніки', JSON.stringify(w).slice(0, 220));
+    await mod.post('/api/quiz/stop', {});
+    check(!!(await ov.wait('quizend', 2000, d => d.stopped)), 'зупинка ховає питання з екрана');
+  }
+  // 🌊 хвиля спаму
+  {
+    for (let i = 0; i < 5; i++) say('spam_bot' + i, 'Дешеві фоловери тут: bestfollows точка ком, поспішай!!!');
+    say('legit_sub', 'Дешеві фоловери тут: bestfollows точка ком, поспішай!!!', 'subscriber/12');
+    await sleep(800);
+    const t = await (await st.get('/api/tchat')).json();
+    const wv = (t.waves || [])[0];
+    check(wv && wv.n === 5 && !wv.logins.includes('legit_sub'), '🌊 хвиля: 5 акаунтів в одному рядку (підписника не чіпає)', JSON.stringify(t.waves || []).slice(0, 200));
+    const ig = await (await st.post('/api/tchat/wave', { id: wv && wv.id, action: 'ignore' })).json();
+    check(ig.ok && !((await (await st.get('/api/tchat')).json()).waves || []).length, '«Це не спам» прибирає хвилю');
+  }
+  // 🚨 сигналізація посилання оверлею
+  {
+    const leak = await fetch(`${BASE}/overlay/events?key=${KEY}`, { headers: { 'X-Forwarded-For': '198.51.100.77', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120' } }); leak.body && leak.body.cancel();
+    const al = await pl.wait('secalert', 4000, d => d.regen);
+    check(al && /не з твого ПК/.test(al.text), '🚨 чужий вхід в оверлей — тривога стрімеру', JSON.stringify(al));
+    const sec = await (await st.get('/api/sec')).json();
+    check(sec.ovSeen.some(e => e.ip === '198.51.100.77'), 'адреса є в списку «хто відкривав»');
+    const again = await fetch(`${BASE}/overlay/events?key=${KEY}`, { headers: { 'X-Forwarded-For': '198.51.100.77', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/120' } }); again.body && again.body.cancel();
+    await sleep(800);
+    check(pl.evs.filter(v => v.e === 'secalert' && v.d.regen).length === 1, 'той самий пристрій вдруге — без повторної тривоги');
+    check((await st.post('/api/sec/settings', { ovForget: 'all', sleepDays: 30 })).ok && (await (await st.get('/api/sec')).json()).sleepDays === 30, 'налаштування сигналізації й сплячих модерів зберігаються');
+  }
+  // 📱 пристрої модера
+  {
+    const m2 = client(); await m2.get('/auth/dev?login=dev_mod');
+    check((await m2.get('/api/state')).ok, 'модер увійшов');
+    const ml = await pl.wait('mods', 4000, d => d.mods.some(x => x.login === 'dev_mod' && x.devs && x.devs.length));
+    const dv = ml && ml.mods.find(x => x.login === 'dev_mod').devs[0];
+    check(dv && dv.id && dv.ua, 'стрімер бачить пристрій модера', JSON.stringify(dv || {}));
+    check((await (await st.post('/api/mods/dev_mod/devices', { action: 'out', id: dv && dv.id })).json()).ok, 'вийти з пристрою');
+    check((await m2.get('/api/state')).status === 401, 'вилогінений пристрій більше не пускає');
+    const back = await m2.get('/auth/dev?login=dev_mod');
+    check(/вилогінив/.test(decodeURIComponent(back.headers.get('location') || '')), 'знову увійти з нього не можна', back.headers.get('location'));
+    await st.post('/api/mods/dev_mod/devices', { action: 'unrevoke' });
+    await m2.get('/auth/dev?login=dev_mod');
+    check((await m2.get('/api/state')).ok, 'після «Дозволити» вхід знову працює');
+  }
+  // 📒 шпаргалка й ⏰ нагадування
+  {
+    const pv = live('/private/events?key=' + KEY);
+    await pv.wait('feed', 4000);
+    await mod.post('/api/cheat', { game: '', text: 'Бос 3: бити у спину' });
+    const ch = await pv.wait('cheat', 3000, d => d.text);
+    check(ch && /у спину/.test(ch.text) && ch.by === 'test_mod', '📒 шпаргалка модерів — у вікні «Тільки для тебе»', JSON.stringify(ch));
+    const r = await (await mod.post('/api/reminders', { text: 'Попий води', mins: 30, every: 60 })).json();
+    check(r.ok && r.list.length === 1 && r.list[0].every === 60, '⏰ нагадування додано');
+    const t = await (await mod.post('/api/reminders', { text: 'Розіграш', time: '21:00' })).json();
+    const at = new Date(t.list.find(x => x.text === 'Розіграш').at);
+    check(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit', hour12: false }).format(at) === '21:00' && at > Date.now(), '«о 21:00» рахується за Києвом');
+    const m3 = client(); await m3.get('/auth/dev?login=other_mod');
+    check((await m3.post('/api/reminders', { del: r.list[0].id })).status === 403, 'чуже нагадування інший модер не прибере');
+    check((await (await st.post('/api/reminders', { del: r.list[0].id })).json()).list.length === 1, 'стрімер може прибрати будь-яке');
+    pv.ws.close();
+  }
+  // 🎮 Discord
+  {
+    check((await st.post('/api/discord', { hook: 'https://example.com/hook' })).status === 400, 'не-Discord посилання не приймається');
+    const H = 'https://discord.com/api/webhooks/123456789012/abcdefghijklmnopqrstuvwxyzABCDEF';
+    const r = await (await st.post('/api/discord', { hook: H, modchat: true, alarms: true })).json();
+    check(r.ok && r.discord.on && !JSON.stringify(r).includes('abcdefghijklmnop'), '🎮 Discord підключено, вебхук у відповідь не віддається');
+    const s = await (await mod.get('/api/state')).json();
+    check(!JSON.stringify(s).includes('abcdefghijklmnop'), 'модери не бачать вебхук');
+    await mod.post('/api/modchat', { text: 'привіт у діскорд' }); await sleep(500);
+    check(/DISCORD POST привіт у діскорд test_mod/.test(calls()), 'чат модерів дублюється в Discord');
+    await st.post('/api/discord', { backupNow: true }); await sleep(300);
+    check(/DISCORD file ModDrop-backup-/.test(calls()), 'резервна копія йде в Discord файлом');
+    const bad = await st.post('/api/discord', { hook: 'https://discord.com/api/webhooks/000000000000/abcdefghijklmnopqrstuvwxyzABCDEF' });
+    check(bad.status === 400 && /видалено/.test((await bad.json()).error), 'видалений вебхук — зрозуміла помилка');
+  }
+  // 🧩 свій вигляд панелі
+  {
+    await mod.post('/api/me/layout', { layout: { qb: { order: ['clipBtn', 'panicBtn'], hide: ['rpBtn', '<script>'] }, tabs: { order: [], hide: ['article'] } } });
+    const me = await (await mod.get('/api/me')).json();
+    check(me.layout && me.layout.qb.order[0] === 'clipBtn' && me.layout.qb.hide.includes('rpBtn') && !me.layout.qb.hide.some(x => /</.test(x)) && me.layout.tabs.hide[0] === 'article', '🧩 вигляд панелі модера зберігається (і чиститься)');
+    const sme = await (await st.get('/api/me')).json();
+    check(!sme.layout, 'у стрімера свій, окремий вигляд');
+  }
+  // 💬 пояснення покарання, 🤝 чорний список (налаштування)
+  {
+    check((await mod.post('/api/tchat/punish', { on: true })).status === 403, 'пояснення покарання вмикає лише стрімер / супер-модер');
+    const r = await (await st.post('/api/tchat/punish', { on: true, how: 'chat', tpl: 'Тобі {act}: {reason}' })).json();
+    check(r.ok && r.punish.on && r.punish.how === 'chat', '💬 пояснення покарання увімкнено');
+    const t = await (await mod.get('/api/tchat')).json();
+    check(Array.isArray(t.sharedBans) && t.punish && t.punish.tpl === 'Тобі {act}: {reason}', 'чат отримує чорний список партнерів і налаштування');
+    check((await fetch(BASE + '/coop/bans', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Coop-Token': 'x'.repeat(30) }, body: '{"bans":[{"login":"evil"}]}' })).status === 401, '🤝 чужий бан-лист без ключа партнера не приймається');
+  }
+
   // ═════ 💛 Monobank ═════
   {
     const c = await (await st.post('/api/mono/connect', { token: 'uTestTokenAbcdef1234567890xyz' })).json();

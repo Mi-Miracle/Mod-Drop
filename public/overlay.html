@@ -27,6 +27,7 @@
 <script src="/assets/pet.js"></script>
 <script src="/assets/croc.js"></script>
 <script src="/assets/guess.js"></script>
+<script src="/assets/quiz.js"></script>
 <script>
 (() => {
   const qs = new URLSearchParams(location.search);
@@ -55,6 +56,7 @@
   let mascotCfg = { enabled: false };
   // 🐣 тамагочі: шкали поруч із маскотом
   const guessG = MDGuess.create(document.getElementById('drawRoot'));
+  const quizQ = MDQuiz.create(document.getElementById('drawRoot'));
   const croc = MDCroc.create(document.getElementById('drawRoot'), { mascot: () => (mascotCfg.enabled ? mascot : null), cfg: () => mascotCfg });
   const pet = MDPet.create(document.getElementById('drawRoot'), { mascot: () => (mascotCfg.enabled ? mascot : null) });
   // 🎉 фоловери, підписки, рейди, бітси — тематичні анімації; маскот теж радіє
@@ -167,12 +169,16 @@
       es.addEventListener('guesshint', e => guessG.hint(JSON.parse(e.data)));
       es.addEventListener('guessend', e => guessG.end(JSON.parse(e.data), () => { if (mascotCfg.enabled) mascot.react('cheer', 2500); }));
       es.addEventListener('fx', e => MDGuess.fx(JSON.parse(e.data)));
+      // ❓ вікторина і «Хто це сказав?»
+      es.addEventListener('quizstart', e => quizQ.start(JSON.parse(e.data)));
+      es.addEventListener('quizcount', e => quizQ.count(JSON.parse(e.data)));
+      es.addEventListener('quizend', e => quizQ.end(JSON.parse(e.data), () => { if (mascotCfg.enabled) mascot.react('cheer', 2500); }));
       es.addEventListener('monobar', e => MDGuess.monoBar(JSON.parse(e.data)));
       // 🐣 тамагочі
       es.addEventListener('pet', e => pet.set(JSON.parse(e.data)));
       es.addEventListener('petevent', e => pet.event(JSON.parse(e.data)));
     }
-    if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); MDDuel.stop(); MDWords.hide(); croc.hide(); guessG.hide(); pet.hide(); } });
+    if (!REH) es.addEventListener('panic', e => { if (JSON.parse(e.data).on) { hide(); draw.clear(); MDDuel.stop(); MDWords.hide(); croc.hide(); guessG.hide(); quizQ.hide(); pet.hide(); } });
     es.addEventListener('drawremove', e => draw.remove(JSON.parse(e.data).id));
     es.addEventListener('drawclear', e => draw.clear(JSON.parse(e.data).login));
     es.addEventListener('drawsync', e => {

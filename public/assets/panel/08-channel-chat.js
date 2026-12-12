@@ -55,6 +55,7 @@
     if (bd) { const b = document.createElement('span'); b.className = 'tcm-bd'; b.textContent = bd; body.appendChild(b); }
     const n = document.createElement('b'); n.className = 'tcm-n'; n.textContent = m.name; n.title = tr('Картка глядача'); n.style.color = tcNickColor(m.color, m.login); body.appendChild(n);
     if (m.evade) body.appendChild(tcEvadeBadge(m.evade));
+    if (m.shared) body.appendChild(tcSharedBadge(m.shared));
     const nt = TC.notes[m.login];
     if (nt) { const i = document.createElement('span'); i.className = 'tcm-note'; i.textContent = '📝'; i.title = nt.text + ' — ' + nt.by; body.appendChild(i); }
     row.dataset.text = (m.text || '').toLowerCase();
@@ -188,6 +189,7 @@
   function tcEvadeBadge(like) { const i = document.createElement('span'); i.className = 'tcm-evade'; i.textContent = '🕵️ ≈ @' + like; i.title = tr('Нік дуже схожий на забаненого — можливо, обхід бану'); return i; }
   function onTchat(d) {
     if (!TC.loaded) return;
+    tcExtraEvent(d);
     if (d.evade) { const r = $('tcList').querySelector(`.tcm[data-id="${CSS.escape(d.evade.id)}"]`); if (r && !r.querySelector('.tcm-evade')) { r.classList.add('flag'); const n = r.querySelector('.tcm-n'); if (n) n.after(tcEvadeBadge(d.evade.like)); } }
     if (d.clear) $$('#tcList .tcm').forEach(r => r.classList.add('del'));
     if (d.del) { const r = $('tcList').querySelector(`.tcm[data-id="${CSS.escape(d.del)}"]`); if (r) r.classList.add('del'); }
@@ -214,7 +216,7 @@
       TC.loaded = true; TC.me = r.me; TC.room = r.room || {}; TC.shield = r.shield;
       TC.notes = r.notes || {}; TC.quick = r.quick || []; TC.flags = r.flags || [];
       TC.reasons = r.reasons || []; TC.poll = r.poll; TC.pollTpl = r.pollTemplates || []; TC.canPoll = !!r.canPoll;
-      $('tlReasons').value = TC.reasons.join(', '); tcDrawPoll();
+      $('tlReasons').value = TC.reasons.join(', '); tcDrawPoll(); tcExtraLoad(r);
       tcDrawQuick(); $('tlQuick').value = TC.quick.join('\n'); $('tlFlags').value = TC.flags.join(', ');
       $('tlLog').innerHTML = ''; for (const e of (r.log || [])) tcLogAdd(e);
       const l = $('tcList'); l.innerHTML = '';
