@@ -575,6 +575,7 @@
   function svFull(on = !$('streamView').classList.contains('sv-full')) {
     const v = $('streamView');
     if (on === v.classList.contains('sv-full')) return;
+    if (on && PIP.on) pipOff();
     v.classList.toggle('sv-full', on); document.body.classList.toggle('sv-fullbody', on);
     $('svFull').textContent = on ? '✕' : '⛶'; $('svFull').title = tr(on ? 'Вийти з повноекранного режиму (Esc)' : 'Стрім на весь екран разом із чатом (Esc — вийти)');
     const t = $('toast');

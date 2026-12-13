@@ -585,6 +585,16 @@ function live(url, headers = {}) {
     check(/SAY 123 💬 #1: «Я не помру від цього боса»/.test(said()), '!цитата 1 — бот пише цитату');
     say('test_mod', '!цитата знайти друга', 'moderator/1'); await sleep(600);
     check(/«Друга цитата»/.test(said()), '!цитата знайти');
+    // 📋 вбудовані команди: у списку всі, кожну можна вимкнути
+    const bi = (await (await st.get('/api/state')).json()).bot.builtin;
+    check(bi.length >= 25 && bi.some(b => b.k === 'pet' && b.names.includes('обійми')) && bi.some(b => b.k === 'drop'), '📋 усі вбудовані команди в списку');
+    await st.post('/api/bot', { builtin: { k: 'quote', on: false } });
+    const sb = (said().match(/SAY/g) || []).length;
+    say('test_mod', '!цитата 1', 'moderator/1'); await sleep(600);
+    check((said().match(/SAY/g) || []).length === sb && !(await (await st.get('/api/state')).json()).bot.builtin.find(b => b.k === 'quote').on, 'вимкнена вбудована команда мовчить');
+    await st.post('/api/bot', { builtin: { k: 'quote', on: true } });
+    say('test_mod', '!команди', 'moderator/1'); await sleep(600);
+    check(/SAY 123 🤖 Команди: .*!цитата/.test(said()), '!команди показує й вбудовані', said().split('\n').filter(l => l.includes('Команди:')).pop());
 
     // 🎉 події й 🌻 нарахування
     await st.post('/dev/live', { live: true, viewers: 17, game: 'Hades' });

@@ -93,11 +93,11 @@
       script: "// раз на добу (пауза для глядача — 86400 с)\nconst n = random(10, 30);\nseeds.add(user.login, n);\nstore.days = store.days || {};\nstore.days[user.login] = (store.days[user.login] || 0) + 1;\nreturn `🎁 ${user.name} отримує ${n} 🌻! Днів поспіль бонус узято: ${store.days[user.login]}`;" }] },
     { ico: '💀', t: 'Лічильник смертей', c: [
       { name: 'смерті', aliases: ['deaths'], desc: 'скільки разів помер стрімер', text: '💀 Смертей: {counter:смерті}', cd: 5 },
-      { name: 'смерть', aliases: ['d+'], desc: '+1 смерть (модери)', text: '💀 Ще одна! Смертей уже {counter:смерті+1}', who: 'mods', cd: 2 },
+      { name: 'смерть', aliases: ['death'], desc: '+1 смерть (модери)', text: '💀 Ще одна! Смертей уже {counter:смерті+1}', who: 'mods', cd: 2 },
       { name: 'смертіскинути', desc: 'обнулити смерті (модери)', text: '♻️ Лічильник смертей обнулено ({counter:смерті=0})', who: 'mods', cd: 0 }] },
     { ico: '🏆', t: 'Лічильник перемог', c: [
       { name: 'перемоги', aliases: ['wins'], desc: 'перемоги за стрім', text: '🏆 Перемог: {counter:перемоги}', cd: 5 },
-      { name: 'перемога', aliases: ['w+'], desc: '+1 перемога (модери)', text: '🏆 Є! Перемог уже {counter:перемоги+1}', who: 'mods', cd: 2 }] },
+      { name: 'перемога', aliases: ['win'], desc: '+1 перемога (модери)', text: '🏆 Є! Перемог уже {counter:перемоги+1}', who: 'mods', cd: 2 }] },
     { ico: '💬', t: 'Discord', c: [{ name: 'дс', aliases: ['discord', 'діскорд'], desc: 'посилання на Discord', text: '💬 Наш Discord: https://discord.gg/… — заходь!', cd: 15 }] },
     { ico: '📅', t: 'Розклад', c: [{ name: 'розклад', aliases: ['schedule'], desc: 'коли стріми', text: '📅 Стріми: пн, ср, пт о 19:00 за Києвом', cd: 15 }] },
     { ico: '🖥', t: 'ПК', c: [{ name: 'пк', aliases: ['pc', 'залізо'], desc: 'на чому граю', text: '🖥 Процесор: … · Відеокарта: … · Пам\'ять: …', cd: 15 }] },
@@ -112,7 +112,7 @@
     { ico: '🕐', t: 'Час у стрімера', c: [{ name: 'час', aliases: ['time'], desc: 'котра година в стрімера', text: '🕐 У стрімера зараз {time}, {weekday}', cd: 10 }] },
     { ico: '⏱', t: 'Аптайм', c: [{ name: 'аптайм', aliases: ['uptime'], desc: 'скільки йде стрім', text: '⏱ Стрім іде {uptime}. Глядачів: {viewers}', cd: 10 }] },
     { ico: '💛', t: 'Донат', c: [{ name: 'донат', aliases: ['donate'], desc: 'як підтримати', text: '💛 Підтримати стрім: https://send.monobank.ua/jar/… — дякую!', cd: 30 }] },
-    { ico: '📊', t: 'Моя статистика', c: [{ name: 'я', aliases: ['me', 'стата'], desc: 'твоя статистика', text: '📊 {user}: повідомлень за стрім {msgs}, насінинок {seeds} (місце {rank})', cd: 3, ucd: 30 }] },
+    { ico: '📊', t: 'Моя статистика', c: [{ name: 'профіль', aliases: ['profile'], desc: 'твоя статистика', text: '📊 {user}: повідомлень за стрім {msgs}, насінинок {seeds} (місце {rank})', cd: 3, ucd: 30 }] },
   ];
   function drawTpl() {
     const g = $('tplGrid'); if (!g || g.children.length) return;
@@ -274,6 +274,7 @@
 
   function initBot2() {
     if (!$('cmdBox')) return;
+    $('biFind').oninput = () => drawBuiltin(lastBot || {});
     $('tplOpen').onclick = () => { drawTpl(); $('tplBox').hidden = !$('tplBox').hidden; };
     if (canScript()) { $('scrOpen').hidden = false; $('scrOpen').onclick = () => api('/api/bot/scripts-open', { json: {} }).then(r => toast('📂 ' + r.dir)).catch(e => toast(e.message, true)); }
     $('evSave').onclick = () => {
@@ -295,7 +296,33 @@
     { const g = document.querySelector('#mTabs [data-g="bot"]'); if (g) g.addEventListener('click', () => setTimeout(() => loadBotLog(true), 50)); }
     $('blClear').onclick = () => confirm(tr('Очистити журнал бота? Підсумки команд лишаться')) && api('/api/bot/log/clear', { json: {} }).then(d => { blData = d; renderLog(); }).catch(e => toast(e.message, true));
   }
+  // 📋 вбудовані команди в загальному списку
+  const BI_WHO = { all: 'усі', mods: 'модери' };
+  let lastBot = null;
+  function drawBuiltin(B) {
+    const box = $('biList'); if (!box || !B.builtin) return;
+    const f = ($('biFind').value || '').toLowerCase().replace(/^!/, '').trim();
+    const L = B.builtin.filter(b => !f || b.names.some(n => n.includes(f)) || tr(b.d).toLowerCase().includes(f) || b.d.toLowerCase().includes(f));
+    $('biCount').textContent = `${B.builtin.filter(b => b.on).length} / ${B.builtin.length}`;
+    const key = JSON.stringify([L.map(b => [b.k, b.on, b.live]), f]); if (box.dataset.k === key) return; box.dataset.k = key;
+    box.innerHTML = ''; let g = '';
+    for (const b of L) {
+      if (b.g !== g) { g = b.g; const h = document.createElement('div'); h.className = 'bi-g'; h.textContent = tr(g); box.appendChild(h); }
+      const r = document.createElement('div'); r.className = 'bi-row' + (b.on ? '' : ' off');
+      r.innerHTML = `<div class="bi-t"><code class="bi-n"></code><span class="bi-a dim"></span><div class="bi-d"></div><div class="bi-al dim"></div></div><span class="bi-w"></span><label class="switch" title="${tr('Увімкнено')}"><input type="checkbox"><span></span></label>`;
+      r.querySelector('.bi-n').textContent = '!' + b.names[0];
+      r.querySelector('.bi-a').textContent = b.a;
+      r.querySelector('.bi-d').textContent = tr(b.d) + (b.live ? '' : ' · ' + tr('вимкнено в налаштуваннях'));
+      r.querySelector('.bi-al').textContent = b.names.length > 1 ? tr('ще') + ': ' + b.names.slice(1).map(n => '!' + n).join(' ') : '';
+      r.querySelector('.bi-w').textContent = tr(BI_WHO[b.who] || b.who);
+      const inp = r.querySelector('input'); inp.checked = b.on;
+      inp.onchange = () => api('/api/bot', { json: { builtin: { k: b.k, on: inp.checked } } }).then(() => toast(inp.checked ? '✅ !' + b.names[0] : '⛔ !' + b.names[0] + ' — ' + tr('бот мовчатиме'))).catch(e => { inp.checked = !inp.checked; toast(e.message, true); });
+      box.appendChild(r);
+    }
+    if (!L.length) box.innerHTML = `<div class="dim" style="padding:4px 2px">${tr('Нічого не знайшов')}</div>`;
+  }
   function drawBot2(B) {
+    lastBot = B; drawBuiltin(B);
     drawAcc(B); drawCounters(B); drawEv(B); drawQuotes(B.quotes);
     if ($('botLogBox') && $('botLogBox').offsetParent) loadBotLog();
   }

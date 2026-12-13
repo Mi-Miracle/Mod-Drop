@@ -329,6 +329,7 @@
       const u = svUrls();
       $('svPlayer').src = u.player; $('svChat').dataset.src = u.chat;   // Twitch-чат вантажимо лише, коли відкриють його вкладку
       $('svFull').onclick = () => svFull();
+      initPip();
       tcInit();
       $('svPlayer').onload = () => { $('svPh').hidden = true; };
       $('svReload').onclick = () => { $('svPh').hidden = false; $('svPlayer').src = svUrls().player; };
@@ -346,7 +347,7 @@
       $('svText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
       $('svTpl').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { $('svText').value = b.dataset.t; $('svText').focus(); } };
     }
-    svTab(svChatTab); drawStreamView();
+    svTab(svChatTab); drawStreamView(); pipEnterView();
   }
   function svTab(c) {
     svChatTab = c;
@@ -362,7 +363,7 @@
     if (c !== 'mod') putChatBack();
   }
   function putChatBack() { const box = $('chatBox'); if (chatHome && box && box.parentNode === $('svModSlot')) chatHome.parentNode.insertBefore(box, chatHome); }
-  function closeStreamView() { putChatBack(); if (svInit) svFull(false); }
+  function closeStreamView() { putChatBack(); if (svInit) { svFull(false); pipLeaveView(); } }
   function drawStreamView() {
     if (view !== 'stream' || !st) return;
     const l = st.live || {};

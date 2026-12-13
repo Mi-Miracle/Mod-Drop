@@ -159,6 +159,7 @@ const DEFAULTS = () => ({
   botLog: [],             // 📜 журнал бота (останні виклики)
   botStats: {},           // 📜 підсумки команд: скільки викликали й скільки насінинок витратили
   botAcc: null,           // 🤖 окремий акаунт, від якого пише бот
+  builtinOff: [],         // 📋 вимкнені вбудовані команди
   young: null,            // 🔗 фільтр посилань від молодих акаунтів
   race: null,             // 🏁 перегони соняшників
   geo: null,              // 🗺 мапа глядачів
@@ -440,6 +441,7 @@ function sanitizeConfig(input, base) {
   c.bcLayout = cleanLayout(c.bcLayout);
   c.cmds = (Array.isArray(c.cmds) ? c.cmds : []).map(cleanCmd).filter(Boolean).slice(0, 150);
   c.botEv = cleanBotEv(c.botEv);
+  c.builtinOff = [...new Set((Array.isArray(c.builtinOff) ? c.builtinOff : []).filter(k => typeof k === 'string' && /^[a-z]{1,20}$/.test(k)))].slice(0, 60);
   c.quotes = cleanQuotes(c.quotes);
   c.counters = cleanCounters(c.counters);
   c.botLog = (Array.isArray(c.botLog) ? c.botLog : []).filter(x => x && Number(x.at)).slice(-BOTLOG_MAX).map(cleanLogRow);
@@ -3035,7 +3037,8 @@ const CHAT_LOOK = { pos: 'tr', size: 's' };   // усе з чату — у пр�
 async function onChatMessage(msg) {
   if (!cfg) return;
   if (cfg.botAcc && msg.login === cfg.botAcc.login) return;   // 🤖 акаунт бота не грає й не викликає команд
-  try { botOnMsg(msg); } catch (e) { console.warn('🤖 подія:', e.message); }   // привітання, лічильник за стрім, насінинки за повідомлення й бітси
+  try { botOnMsg(msg); } catch (e) { console.warn('🤖 подія:', e.message); }
+  if (cfg.builtinOff.length) { const bk = builtinKey(msg.text); if (bk && cfg.builtinOff.includes(bk) && !cmdFind(msg.text.trim())) return; }   // своя команда з такою ж назвою — працює   // 📋 вимкнена вбудована команда — мовчимо   // привітання, лічильник за стрім, насінинки за повідомлення й бітси
   if (onDuelChat(msg)) return;   // ⚔️ !дуель, !так, !рейтинг…
   if (onWordChat(msg)) return;   // 🔤 спроба в «Слові дня»
   if (onCrocChat(msg)) return;   // 🐊 «Крокодил»: !крокодил і відгадки
@@ -6927,6 +6930,49 @@ function cleanCmd(x) {
     uses: n(x.uses, 0, 0, 1e9), cyc: n(x.cyc, 0, 0, 1e6), store: cleanStore(x.store), err: String(x.err || '').slice(0, 200) };
 }
 // команди, які вже зайняті іграми й програмою — свою з такою назвою не створиш
+// ── 📋 Усі вбудовані команди (одне джерело для списку в панелі, довідки, !команди й заборонених назв). Кожну можна вимкнути
+const BUILTIN_CMDS = [
+  { k: 'drop', g: '📥 Дропи', w: ['drop'], a: 'посилання / текст', d: 'показати картинку, відео, аудіо чи текст на стрімі', who: 'mods' },
+  { k: 'dropskip', g: '📥 Дропи', w: ['dropskip'], d: 'прибрати те, що зараз на екрані', who: 'mods' },
+  { k: 'cmds', g: '🤖 Бот', w: ['команди', 'commands'], d: 'список команд у чаті', who: 'all' },
+  { k: 'cmd', g: '🤖 Бот', w: ['команда', 'cmd'], a: 'додати|змінити|видалити|кулдаун|хто|увімкнути|вимкнути|синонім !назва …', d: 'керувати командами з чату', who: 'mods' },
+  { k: 'quote', g: '🤖 Бот', w: ['цитата', 'quote', 'цитати', 'quotes'], a: '[N | знайти слово | додати текст | видалити N]', d: 'цитати чату', who: 'all' },
+  { k: 'seeds', g: '🌻 Насінинки', w: ['насінинки', 'насіння', 'баланс', 'seeds', 'bal'], d: 'мій баланс', who: 'all' },
+  { k: 'seedtop', g: '🌻 Насінинки', w: ['багатії', 'seedtop'], d: 'найбагатші (!топ — теж, якщо дуелі вимкнено)', who: 'all' },
+  { k: 'shop', g: '🌻 Насінинки', w: ['магазин', 'shop'], d: 'магазин нагород', who: 'all' },
+  { k: 'buy', g: '🌻 Насінинки', w: ['купити', 'buy'], a: 'N', d: 'купити нагоду з магазину', who: 'all' },
+  { k: 'roulette', g: '🎰 Казино', w: ['рулетка', 'roulette', 'рул'], a: 'сума|все', d: 'подвоїти або програти насінинки', who: 'all' },
+  { k: 'slots', g: '🎰 Казино', w: ['слоти', 'slots', 'слот'], a: 'сума', d: 'три барабани на стрімі', who: 'all' },
+  { k: 'bingo', g: '🎰 Казино', w: ['бінго', 'bingo', 'картка', 'card'], a: '[старт]', d: 'узяти картку, подивитись свою, запустити (модери)', who: 'all' },
+  { k: 'sr', g: '🎵 Музика', w: ['sr', 'замовити', 'songrequest'], a: 'назва|посилання', d: 'замовити пісню', who: 'all' },
+  { k: 'song', g: '🎵 Музика', w: ['song', 'пісня', 'щограє', 'currentsong'], d: 'що зараз грає', who: 'all' },
+  { k: 'queue', g: '🎵 Музика', w: ['черга', 'queue', 'songs'], d: 'черга пісень', who: 'all' },
+  { k: 'mysong', g: '🎵 Музика', w: ['моя', 'mysong', 'когомоя'], d: 'коли моя пісня', who: 'all' },
+  { k: 'wrongsong', g: '🎵 Музика', w: ['нете', 'wrongsong', 'відмінити'], d: 'прибрати свою пісню', who: 'all' },
+  { k: 'skip', g: '🎵 Музика', w: ['skip', 'далі', 'voteskip', 'скіп'], d: 'голос за пропуск (модер — одразу)', who: 'all' },
+  { k: 'duel', g: '⚔️ Дуелі', w: ['дуель', 'дуэль', 'duel', 'виклик', 'так', 'прийняти', 'приймаю', 'accept', 'yes', 'ок', 'ні', 'відмова', 'no', 'decline'], a: '@нік · !так · !ні', d: 'викликати на дуель, прийняти, відмовитись', who: 'all' },
+  { k: 'duelstat', g: '⚔️ Дуелі', w: ['рейтинг', 'топ', 'top', 'лідери', 'мій', 'я', 'стата', 'stats', 'дуелі', 'класи', 'duels'], d: 'рейтинг дуелей, моя статистика, класи', who: 'all' },
+  { k: 'word', g: '🎮 Ігри', w: ['слово', 'w', 'с'], a: '[слово]', d: '«Слово дня»: почати раунд / спроба', who: 'all' },
+  { k: 'croc', g: '🎮 Ігри', w: ['крокодил', 'croc', 'емодзі', 'емоджі', 'крокодили', 'croctop'], d: '«Крокодил» і його топ', who: 'all' },
+  { k: 'guess', g: '🎮 Ігри', w: ['гра', 'вгадай', 'guess', 'вгадайки', 'guesstop'], a: 'назва', d: '«Вгадай гру» і топ', who: 'all' },
+  { k: 'quiz', g: '🎮 Ігри', w: ['вікторина', 'quiz', 'хтосказав', 'хто', 'знавці', 'quiztop'], d: 'вікторина, «Хто це сказав?», таблиця знавців', who: 'all' },
+  { k: 'race', g: '🎮 Ігри', w: ['перегони', 'race', 'ставка', 'біг', 'bet'], a: '· !ставка N сума', d: 'перегони соняшників і ставка', who: 'all' },
+  { k: 'city', g: '🗺 Мапа', w: ['місто', 'city', 'звідки'], a: 'Назва', d: 'поставити точку на мапі глядачів', who: 'all' },
+  { k: 'map', g: '🗺 Мапа', w: ['мапа', 'map'], d: 'показати мапу на стрімі', who: 'mods' },
+  { k: 'pet', g: '🐣 Тамагочі', w: ['нагодувати', 'погодувати', 'годувати', 'їсти', 'feed', 'погратись', 'погратися', 'гратись', 'грати', 'пограти', 'play', 'колискова', 'спати', 'спатки', 'sleep', 'прибрати', 'прибери', 'прибирання', 'почистити', 'clean', 'погладити', 'погладь', 'обійняти', 'обійми', 'обіймашки', 'hug', 'полити', 'полий', 'водичка', 'water', 'маскот', 'соняшник', 'тамагочі', 'pet'],
+    d: 'нагодувати, погратись, колискова, прибрати, погладити, полити, стан маскота', who: 'all' },
+];
+const BUILTIN_WORDS = new Map(BUILTIN_CMDS.flatMap(b => b.w.map(w => [w, b.k])));
+const builtinKey = t => { const m = String(t || '').trim().match(/^!(\S+)/); return m ? BUILTIN_WORDS.get(m[1].toLowerCase()) || '' : ''; };
+// чи ця гра/функція взагалі ввімкнена (щоб !команди не показували те, що зараз не працює)
+function builtinLive(k) {
+  const on = x => !!(x && x.enabled);
+  const G = { drop: () => cfg.chatCommands, dropskip: () => cfg.chatCommands, quote: () => cfg.quotes.on, seeds: () => on(cfg.seeds), seedtop: () => on(cfg.seeds), shop: () => on(cfg.seeds), buy: () => on(cfg.seeds),
+    roulette: () => on(cfg.seeds), slots: () => on(cfg.seeds), bingo: () => on(cfg.seeds), sr: () => on(cfg.sr), song: () => on(cfg.sr), queue: () => on(cfg.sr), mysong: () => on(cfg.sr), wrongsong: () => on(cfg.sr), skip: () => on(cfg.sr),
+    duel: () => on(cfg.duels), duelstat: () => on(cfg.duels), word: () => on(cfg.words), croc: () => on(cfg.croc), guess: () => on(cfg.guess), quiz: () => on(cfg.quiz), race: () => on(cfg.race), city: () => on(cfg.geo), map: () => on(cfg.geo), pet: () => on(cfg.pet) }[k];
+  try { return G ? !!G() : true; } catch { return true; }
+}
+function builtinPublic() { return BUILTIN_CMDS.map(b => ({ k: b.k, g: b.g, names: b.w, a: b.a || '', d: b.d, who: b.who, on: !cfg.builtinOff.includes(b.k), live: builtinLive(b.k) })); }
 const RESERVED = new Set(['drop', 'dropskip', 'дуель', 'duel', 'так', 'ні', 'слово', 'крокодил', 'гра', 'вгадай', 'guess', 'насінинки', 'баланс', 'seeds', 'топ', 'магазин', 'купити', 'buy', 'нагодувати', 'погратись', 'колискова', 'маскот',
   'вікторина', 'quiz', 'хтосказав', 'хто', 'sr', 'пісня', 'замовити', 'song', 'щограє', 'черга', 'queue', 'моя', 'mysong', 'нете', 'wrongsong', 'далі', 'skip', 'voteskip', 'перегони', 'ставка', 'біг', 'місто', 'city', 'мапа', 'хрестики', 'команда', 'cmd',
   'команди', 'commands', 'рулетка', 'roulette', 'слоти', 'slots', 'бінго', 'bingo', 'картка', 'цитата', 'quote', 'цитати', 'quotes']);
@@ -7341,7 +7387,7 @@ function onCmdChat(msg) {
     persistSoon(); broadcastPanels(); return true;
   }
   if (/^!(?:команди|commands)\s*$/i.test(t)) {
-    if (now - (cmdUsed.get('__list') || 0) > 30000) { cmdUsed.set('__list', now); const l = cfg.cmds.filter(c => c.on && c.who !== 'owner' && (c.who !== 'mods' || isMod)).map(c => '!' + c.name); botSay(l.length ? `🤖 Команди: ${l.join(' ')}` : '🤖 Своїх команд ще немає'); }
+    if (now - (cmdUsed.get('__list') || 0) > 30000) { cmdUsed.set('__list', now); const l = cfg.cmds.filter(c => c.on && c.who !== 'owner' && (c.who !== 'mods' || isMod)).map(c => '!' + c.name); const b = BUILTIN_CMDS.filter(x => !cfg.builtinOff.includes(x.k) && (x.who !== 'mods' || isMod) && builtinLive(x.k)).map(x => '!' + x.w[0]); let out = `🤖 Команди: ${[...l, ...b].join(' ')}`; if (out.length > 480) out = out.slice(0, 478).replace(/\s\S*$/, '') + ' …'; botSay(l.length || b.length ? out : '🤖 Команд ще немає'); }
     return true;
   }
   const f = cmdFind(t); if (!f) return false;
@@ -7410,7 +7456,7 @@ setInterval(() => {
 function botPublic(user) {
   if (!cfg) return null;
   return { cmds: cfg.cmds.map(({ store, cyc, ...c }) => ({ ...c, storeSize: JSON.stringify(store).length, ...(c.file ? { fileCode: readScriptFile(c.file).slice(0, 20000), fileAt: scriptFileAt(c.file) } : {}) })), timers: cfg.timers.map(({ lastLines, ...x }) => x), canChat: duelCanChat(), young: cfg.young,
-    counters: cfg.counters, ev: cfg.botEv, evNeed: botEvNeed(), evOn: evs.status === 'on', acc: cfg.botAcc ? { ...cfg.botAcc, ok: !!(cfg.chatAuth[cfg.botAcc.login] && cfg.chatAuth[cfg.botAcc.login].scopes.includes('user:write:chat')), on: !!botLogin() } : null,
+    builtin: builtinPublic(), counters: cfg.counters, ev: cfg.botEv, evNeed: botEvNeed(), evOn: evs.status === 'on', acc: cfg.botAcc ? { ...cfg.botAcc, ok: !!(cfg.chatAuth[cfg.botAcc.login] && cfg.chatAuth[cfg.botAcc.login].scopes.includes('user:write:chat')), on: !!botLogin() } : null,
     quotes: quotesPublic(), scriptsDir: path.join(DATA_DIR, 'scripts'),
     whisper: !!(cfg.chatAuth[cfg.channel] && (cfg.chatAuth[cfg.channel].scopes || []).includes('user:manage:whispers')) };
 }
@@ -7435,6 +7481,7 @@ app.post('/api/bot', requireUser, (q, r, n) => requireSettings(q, r, n), async (
   if (b.resetStore) { const c = cfg.cmds.find(x => x.name === cleanCmdName(b.resetStore)); if (c) { c.store = {}; c.uses = 0; c.err = ''; } }
   if (b.ev && typeof b.ev === 'object') { cfg.botEv = cleanBotEv({ ...cfg.botEv, ...b.ev }); syncEventSub(); }
   if (b.counters && typeof b.counters === 'object') cfg.counters = cleanCounters(b.counters);
+  if (b.builtin && typeof b.builtin === 'object' && BUILTIN_CMDS.some(x => x.k === b.builtin.k)) { const off = new Set(cfg.builtinOff); if (b.builtin.on) off.delete(b.builtin.k); else off.add(b.builtin.k); cfg.builtinOff = [...off]; }
   persistSoon(); broadcastPanels(); res.json({ ok: true, bot: botPublic(req.user), canScript });
 });
 // 🧪 спробувати команду в панелі: відповідь бачиш тільки ти, у чат нічого не йде (скрипт працює по-справжньому, крім насінинок)

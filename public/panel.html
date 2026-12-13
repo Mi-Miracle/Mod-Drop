@@ -587,8 +587,10 @@
         <div class="glass card sv-player">
           <div class="card-title">📺 Ефір <span class="sub" id="svLive"></span>
             <button class="btn ghost icon" type="button" id="svReload" title="Перезавантажити плеєр">↻</button>
+            <button class="btn ghost icon" type="button" id="svPip" title="Картинка в картинці: стрім у маленькому віконці поверх панелі">🗗</button>
             <button class="btn ghost icon sv-fullbtn" type="button" id="svFull" title="Стрім на весь екран разом із чатом (Esc — вийти)">⛶</button></div>
           <div class="sv-frame"><iframe id="svPlayer" title="Twitch" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe><div class="sv-ph" id="svPh">Плеєр завантажується…</div></div>
+          <label class="sv-pipauto"><input type="checkbox" id="svPipAuto"> 🗗 Міні-вікно, коли гортаю вниз або йду з вкладки</label>
         </div>
         <div class="glass card sv-quick">
           <div class="card-title">⚡ Швидкий дроп <span class="sub">текст або посилання — тип визначиться сам</span></div>
@@ -1441,6 +1443,10 @@ return `💀 Смертей у ${game}: ${store[game]}`;</pre>
           <div class="tpl-grid" id="tplGrid"></div>
         </div>
         <div class="bot-list" id="cmdList"></div>
+        <div class="section-h bi-h">📋 Вбудовані команди <span class="dim" id="biCount"></span></div>
+        <div class="hint" style="margin:0 0 8px">Ці команди є в програмі завжди. Вимкни перемикачем ту, яка не потрібна, — бот на неї мовчатиме. Позначка «вимкнено в налаштуваннях» означає, що вимкнена сама гра чи функція.</div>
+        <input class="input" id="biFind" placeholder="🔎 Пошук команди" style="margin-bottom:8px">
+        <div class="bi-list" id="biList"></div>
       </div>
       <div class="glass card" id="timerBox" data-group="bot">
         <div class="card-title">⏰ Повідомлення за таймером <span class="sub">лише під час стріму</span></div>

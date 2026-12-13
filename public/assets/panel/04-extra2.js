@@ -97,7 +97,8 @@
   function drawHelp(B) {
     const tb = $('bhBuiltin') && $('bhBuiltin').querySelector('tbody'); if (!tb) return;
     drawVarsHelp();
-    if (!tb.children.length) for (const [c, d, w] of BUILTIN) { const r = tb.insertRow(); r.insertCell().innerHTML = `<code></code>`; r.cells[0].firstChild.textContent = c; r.insertCell().textContent = tr(d); r.insertCell().textContent = tr(w); }
+    const L = B.builtin || [];
+    if (tb.dataset.n !== String(L.length)) { tb.dataset.n = String(L.length); tb.innerHTML = ''; for (const b of L) { const r = tb.insertRow(); r.insertCell().innerHTML = `<code></code>`; r.cells[0].firstChild.textContent = b.names.slice(0, 4).map(n => '!' + n).join(' · ') + (b.a ? ' ' + b.a : ''); r.insertCell().textContent = tr(b.d); r.insertCell().textContent = tr(b.who === 'mods' ? 'модери' : 'усі'); } }
     const to = $('bhOwn').querySelector('tbody'); to.innerHTML = '';
     for (const c of B.cmds) { const r = to.insertRow(); r.insertCell().innerHTML = '<code></code>'; r.cells[0].firstChild.textContent = ['!' + c.name, ...c.aliases.map(a => '!' + a)].join(' · ') + (c.on ? '' : ' (вимк.)'); r.insertCell().textContent = c.desc || c.text.split('\n')[0] || (c.script ? '🧩 скрипт' : ''); r.insertCell().textContent = tr(WHO_TXT[c.who] || c.who) + (c.cost ? ` · ${c.cost} 🌻` : ''); }
     if (!B.cmds.length) to.innerHTML = `<tr><td colspan="3" class="dim">${tr('Поки немає — натисни «➕ Команда»')}</td></tr>`;
