@@ -2386,5 +2386,19 @@ window.MD_EN = {"Підключаюсь до чату Twitch…":"Connecting to 
 "Закрити міні-вікно":"Close the mini window",
 "Стрім у міні-вікні — повернути сюди":"The stream is in the mini window — bring it back here",
 "Не вдалося відкрити окреме вікно":"Couldn't open a separate window",
-"профіль":"profile"
+"профіль":"profile",
+"⚙️ Основне (прийом дропів, черга, сповіщення)":"⚙️ Main (accepting drops, queue, notifications)",
+"🌻 Маскот і голос":"🌻 Mascot & voice",
+"🌾 Сцена: поле стріму, ціль, настрій":"🌾 Scene: stream field, goal, mood",
+"✈️ Анонси з постером у Telegram":"✈️ Poster announcements in Telegram",
+"🎮 Ігри чату й насінинки":"🎮 Chat games & seeds",
+"🤖 Бот чату":"🤖 Chat bot",
+"📊 Журнал дропів":"📊 Drop log",
+"Розділи «Налаштувань дропу», які він бачить і змінює:":"“Drop settings” sections they can see and change:",
+"Розділи налаштувань (супер-модер уже має більшість):":"Settings sections (a super-mod already has most):",
+"панель модера оновиться":"the mod's panel will reload",
+"Стрімер відкрив тобі розділи налаштувань":"The streamer opened these settings sections to you",
+"🌾 змінив поле стріму":"🌾 changed the stream field",
+"📣 опублікував анонс у Telegram":"📣 posted a Telegram announcement",
+"🔑 модератор":"🔑 moderator"
 };

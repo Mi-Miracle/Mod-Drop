@@ -169,7 +169,7 @@
     cfg = await (await fetch('/api/me')).json();
     if (!cfg.ready) { $('lockedView').hidden = false; return; }
     me = cfg.user;
-    if (me) me.super = !!cfg.super;
+    if (me) { me.super = !!cfg.super || !!(cfg.sections || []).length; me.sections = cfg.super ? null : (cfg.sections || []).length ? cfg.sections : null; }   // 🔑 модер з відкритими розділами — як супер-модер, але лише в них
     const qp = new URLSearchParams(location.search);
     const err = qp.get('err'), msg = qp.get('msg');
     if (err || msg) history.replaceState(null, '', '/');

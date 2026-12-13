@@ -663,6 +663,27 @@ function live(url, headers = {}) {
     await st.post('/api/bot', { ev: { first: { on: false }, newbie: { on: false }, sub: { on: false }, bits: { on: false }, raid: { on: false }, gift: { on: false } } });
   }
 
+  // ═════ 🔑 розділи налаштувань для звичайного модера ═════
+  {
+    check((await mod.post('/api/field', { field: { enabled: true } })).status === 403, 'без розділу модер поле не вмикає');
+    check((await mod.post('/api/tg/poster-info', { info: {} })).status === 403, 'без розділу модер анонси не робить');
+    check((await mod.post('/api/bot/test', { name: 'бал', arg: 'x' })).status === 403, 'без розділу модер бота не чіпає');
+    const r = await (await st.post('/api/mods/test_mod/perms', { sections: ['scene', 'tg', 'bot', 'зайве'] })).json();
+    check(r.ok && r.sections.join() === 'scene,tg,bot', 'стрімер відкрив модеру розділи «Сцена», «Анонси», «Бот»');
+    const me = await (await mod.get('/api/me')).json();
+    check(me.sections && me.sections.includes('tg') && me.sectionsAll && me.sectionsAll.duels, 'модер бачить свої розділи');
+    const f = await mod.post('/api/field', { field: { enabled: true, size: 'l' } });
+    const sc = (await (await mod.get('/api/state')).json());
+    check(f.status === 200 && sc.scene.field.enabled && sc.scene.field.size === 'l', '🌾 модер з розділом вмикає поле стріму');
+    check((await mod.post('/api/settings', { goal: { enabled: false } })).status === 200, 'і змінює решту «Сцени» через загальні налаштування');
+    check((await mod.post('/api/tg/poster-info', { info: {} })).status === 200 && sc.tg && sc.tg.poster && !sc.tg.hasToken, '📣 модер бачить анонси (без токенів Telegram)');
+    check((await mod.post('/api/bot/test', { name: 'бал', arg: 'x' })).status === 200, '🤖 модер з розділом керує ботом');
+    check((await mod.post('/api/tg/settings', { enabled: true })).status === 403 && (await mod.post('/api/settings', { cardStyle: 'classic' })).status === 403 && (await mod.post('/api/settings', { defaultCooldown: 9 })).status === 403 && (await mod.post('/api/seeds/settings', { perMin: 3 })).status === 403, 'закриті розділи лишаються закритими');
+    await st.post('/api/mods/test_mod/perms', { sections: [] });
+    check((await mod.post('/api/field', { field: { enabled: false } })).status === 403, 'розділи закрито — знову не можна');
+    await st.post('/api/field', { field: { enabled: false, size: 'm' } });
+  }
+
   // ═════ ❓ вікторина: 4 поля замість «|» ═════
   {
     await st.post('/api/quiz/settings', { enabled: true });

@@ -224,7 +224,7 @@
     try { drawSunflower(s); } catch {}
     try { drawPanelSeason(s); } catch {}
     try { drawStreamView(); } catch {}
-    try { if (me && me.role === 'broadcaster') { drawAlerts(s); drawScene(s); } } catch {}
+    try { if (me && me.role === 'broadcaster') { drawAlerts(s); drawScene(s); } else if (me && me.super) { const A = cfg.sections || []; if (A.includes('scene')) drawScene(s); if (A.includes('tg')) drawAnn(s); } } catch {}
     try { if ($('credBtn')) $('credBtn').classList.toggle('on', !!(s.scene && s.scene.credits)); } catch {}
     renderFavs();
     // звук сповіщення в панелі стрімера

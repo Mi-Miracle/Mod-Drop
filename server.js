@@ -528,6 +528,27 @@ const guessLib = require('./lib/guessgame');
 // 🔑 права модерів: за замовчуванням дозволено все; стрімер знімає галочки
 const PERMS = { video: '🎬 Відео й аудіо', clip: '✂️ Кліп, мітка, скрін, повтор', draw: '✏️ Малювання', mascot: '🌻 Маскот', games: '🎮 Ігри чату', polls: '🗳 Голосування й прогнози', ban: '⛔ Бан, тайм-аут, режими чату', panic: '🚨 Паніка', music: '🎵 Замовлення музики' };
 function can(user, perm) { if (!user || user.role === 'broadcaster') return true; const U = cfg.users[user.login]; return !(U && U.deny && U.deny.includes(perm)); }
+// 🔑 розділи «Налаштувань дропу», які стрімер відкриває окремому модеру галочками (за замовчуванням — жодного).
+// Супер-модер має всі розділи, крім анонсів у Telegram (їх теж дають галочкою)
+const SECTIONS = { main: '⚙️ Основне (прийом дропів, черга, сповіщення)', voice: '🌻 Маскот і голос', scene: '🌾 Сцена: поле стріму, ціль, настрій', tg: '✈️ Анонси з постером у Telegram', duels: '🎮 Ігри чату й насінинки', bot: '🤖 Бот чату', log: '📊 Журнал дропів' };
+function secAllow(user, g) {
+  if (!user) return false; if (user.role === 'broadcaster') return true;
+  const U = cfg.users[user.login], has = !!(U && U.sections && U.sections.includes(g));
+  return has || (g !== 'tg' && isSuper(user.login));
+}
+const needSec = g => (req, res, next) => (secAllow(req.user, g) ? next() : res.status(403).json({ error: '🔑 Потрібен доступ до розділу «' + SECTIONS[g].replace(/^\S+\s/, '').replace(/\s*\(.*$/, '') + '»' }));
+// до якого розділу належить запит (для requireSettings)
+const SETTINGS_KEY_SEC = { field: 'scene', goal: 'scene', night: 'scene', weather: 'scene', buddiesOn: 'scene', resetField: 'scene', alerts: 'voice',
+  defaultCooldown: 'main', autoLive: 'main', notify: 'main', filterRu: 'main', predictMods: 'main', countdownBar: 'main', qrLinks: 'main' };
+function routeSec(req) {
+  const p = req.path;
+  if (p === '/api/settings') { const ks = Object.keys(req.body || {}); const g = [...new Set(ks.map(k => SETTINGS_KEY_SEC[k] || 'zones'))]; return g.length ? g : ['main']; }
+  if (/^\/api\/(tts|mascot)\b/.test(p)) return ['voice'];
+  if (/^\/api\/quiz\b/.test(p)) return ['duels'];
+  if (/^\/api\/(bot|quotes)\b/.test(p)) return ['bot'];
+  if (/^\/api\/log\b/.test(p)) return ['log'];
+  return ['main'];
+}
 const needPerm = perm => (req, res, next) => (can(req.user, perm) ? next() : res.status(403).json({ error: '🔑 Стрімер вимкнув тобі це: ' + PERMS[perm].replace(/^\S+\s/, '') }));
 const TYPES = ['image', 'gif', 'video', 'audio', 'text', 'article'];
 const SOUND_NAMES = ['bandura', 'sopilka', 'chime', 'ping', 'pop', 'harp', 'bell', 'alert'];
@@ -548,7 +569,8 @@ function sanitizeUsers(u) {
       // 🔐 свій автентифікатор модера (секрет — лише в зашифрованих налаштуваннях, у браузер не йде)
       tfa: v.tfa && typeof v.tfa === 'object' && /^[A-Z2-7]{16,64}$/.test(v.tfa.secret || '') ? { secret: v.tfa.secret, on: v.tfa.on === true, last: Number.isFinite(+v.tfa.last) ? +v.tfa.last : -1, at: Number(v.tfa.at) || 0, recovery: (Array.isArray(v.tfa.recovery) ? v.tfa.recovery : []).filter(h => /^[0-9a-f]{64}$/.test(h || '')).slice(0, 10) } : null,
       tgen: Math.max(0, Math.round(Number(v.tgen) || 0)),
-      deny: (Array.isArray(v.deny) ? v.deny : []).filter(p => PERMS[p]).slice(0, 20),   // 🔑 що стрімер заборонив цьому модеру
+      deny: (Array.isArray(v.deny) ? v.deny : []).filter(p => PERMS[p]).slice(0, 20),
+      sections: (Array.isArray(v.sections) ? v.sections : []).filter(p => SECTIONS[p]).slice(0, 20),   // 🔑 розділи налаштувань, відкриті цьому модеру   // 🔑 що стрімер заборонив цьому модеру
       // 📱 пристрої модера і ті, з яких стрімер його вилогінив
       devs: (Array.isArray(v.devs) ? v.devs : []).filter(d => d && /^[0-9a-f]{32}$/.test(d.id || '')).slice(-10).map(d => ({ id: d.id, ua: String(d.ua || '').slice(0, 80), place: String(d.place || '').slice(0, 80), first: Number(d.first) || 0, last: Number(d.last) || 0 })),
       revoked: (Array.isArray(v.revoked) ? v.revoked : []).filter(x => /^[0-9a-f]{32}$/.test(x || '')).slice(-30),
@@ -949,7 +971,7 @@ function cleanZones(z) {
 // що оверлей має знати про налаштування стрімера, показуючи дроп
 const screenFlags = () => ({ style: cfg.cardStyle, font: cfg.cardFont, ...(cfg.cardFont === 'custom' && cfg.customFont ? { fontV: cfg.customFont.v } : {}), season: seasonNow(), ...(cfg.countdownBar ? {} : { noBar: true }), ...(cfg.qrLinks ? {} : { noQr: true }), ...(cfg.avoidZones.length ? { zones: cfg.avoidZones } : {}) });
 // стрімерські дані (Telegram, голосовий помічник) модерам не надсилаємо
-const forMods = s => ({ ...s, tg: null, dnt: null, voice: s.voice ? { subsLive: s.voice.subsLive } : null });
+const forMods = s => ({ ...s, tg: s.tg ? { ready: s.tg.ready, pin: s.tg.pin, silent: s.tg.silent, poster: { ...s.tg.poster, hasTmdb: false } } : null, dnt: null, voice: s.voice ? { subsLive: s.voice.subsLive } : null });
 function broadcastPanels() { const s = publicState(), m = forMods(s); for (const [c, u] of panelClients) sse(c, 'state', u && u.role === 'broadcaster' ? s : m); mascotSync(); petSync(); preloadSync(); }
 // ⚡ оверлей заздалегідь вантажить те, що стоїть першим у черзі, щоб воно з'явилось без затримки
 const preloadOf = i => ({ id: i.id, type: i.type, src: i.src || '', shot: i.shot || '', image: i.image || '', embed: i.embed ? { kind: i.embed.kind, id: i.embed.id } : null, direct: !!i.direct, local: !!i.local });
@@ -3111,8 +3133,8 @@ app.post('/api/quickdrop', requireUser, async (req, res) => {
 const requireBroadcaster = (req, res, next) => (req.user.role === 'broadcaster' ? next() : res.status(403).json({ error: 'Тільки для стрімера' }));
 // супер-модератор: стрімер видав права на налаштування-перемикачі (без ключів і без керування людьми)
 const isSuper = login => !!(cfg && cfg.users[login] && cfg.users[login].super && cfg.users[login].status !== 'block');
-const canSettings = req => req.user.role === 'broadcaster' || isSuper(req.user.login);
-const requireSettings = (req, res, next) => (canSettings(req) ? next() : res.status(403).json({ error: 'Потрібні права супер-модератора' }));
+const canSettings = req => req.user.role === 'broadcaster' || isSuper(req.user.login) || routeSec(req).every(g => secAllow(req.user, g));
+const requireSettings = (req, res, next) => (canSettings(req) ? next() : res.status(403).json({ error: '🔑 Стрімер не відкрив тобі цей розділ налаштувань' }));
 
 // ═════════════════════ Файли ═════════════════════
 const MIME_EXT = {
@@ -3157,7 +3179,8 @@ app.get('/api/me', (req, res) => {
     secAlert: !!(u && u.role === 'broadcaster' && !has2fa()),
     needTfa: !!(u && modMustSetup(u)),
     deny: u && u.role === 'mod' ? ((cfg.users[u.login] || {}).deny || []) : [],
-    perms: PERMS,
+    sections: u && u.role === 'mod' ? ((cfg.users[u.login] || {}).sections || []) : [],
+    perms: PERMS, sectionsAll: SECTIONS,
     modTfa: u && u.role === 'mod' ? { policy: cfg.sec.modTfa, on: modTfaOn(u.login) } : null,
   });
 });
@@ -4337,13 +4360,13 @@ app.post('/api/tg/user/logout', requireUser, requireBroadcaster, async (req, res
 });
 
 // 🎬 анонс з постером: пошук постера, картинка для передпоказу, публікація
-app.get('/api/tg/posters', requireUser, requireBroadcaster, async (req, res) => {
+app.get('/api/tg/posters', requireUser, needSec('tg'), async (req, res) => {
   const type = posters.TYPES[req.query.type] ? String(req.query.type) : 'game', q = String(req.query.q || '').trim().slice(0, 120);
   if (!q) return res.status(400).json({ error: 'Напиши назву' });
   try { const r = await posters.search(type, q, { tmdbKey: cfg.tg.tmdbKey }); res.json({ ok: true, ...r, links: posters.links(type, q) }); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/api/tg/poster-info', requireUser, requireBroadcaster, async (req, res) => {
+app.post('/api/tg/poster-info', requireUser, needSec('tg'), async (req, res) => {
   try { res.json({ ok: true, ...(await posters.info((req.body || {}).info)) }); } catch { res.json({ ok: true }); }
 });
 const posterCache = new Map();   // url → { buf, type } (для передпоказу й публікації без повторного завантаження)
@@ -4355,11 +4378,11 @@ async function posterImage(url) {
   posterCache.set(u, img); if (posterCache.size > 40) posterCache.delete(posterCache.keys().next().value);
   return img;
 }
-app.get('/api/tg/poster-img', requireUser, requireBroadcaster, async (req, res) => {
+app.get('/api/tg/poster-img', requireUser, needSec('tg'), async (req, res) => {
   try { const img = await posterImage(String(req.query.u || '')); res.set('Content-Type', img.type).set('Cache-Control', 'private, max-age=600').send(img.buf); }
   catch { res.status(404).end(); }
 });
-app.post('/api/tg/announce', requireUser, requireBroadcaster, async (req, res) => {
+app.post('/api/tg/announce', requireUser, needSec('tg'), (req, res, next) => { if (req.user.role !== 'broadcaster') logModAct(req.user, { action: 'tg-ann', text: String((req.body || {}).title || '').slice(0, 100) }); next(); }, async (req, res) => {
   const b = req.body || {}, T = cfg.tg;
   if (!tgReady()) return res.status(400).json({ error: tgNotReady() });
   const type = posters.TYPES[b.type] ? b.type : 'other', title = String(b.title || '').trim().slice(0, 150);
@@ -4392,7 +4415,7 @@ app.post('/api/tg/announce', requireUser, requireBroadcaster, async (req, res) =
 });
 // ⚔️ дуелі: налаштування (стрімер), запуск і зупинка з панелі (модери)
 app.post('/api/duels/settings', requireUser, (req, res) => {
-  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  if (!secAllow(req.user, 'duels')) return res.status(403).json({ error: 'Тільки для стрімера' });
   const b = req.body || {}, D = cfg.duels;
   if (typeof b.enabled === 'boolean') { D.enabled = b.enabled; if (!b.enabled) duelStop(); }
   if (b.cooldown != null) D.cooldown = Math.min(3600, Math.max(0, Math.round(+b.cooldown || 0)));
@@ -4519,7 +4542,7 @@ app.post('/api/croc/hint', requireUser, (req, res) => { try { res.json(crocHint(
 app.post('/api/croc/skip', requireUser, (req, res) => { if (cg) crocEnd(null); res.json({ ok: true }); });
 app.post('/api/croc/stop', requireUser, (req, res) => { crocStop(); res.json({ ok: true }); });
 app.post('/api/croc/settings', requireUser, (req, res) => {
-  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  if (!secAllow(req.user, 'duels')) return res.status(403).json({ error: 'Тільки для стрімера' });
   const b = req.body || {}, K = cfg.croc;
   if (typeof b.enabled === 'boolean') { K.enabled = b.enabled; if (!b.enabled) crocStop(); }
   if (b.seconds != null) K.seconds = Math.min(300, Math.max(30, Math.round(+b.seconds || 90)));
@@ -4538,7 +4561,7 @@ app.post('/api/words/start', requireUser, needPerm('games'), (req, res) => {
 app.post('/api/words/hint', requireUser, (req, res) => { try { res.json(wordHint()); } catch (e) { res.status(400).json({ error: e.message }); } });
 app.post('/api/words/stop', requireUser, (req, res) => { wordStop(); res.json({ ok: true }); });
 app.post('/api/words/settings', requireUser, (req, res) => {
-  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  if (!secAllow(req.user, 'duels')) return res.status(403).json({ error: 'Тільки для стрімера' });
   const b = req.body || {}, W = cfg.words;
   if (typeof b.enabled === 'boolean') { W.enabled = b.enabled; if (!b.enabled) wordStop(); }
   if (b.minutes != null) W.minutes = Math.min(15, Math.max(1, Math.round(+b.minutes || 5)));
@@ -4560,7 +4583,7 @@ app.post('/api/pet/care', requireUser, (req, res) => {
   catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
 });
 app.post('/api/pet/settings', requireUser, (req, res) => {
-  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  if (!secAllow(req.user, 'duels')) return res.status(403).json({ error: 'Тільки для стрімера' });
   const b = req.body || {}, P = cfg.pet;
   if (typeof b.enabled === 'boolean') { P.enabled = b.enabled; if (b.enabled && !P.born) { P.born = Date.now(); Object.assign(P, petLib.fresh()); } if (!b.enabled && P.sulk) { P.sulk = false; } petLastTick = Date.now(); mascotSync(true); }
   if (['slow', 'normal', 'fast'].includes(b.speed)) P.speed = b.speed;
@@ -4622,7 +4645,7 @@ app.get('/api/imgfetch', requireUser, async (req, res) => {
 const MASCOT_ACTS = ['walk', 'dance', 'spin', 'yawn', 'bask', 'peek', 'butterfly', 'bee', 'sopilka', 'water', 'sneeze', 'juggle', 'drink', 'eat', 'burp', 'puke', 'spit', 'hiccup', 'selfie', 'whistle', 'stretch', 'look', 'girl', 'headphones', 'bubbles', 'ladybug', 'kite', 'hello',
   'snowball', 'snowflake', 'koliada', 'gift', 'birdie', 'rainbow', 'icecream', 'fan', 'leafcatch', 'umbrella', 'boo', 'valentine', 'pysanka', 'flag', 'vyshyvanka', 'cake'];
 app.post('/api/mascot/act', requireUser, needPerm('mascot'), (req, res) => {
-  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  if (!secAllow(req.user, 'voice')) return res.status(403).json({ error: 'Тільки для стрімера' });
   const k = String((req.body || {}).act || '');
   if (!MASCOT_ACTS.includes(k)) return res.status(400).json({ error: 'Невідомий трюк' });
   broadcastOverlay('mascotact', { act: k }); res.json({ ok: true });
@@ -4947,12 +4970,23 @@ app.delete('/api/font', requireUser, requireBroadcaster, (req, res) => {
   persistSoon(); broadcastPanels(); res.json({ ok: true });
 });
 // 📜 титри стріму
+// 🌾 поле стріму — окремо, щоб його міг вмикати модер з дозволом «Поле стріму», не маючи доступу до налаштувань
+app.post('/api/field', requireUser, needSec('scene'), (req, res) => {
+  const b = req.body || {}, F = b.field || {};
+  if (typeof F.enabled === 'boolean') cfg.field.enabled = F.enabled;
+  if (typeof F.drops === 'boolean') cfg.field.drops = F.drops;
+  if (['s', 'm', 'l'].includes(F.size)) cfg.field.size = F.size;
+  if (b.resetField) resetSession();
+  if (req.user.role !== 'broadcaster') logModAct(req.user, { action: 'field', text: JSON.stringify(b).slice(0, 120) });
+  persistSoon(); broadcastPanels(); broadcastOverlay('field', fieldState());
+  res.json({ ok: true });
+});
 app.post('/api/credits', requireUser, (req, res) => {
-  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  if (!secAllow(req.user, 'scene')) return res.status(403).json({ error: 'Тільки для стрімера' });
   showCredits((req.body || {}).on); res.json({ ok: true, on: creditsOn });
 });
 // 🌦 місто для погоди
-app.post('/api/weather', requireUser, requireBroadcaster, async (req, res) => {
+app.post('/api/weather', requireUser, needSec('scene'), async (req, res) => {
   const city = String((req.body || {}).city || '').trim().slice(0, 80);
   if (!city) return res.status(400).json({ error: 'Вкажи місто' });
   try {
@@ -4976,7 +5010,7 @@ app.post('/api/buddy', requireUser, (req, res) => {
 // 🎉 тест реакцій на події (стрімер і супер-модератор)
 const ALERT_TEST = { follow: { name: 'sunny_viewer' }, sub: { name: 'kozak_mamai', months: 7, tier: '1000', message: 'Слава соняшникам! 🌻' }, gift: { name: 'shchedryk', amount: 5 }, raid: { name: 'friendly_streamer', amount: 42 }, bits: { name: 'zolotko', amount: 500, message: 'Тримай насіння ✨' } };
 app.post('/api/alerts/test', requireUser, (req, res) => {
-  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  if (!secAllow(req.user, 'voice')) return res.status(403).json({ error: 'Тільки для стрімера' });
   const k = String((req.body || {}).kind || '');
   if (!ALERT_TEST[k]) return res.status(400).json({ error: 'Невідомий тип' });
   fireAlert({ kind: k, ...ALERT_TEST[k] }, true);
@@ -5342,7 +5376,7 @@ app.post('/api/guess/start', requireUser, needPerm('games'), async (req, res) =>
 app.post('/api/guess/hint', requireUser, needPerm('games'), (req, res) => { if (!gx) return res.status(400).json({ error: 'Раунду немає' }); res.json(guessHint()); });
 app.post('/api/guess/stop', requireUser, needPerm('games'), (req, res) => { guessStop(); res.json({ ok: true }); });
 app.post('/api/guess/settings', requireUser, (req, res) => {
-  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  if (!secAllow(req.user, 'duels')) return res.status(403).json({ error: 'Тільки для стрімера' });
   const b = req.body || {}, G = cfg.guess;
   if (typeof b.enabled === 'boolean') { G.enabled = b.enabled; if (!b.enabled) guessStop(); }
   if (b.seconds != null) G.seconds = Math.min(300, Math.max(30, Math.round(+b.seconds || 90)));
@@ -5354,7 +5388,7 @@ app.post('/api/guess/settings', requireUser, (req, res) => {
   persistSoon(); broadcastPanels(); res.json({ ok: true, guess: guessPublic() });
 });
 app.post('/api/seeds/settings', requireUser, (req, res) => {
-  if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+  if (!secAllow(req.user, 'duels')) return res.status(403).json({ error: 'Тільки для стрімера' });
   const b = req.body || {}, S = cfg.seeds;
   const n = (v, max = 1e6) => Math.min(max, Math.max(0, Math.round(+v || 0)));
   for (const k of ['enabled', 'liveOnly', 'chat']) if (typeof b[k] === 'boolean') S[k] = b[k];
@@ -5386,10 +5420,11 @@ app.post('/api/seeds/give', requireUser, needPerm('games'), (req, res) => {
 app.post('/api/mods/:login/perms', requireUser, requireBroadcaster, (req, res) => {
   const U = cfg.users[String(req.params.login || '').toLowerCase()];
   if (!U) return res.status(404).json({ error: 'Немає такого модера' });
-  const deny = (Array.isArray((req.body || {}).deny) ? req.body.deny : []).filter(p => PERMS[p]);
-  U.deny = [...new Set(deny)]; persistSoon();
-  sendToUser(U.login, 'perms', { deny: U.deny });
-  res.json({ ok: true, deny: U.deny });
+  const b = req.body || {};
+  if (Array.isArray(b.deny)) { U.deny = [...new Set(b.deny.filter(p => PERMS[p]))]; sendToUser(U.login, 'perms', { deny: U.deny }); }
+  if (Array.isArray(b.sections)) { const was = (U.sections || []).join(); U.sections = Object.keys(SECTIONS).filter(k => b.sections.includes(k)); if (U.sections.join() !== was) sendToUser(U.login, 'reload', {}); }
+  persistSoon();
+  res.json({ ok: true, deny: U.deny, sections: U.sections || [] });
 });
 
 // ═════ 🧱 Захист від підбору: хто багато разів поспіль помиляється з ключем чи кодом — годину не пускаємо ═════
@@ -7675,7 +7710,7 @@ app.post('/api/race', requireUser, needPerm('games'), (req, res) => {
     else if (b.action === 'go') { if (!race || race.phase !== 'bet') throw new UserError('Зараз немає прийому ставок'); raceRun(); }
     else if (b.action === 'stop') raceStop();
     else if (b.action === 'settings') {
-      if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) throw new UserError('Тільки для стрімера');
+      if (!secAllow(req.user, 'duels')) throw new UserError('Тільки для стрімера');
       const R = cfg.race;
       if (typeof b.enabled === 'boolean') { R.enabled = b.enabled; if (!b.enabled) raceStop(); }
       if (typeof b.chat === 'boolean') R.chat = b.chat;
@@ -7724,9 +7759,9 @@ app.post('/api/geo', requireUser, needPerm('games'), (req, res) => {
   const b = req.body || {}, G = cfg.geo;
   if (b.action === 'show') geoShow(+b.secs || 0);
   else if (b.action === 'hide') { clearTimeout(geoShowT); broadcastOverlay('geo', { show: false }); }
-  else if (b.action === 'reset') { if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' }); G.pts = {}; persistSoon(); }
+  else if (b.action === 'reset') { if (!secAllow(req.user, 'duels')) return res.status(403).json({ error: 'Тільки для стрімера' }); G.pts = {}; persistSoon(); }
   else if (b.action === 'settings') {
-    if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) return res.status(403).json({ error: 'Тільки для стрімера' });
+    if (!secAllow(req.user, 'duels')) return res.status(403).json({ error: 'Тільки для стрімера' });
     for (const k of ['enabled', 'chat']) if (typeof b[k] === 'boolean') G[k] = b[k];
     if ([5, 8, 10, 15, 20, 30].includes(+b.secs)) G.secs = +b.secs;
     persistSoon();
@@ -8304,7 +8339,7 @@ app.post('/api/casino', requireUser, needPerm('games'), (req, res) => {
     else if (b.action === 'bingoGo') { if (!bingo || bingo.phase !== 'join') throw new UserError('Зараз немає входу в бінго'); clearTimeout(bingo.timer); bingoDraw(); }
     else if (b.action === 'bingoStop') bingoStop();
     else if (b.action === 'settings') {
-      if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) throw new UserError('Тільки для стрімера');
+      if (!secAllow(req.user, 'duels')) throw new UserError('Тільки для стрімера');
       const C = cfg.casino, merged = cleanCasino({ ...C, roulette: { ...C.roulette, ...(b.roulette || {}) }, slots: { ...C.slots, ...(b.slots || {}) }, bingo: { ...C.bingo, ...(b.bingo || {}) }, chat: typeof b.chat === 'boolean' ? b.chat : C.chat, stats: b.resetStats ? {} : C.stats });
       cfg.casino = merged; if (!merged.bingo.on) bingoStop(); persistSoon();
     } else throw new UserError('Невідома дія');

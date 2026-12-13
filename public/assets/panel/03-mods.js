@@ -75,9 +75,9 @@
     MDSecret.enhance($('manage'));
     for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox', 'coopBox', 'discordBox', 'secWatch', 'dntBox', 'appBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
     $('setupLink').hidden = true; $('setupTop').hidden = true;
-    const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = '⭐ супер-модератор';
+    const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = me.sections ? '🔑 модератор' : '⭐ супер-модератор';
     const note = document.createElement('div'); note.className = 'hint'; note.style.margin = '0 0 10px';
-    note.textContent = 'Тобі видали права супер-модератора: доступні налаштування стріму. Ключі, список модерів і особисте вікно стрімера сховані.';
+    note.textContent = me.sections ? tr('Стрімер відкрив тобі розділи налаштувань') + ': ' + me.sections.map(k => tr((cfg.sectionsAll || {})[k] || k)).join(', ') + '.' : 'Тобі видали права супер-модератора: доступні налаштування стріму. Ключі, список модерів і особисте вікно стрімера сховані.';
     $('ownerBox').insertBefore(note, $('ownerBox').firstChild.nextSibling);
     $('defCd').innerHTML = CD_OPTS.map(v => `<option value="${v}">${v ? fmtCd(v) : 'без кулдауну'}</option>`).join('');
     $('defCd').onchange = e => api('/api/settings', { json: { defaultCooldown: +e.target.value } }).then(() => toast('Збережено')).catch(er => toast(er.message, true));
@@ -88,6 +88,9 @@
     initMascotCfg();
     $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
     $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
+    if (me.sections) applySections(me.sections);
+    else if ((cfg.sections || []).includes('tg')) applySections([...new Set([...$$('#manage > .card[data-group]')].map(c => c.dataset.group)), 'tg'].filter(g => g !== 'scene' || (cfg.sections || []).includes('scene')));   // супер-модер з анонсами
+    else if ($('tgAnnBox')) $('tgAnnBox').hidden = true;
   }
   function initMods() {
     $('defCd').innerHTML = CD_OPTS.map(v => `<option value="${v}">${v ? fmtCd(v) : 'без кулдауну'}</option>`).join('');
@@ -153,8 +156,8 @@
           ctl.appendChild(pz);
         }
         ctl.appendChild(btn(m.super ? '⭐ Супер ✓' : '☆ Супер', m.super ? 'sky' : 'ghost', () => modAct(m.login, { super: !m.super }).then(() => toast(m.super ? 'Права супер-модератора знято' : `⭐ @${m.login} — супер-модератор`)), m.super ? 'Супер-модератор: має доступ до налаштувань. Натисни, щоб зняти' : 'Дати доступ до налаштувань стріму (без ключів і керування людьми)'));
-        const P = cfg.perms || {}, nP = Object.keys(P).length, nD = (m.deny || []).length;
-        ctl.appendChild(btn(nD ? `🔑 ${nP - nD}/${nP}` : '🔑 Права', nD ? 'sky' : 'ghost', () => togglePerms(row, m), tr('Що цьому модеру можна')));
+        const P = cfg.perms || {}, nP = Object.keys(P).length, nD = (m.deny || []).length, nS = (m.sections || []).length;
+        ctl.appendChild(btn((nD ? `🔑 ${nP - nD}/${nP}` : '🔑 Права') + (nS ? ` · ⚙️${nS}` : ''), nD || nS ? 'sky' : 'ghost', () => togglePerms(row, m), tr('Що цьому модеру можна')));
         ctl.appendChild(btn(`📱 ${(m.devs || []).length}`, 'ghost', () => toggleDevices(row, m), tr('Пристрої модера: з чого він заходить, вийти з будь-якого')));
         ctl.appendChild(btn('Забрати доступ', 'danger', () => confirm(`Забрати доступ у @${m.login}? Його одразу викине з панелі.`) && modAct(m.login, { status: 'block' })));
       } else if (m.sleep && m.status !== 'block') {
@@ -179,7 +182,32 @@
       c.onchange = () => { c.checked ? deny.delete(k) : deny.add(k); api(`/api/mods/${encodeURIComponent(m.login)}/perms`, { json: { deny: [...deny] } }).then(r => { m.deny = r.deny; toast(tr('💾 Збережено')); }).catch(er => toast(er.message, true)); };
       box.appendChild(l);
     }
+    // 🔑 розділи «Налаштувань дропу»: за замовчуванням закриті, модер бачить лише відмічені
+    const sec = new Set(m.sections || []);
+    const all = Object.entries(cfg.sectionsAll || {});
+    if (all.length) { const h = document.createElement('div'); h.className = 'dim perm-h'; h.textContent = m.super ? tr('Розділи налаштувань (супер-модер уже має більшість):') : tr('Розділи «Налаштувань дропу», які він бачить і змінює:'); box.appendChild(h); }
+    for (const [k, label] of all) {
+      const l = document.createElement('label'); l.className = 'perm-ck';
+      l.innerHTML = '<input type="checkbox"><span></span>'; l.querySelector('span').textContent = tr(label);
+      const auto = m.super && !['tg', 'scene'].includes(k);   // це супер-модер бачить і так
+      const c = l.querySelector('input'); c.checked = sec.has(k) || auto; c.disabled = auto;
+      c.onchange = () => { c.checked ? sec.add(k) : sec.delete(k); api(`/api/mods/${encodeURIComponent(m.login)}/perms`, { json: { sections: [...sec] } }).then(r => { m.sections = r.sections; toast(tr('💾 Збережено') + ' — ' + tr('панель модера оновиться')); }).catch(e => { c.checked = !c.checked; toast(e.message, true); }); };
+      box.appendChild(l);
+    }
     row.appendChild(box);
+  }
+  // модер, якому стрімер відкрив окремі розділи: ховаємо все інше
+  const SEC_CARDS = { scene: ['fieldBox', 'goalBox', 'moodBox'], tg: ['tgAnnBox'] };
+  function applySections(sec) {
+    for (const c of $$('#manage > .card[data-group]')) if (!sec.includes(c.dataset.group)) c.hidden = true;
+    for (const g of sec) for (const id of SEC_CARDS[g] || []) if ($(id)) $(id).hidden = false;
+    if (sec.includes('scene')) { try { initScene(); } catch (e) { console.warn(e); } }
+    if (sec.includes('tg')) {
+      try { initAnn(); } catch (e) { console.warn(e); }
+      for (const id of ['anTplBtn', 'anTplBox']) if ($(id)) $(id).hidden = true;
+      const tm = $('anTmdb') && $('anTmdb').closest('details'); if (tm) tm.hidden = true;
+    }
+    setGroup(group, false);
   }
   // модер: ховаємо кнопки того, що стрімер йому вимкнув (сервер однаково не дасть)
   function applyDeny(deny) {

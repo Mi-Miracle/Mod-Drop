@@ -193,10 +193,11 @@
   // ═════ 🌾 сцена: поле, титри, ціль, ніч, погода, друзі ═════
   function initScene() {
     const set = b => api('/api/settings', { json: b }).then(() => toast(tr('Збережено'))).catch(e => toast(e.message, true));
-    $('fdOn').onchange = e => set({ field: { enabled: e.target.checked } });
-    $('fdDrops').onchange = e => set({ field: { drops: e.target.checked } });
-    $('fdSize').onclick = e => { const b = e.target.closest('button'); if (b) set({ field: { size: b.dataset.v } }); };
-    $('fdReset').onclick = () => confirm(tr('Почати нове поле? Квіти й список для титрів обнуляться.')) && set({ resetField: true });
+    const setF = b => api('/api/field', { json: b }).then(() => toast(tr('Збережено'))).catch(e => toast(e.message, true));
+    $('fdOn').onchange = e => setF({ field: { enabled: e.target.checked } });
+    $('fdDrops').onchange = e => setF({ field: { drops: e.target.checked } });
+    $('fdSize').onclick = e => { const b = e.target.closest('button'); if (b) setF({ field: { size: b.dataset.v } }); };
+    $('fdReset').onclick = () => confirm(tr('Почати нове поле? Квіти й список для титрів обнуляться.')) && setF({ resetField: true });
     $('crShow').onclick = () => api('/api/credits', { json: { on: true } }).then(() => toast(tr('📜 Титри на стрімі'))).catch(e => toast(e.message, true));
     $('crHide').onclick = () => api('/api/credits', { json: { on: false } }).catch(e => toast(e.message, true));
     $('glOn').onchange = e => set({ goal: { enabled: e.target.checked } });
