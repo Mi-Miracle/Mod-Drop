@@ -175,11 +175,45 @@
     if (!$('obsSt').textContent) $('obsSt').textContent = s.canSnap ? '✅ OBS підключено' : '';
   }
   // ✏️ скрін як фон для малювання
+  let dBgBlob = '';
   function setDrawBg(src) {
     const img = $('drawBg');
+    if (dBgBlob && dBgBlob !== src) { URL.revokeObjectURL(dBgBlob); dBgBlob = ''; }
     if (src) { img.src = src; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); }
     $('dBgOff').hidden = !src;
+    const b = $('dbShot'); if (b) { b.textContent = src ? '▶' : '📸'; b.title = src ? 'Назад до живої трансляції' : 'Зробити скрін і малювати на ньому'; }
     setPlayer();
+  }
+  // 📸 заморозити поточний кадр з OBS як фон для малювання
+  async function drawShot() {
+    if (!(st && st.canSnap)) return toast('📸 Скрін потребує підключеного OBS (Налаштування дропу → OBS і посилання)', true);
+    try {
+      const r = await fetch('/api/frame?live=1&t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) throw new Error('OBS не дав кадр');
+      const u = URL.createObjectURL(await r.blob());
+      setDrawBg(u); dBgBlob = u; toast('📸 Кадр заморожено — малюй. ▶ поверне трансляцію');
+    } catch (e) { toast(e.message, true); }
+  }
+  // 📺 жива трансляція з OBS під малюванням (кадри ~2 на секунду, без затримки Twitch)
+  let feedOn = false, feedUrl = '', feedLoop = false;
+  async function runFeed() {
+    if (feedLoop) return; feedLoop = true;
+    const img = $('dFeed');
+    try {
+      while (feedOn) {
+        if (document.hidden) { await new Promise(r => setTimeout(r, 800)); continue; }
+        const t0 = Date.now();
+        try {
+          const r = await fetch('/api/frame?live=1&t=' + t0, { cache: 'no-store' });
+          if (r.ok && feedOn) {
+            const u = URL.createObjectURL(await r.blob());
+            await new Promise(res => { img.onload = img.onerror = res; img.src = u; });
+            if (feedUrl) URL.revokeObjectURL(feedUrl); feedUrl = u;
+          } else await new Promise(r2 => setTimeout(r2, 2000));
+        } catch { await new Promise(r2 => setTimeout(r2, 2000)); }
+        await new Promise(r => setTimeout(r, Math.max(0, 500 - (Date.now() - t0))));
+      }
+    } finally { feedLoop = false; }
   }
 
   // ═════ 🌻 маскот ═════
@@ -326,6 +360,8 @@
     $('dFull').onclick = $('dbFull').onclick = () => toggleFull();
     $('dbSend').onclick = () => sendDraft();
     $('dBgOff').onclick = () => setDrawBg('');
+    $('dShot').onclick = drawShot;
+    $('dbShot').onclick = () => ($('drawBg').hidden ? drawShot() : setDrawBg(''));
     document.addEventListener('keydown', e => {
       if (!drawOn) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.closest('input, textarea')) { e.preventDefault(); undoDraw(); }
@@ -353,7 +389,10 @@
   function setPlayer() {
     const bg = !$('drawBg').hidden && !!$('drawBg').getAttribute('src');
     $('drawBg').style.display = drawOn ? '' : 'none';
-    const f = $('twPlayer'), want = drawOn && !bg && $('dPlayer').checked && cfg.channel;
+    const live = drawOn && !bg && $('dPlayer').checked, useFeed = live && !!(st && st.canSnap);
+    feedOn = useFeed; $('dFeed').hidden = !useFeed;
+    if (useFeed) runFeed(); else if (feedUrl) { URL.revokeObjectURL(feedUrl); feedUrl = ''; $('dFeed').removeAttribute('src'); }
+    const f = $('twPlayer'), want = live && !useFeed && cfg.channel;
     f.hidden = !want;
     const src = want ? `https://player.twitch.tv/?channel=${encodeURIComponent(cfg.channel)}&parent=${encodeURIComponent(location.hostname)}&muted=true&autoplay=true&controls=false` : '';
     if (want && f.getAttribute('src') !== src) f.src = src;

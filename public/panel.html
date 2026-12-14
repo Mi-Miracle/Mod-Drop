@@ -391,13 +391,14 @@
             <label class="lbl">Скільки тримати на екрані</label>
             <select class="input" id="dTtl"><option value="5">5 секунд</option><option value="10">10 секунд</option><option value="20">20 секунд</option><option value="60">1 хвилина</option><option value="0">Поки не зітруть</option></select>
             <div class="row-switch"><div class="t"><b>⚡ Наживо</b><span>Кожна лінія одразу йде на стрім. Вимкни, щоб спершу намалювати все, а тоді показати разом</span></div><label class="switch"><input type="checkbox" id="dLive"><span></span></label></div>
-            <div class="row-switch"><div class="t"><b>📺 Стрім під малюнком</b><span>Плеєр Twitch у передпоказі, щоб влучати куди треба</span></div><label class="switch"><input type="checkbox" id="dPlayer"><span></span></label></div>
+            <div class="row-switch"><div class="t"><b>📺 Стрім під малюнком</b><span>Жива трансляція в передпоказі, щоб влучати куди треба (з OBS — майже без затримки, інакше плеєр Twitch). 📸 — заморозити кадр</span></div><label class="switch"><input type="checkbox" id="dPlayer"><span></span></label></div>
             <div class="dact">
               <button class="btn" type="button" id="dUndo">↶ Скасувати</button>
               <button class="btn" type="button" id="dWipeMine">🧽 Стерти мої</button>
               <button class="btn danger" type="button" id="dWipeAll" hidden>🧹 Стерти все</button>
               <button class="btn" type="button" id="dFull">⛶ На весь екран</button>
-              <button class="btn ghost" type="button" id="dBgOff" hidden>✕ Прибрати скрін з фону</button>
+              <button class="btn" type="button" id="dShot">📸 Зробити скрін</button>
+              <button class="btn ghost" type="button" id="dBgOff" hidden>▶ Назад до трансляції</button>
             </div>
           </div>
 
@@ -463,11 +464,12 @@
             <div id="pvZones"></div>
             <div class="md-stage" id="pvStage"></div>
             <iframe id="twPlayer" hidden allow="autoplay; fullscreen" title="Стрім"></iframe>
+            <img id="dFeed" hidden alt="">
             <img id="drawBg" hidden alt="">
             <svg id="drawSurf" hidden viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid meet"><g id="dSent"></g><g id="dDraft"></g><g id="dTemp"></g></svg>
             <div class="dbar" id="dBar" hidden>
               <button type="button" class="fs-only" data-dt="pen" title="Олівець">✏️</button><button type="button" class="fs-only" data-dt="arrow" title="Стрілка">➜</button><button type="button" class="fs-only" data-dt="ell" title="Коло">◯</button><button type="button" class="fs-only" data-dt="text" title="Текст">🔤</button>
-              <button type="button" id="dbUndo" title="Скасувати (Ctrl+Z)">↶</button>
+              <button type="button" id="dbShot" title="Зробити скрін і малювати на ньому">📸</button><button type="button" id="dbUndo" title="Скасувати (Ctrl+Z)">↶</button>
               <button type="button" class="fs-only" id="dbSend" title="Показати малюнок" hidden>➤</button>
               <button type="button" id="dbFull" title="На весь екран / назад">⛶</button>
             </div>

@@ -528,14 +528,15 @@ const guessLib = require('./lib/guessgame');
 // 🔑 права модерів: за замовчуванням дозволено все; стрімер знімає галочки
 const PERMS = { video: '🎬 Відео й аудіо', clip: '✂️ Кліп, мітка, скрін, повтор', draw: '✏️ Малювання', mascot: '🌻 Маскот', games: '🎮 Ігри чату', polls: '🗳 Голосування й прогнози', ban: '⛔ Бан, тайм-аут, режими чату', panic: '🚨 Паніка', music: '🎵 Замовлення музики' };
 function can(user, perm) { if (!user || user.role === 'broadcaster') return true; const U = cfg.users[user.login]; return !(U && U.deny && U.deny.includes(perm)); }
-// 🔑 розділи «Налаштувань дропу», які стрімер відкриває окремому модеру галочками (за замовчуванням — жодного).
-// Супер-модер має всі розділи, крім анонсів у Telegram (їх теж дають галочкою)
+// 🔑 розділи «Налаштувань дропу» для модерів: за замовчуванням відкриті всі, стрімер знімає галочки (secOff — вимкнені)
 const SECTIONS = { main: '⚙️ Основне (прийом дропів, черга, сповіщення)', voice: '🌻 Маскот і голос', scene: '🌾 Сцена: поле стріму, ціль, настрій', tg: '✈️ Анонси з постером у Telegram', duels: '🎮 Ігри чату й насінинки', bot: '🤖 Бот чату', log: '📊 Журнал дропів' };
 function secAllow(user, g) {
   if (!user) return false; if (user.role === 'broadcaster') return true;
-  const U = cfg.users[user.login], has = !!(U && U.sections && U.sections.includes(g));
-  return has || (g !== 'tg' && isSuper(user.login));
+  if (!SECTIONS[g]) return isSuper(user.login);   // те, чого немає в галочках (зони тощо) — лише супер-модеру
+  const U = cfg.users[user.login];
+  return !(U && U.secOff && U.secOff.includes(g));
 }
+const secOf = login => { const off = (cfg.users[login] || {}).secOff || []; return Object.keys(SECTIONS).filter(k => !off.includes(k)); };
 const needSec = g => (req, res, next) => (secAllow(req.user, g) ? next() : res.status(403).json({ error: '🔑 Потрібен доступ до розділу «' + SECTIONS[g].replace(/^\S+\s/, '').replace(/\s*\(.*$/, '') + '»' }));
 // до якого розділу належить запит (для requireSettings)
 const SETTINGS_KEY_SEC = { field: 'scene', goal: 'scene', night: 'scene', weather: 'scene', buddiesOn: 'scene', resetField: 'scene', alerts: 'voice',
@@ -570,7 +571,7 @@ function sanitizeUsers(u) {
       tfa: v.tfa && typeof v.tfa === 'object' && /^[A-Z2-7]{16,64}$/.test(v.tfa.secret || '') ? { secret: v.tfa.secret, on: v.tfa.on === true, last: Number.isFinite(+v.tfa.last) ? +v.tfa.last : -1, at: Number(v.tfa.at) || 0, recovery: (Array.isArray(v.tfa.recovery) ? v.tfa.recovery : []).filter(h => /^[0-9a-f]{64}$/.test(h || '')).slice(0, 10) } : null,
       tgen: Math.max(0, Math.round(Number(v.tgen) || 0)),
       deny: (Array.isArray(v.deny) ? v.deny : []).filter(p => PERMS[p]).slice(0, 20),
-      sections: (Array.isArray(v.sections) ? v.sections : []).filter(p => SECTIONS[p]).slice(0, 20),   // 🔑 розділи налаштувань, відкриті цьому модеру   // 🔑 що стрімер заборонив цьому модеру
+      secOff: (Array.isArray(v.secOff) ? v.secOff : []).filter(p => SECTIONS[p]).slice(0, 20),   // 🔑 розділи налаштувань, які стрімер закрив цьому модеру (старе поле sections з v3.39 ігнорується — тепер усе відкрито)
       // 📱 пристрої модера і ті, з яких стрімер його вилогінив
       devs: (Array.isArray(v.devs) ? v.devs : []).filter(d => d && /^[0-9a-f]{32}$/.test(d.id || '')).slice(-10).map(d => ({ id: d.id, ua: String(d.ua || '').slice(0, 80), place: String(d.place || '').slice(0, 80), first: Number(d.first) || 0, last: Number(d.last) || 0 })),
       revoked: (Array.isArray(v.revoked) ? v.revoked : []).filter(x => /^[0-9a-f]{32}$/.test(x || '')).slice(-30),
@@ -3179,7 +3180,7 @@ app.get('/api/me', (req, res) => {
     secAlert: !!(u && u.role === 'broadcaster' && !has2fa()),
     needTfa: !!(u && modMustSetup(u)),
     deny: u && u.role === 'mod' ? ((cfg.users[u.login] || {}).deny || []) : [],
-    sections: u && u.role === 'mod' ? ((cfg.users[u.login] || {}).sections || []) : [],
+    sections: u && u.role === 'mod' ? secOf(u.login) : [],
     perms: PERMS, sectionsAll: SECTIONS,
     modTfa: u && u.role === 'mod' ? { policy: cfg.sec.modTfa, on: modTfaOn(u.login) } : null,
   });
@@ -4923,12 +4924,14 @@ app.post('/api/snap', requireUser, needPerm('clip'), async (req, res) => {
     res.json({ ok: true, id: m.id });
   } catch (e) { lastSnap = 0; res.status(400).json({ error: e.message }); }
 });
-// ═════ 🖼 Кадр стріму для передпоказу: свіжий знімок з OBS (спільний для всіх панелей, не частіше ніж раз на 8 с) ═════
+// ═════ 🖼 Кадр стріму для передпоказу: свіжий знімок з OBS (спільний для всіх панелей, не частіше ніж раз на 8 с;
+// ?live=1 — для живого фону під малюванням, раз на ~0,5 с) ═════
 const frame = { at: 0, jpg: null, p: null };
 app.get('/api/frame', requireUser, async (req, res) => {
   if (!obsOk) return res.status(404).json({ error: 'OBS не підключено' });
+  const maxAge = req.query.live ? 450 : 8000;
   try {
-    if (!frame.jpg || Date.now() - frame.at > 8000) {
+    if (!frame.jpg || Date.now() - frame.at > maxAge) {
       frame.p = frame.p || obs.screenshot(obsOpts(), 960).then(r => { if (r.jpg.length) { frame.jpg = r.jpg; frame.at = Date.now(); } }).finally(() => { frame.p = null; });
       await frame.p;
     }
@@ -5422,9 +5425,9 @@ app.post('/api/mods/:login/perms', requireUser, requireBroadcaster, (req, res) =
   if (!U) return res.status(404).json({ error: 'Немає такого модера' });
   const b = req.body || {};
   if (Array.isArray(b.deny)) { U.deny = [...new Set(b.deny.filter(p => PERMS[p]))]; sendToUser(U.login, 'perms', { deny: U.deny }); }
-  if (Array.isArray(b.sections)) { const was = (U.sections || []).join(); U.sections = Object.keys(SECTIONS).filter(k => b.sections.includes(k)); if (U.sections.join() !== was) sendToUser(U.login, 'reload', {}); }
+  if (Array.isArray(b.sections)) { const was = secOf(U.login).join(); U.secOff = Object.keys(SECTIONS).filter(k => !b.sections.includes(k)); if (secOf(U.login).join() !== was) sendToUser(U.login, 'reload', {}); }
   persistSoon();
-  res.json({ ok: true, deny: U.deny, sections: U.sections || [] });
+  res.json({ ok: true, deny: U.deny, sections: secOf(U.login) });
 });
 
 // ═════ 🧱 Захист від підбору: хто багато разів поспіль помиляється з ключем чи кодом — годину не пускаємо ═════

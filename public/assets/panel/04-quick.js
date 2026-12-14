@@ -22,7 +22,7 @@
     $('snapBtn').disabled = !s.canSnap;
     const fk = JSON.stringify(pvFlags(s));
     if (fk !== lastPvFlags) { lastPvFlags = fk; drawPvZones(s); drawLook(); if (s.look && s.look.fontV) ensureCustomFont(s.look.fontV); if (pvKey && type !== 'draw') setTimeout(updatePreview); }
-    if (!!s.canSnap !== lastCanSnap) { lastCanSnap = !!s.canSnap; setTimeout(refreshFrame); }
+    if (!!s.canSnap !== lastCanSnap) { lastCanSnap = !!s.canSnap; setTimeout(refreshFrame); if (drawOn) setTimeout(setPlayer); }
     $('rpBtn').disabled = !s.canSnap;
     $('rpBtn').title = tr(s.canSnap ? 'Показати повтор останніх секунд ефіру' : 'Повтор вимкнено: OBS не підключено (Налаштування дропу → OBS і посилання)');
     renderLive(s); renderPred(s); renderDuels(s); renderWords(s); renderCroc(s); renderGuess(s); renderQuiz(s); renderGames2(s); renderBingo(s); renderCoopOpt(s);

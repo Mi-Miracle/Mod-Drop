@@ -807,6 +807,7 @@
   .mmsg .mimg { display: block; max-width: 100%; border-radius: 10px; margin-top: 6px; border: 1px solid var(--line); cursor: zoom-in; }
   .mmsg .mimg-act { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
   .mmsg .mimg-act .btn { padding: 5px 10px; font-size: 12px; }
+  #dFeed { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: 0; pointer-events: none; background: #000; }
   #drawBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: 1; pointer-events: none; }
   @media (max-width: 640px) { .mycolor button { display: none; } .mycolor { padding: 3px; } .mycolor input { width: 26px; height: 26px; } .qb span { display: none; } .quickbar { margin-bottom: 12px; } .online .lbl3 { display: none; } }
 

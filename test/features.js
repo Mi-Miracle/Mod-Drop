@@ -323,7 +323,9 @@ function live(url, headers = {}) {
   }
   // 💬 пояснення покарання, 🤝 чорний список (налаштування)
   {
-    check((await mod.post('/api/tchat/punish', { on: true })).status === 403, 'пояснення покарання вмикає лише стрімер / супер-модер');
+    await st.post('/api/mods/test_mod/perms', { sections: ['voice', 'scene', 'tg', 'duels', 'bot', 'log'] });
+    check((await mod.post('/api/tchat/punish', { on: true })).status === 403, 'пояснення покарання вмикає лише той, кому відкрито «Основне»');
+    await st.post('/api/mods/test_mod/perms', { sections: ['main', 'voice', 'scene', 'tg', 'duels', 'bot', 'log'] });
     const r = await (await st.post('/api/tchat/punish', { on: true, how: 'chat', tpl: 'Тобі {act}: {reason}' })).json();
     check(r.ok && r.punish.on && r.punish.how === 'chat', '💬 пояснення покарання увімкнено');
     const t = await (await mod.get('/api/tchat')).json();
@@ -536,7 +538,8 @@ function live(url, headers = {}) {
     say('greeter', 'усім добрий вечір!'); await sleep(700);
     check((await (await st.get('/api/state')).json()).bot.cmds.find(c => c.name === 'привітання').uses === 1, 'слово-тригер без «!»');
     // модер з панелі не може змінити скрипт
-    const m1 = await (await mod.post('/api/bot', { cmds: [{ name: 'бонус', script: 'return 1' }] })).json();
+    const cmdsNow = (await (await st.get('/api/state')).json()).bot.cmds;
+    const m1 = await (await mod.post('/api/bot', { cmds: cmdsNow.map(c => (c.name === 'бонус' ? { ...c, script: 'return 1' } : c)) })).json();
     check(m1.error || (m1.bot && m1.bot.cmds.find(c => c.name === 'бонус').script.includes('seeds.add')), 'модер не змінює скрипт');
     say('test_mod', '!команда кулдаун !обійми 42', 'moderator/1'); await sleep(600);
     check((await (await st.get('/api/state')).json()).bot.cmds.find(c => c.name === 'обійми').cd === 42, '!команда кулдаун з чату');
@@ -637,7 +640,9 @@ function live(url, headers = {}) {
     // 📜 журнал
     const lg = await (await st.get('/api/bot/log')).json();
     check(lg.rows.some(x => x.k === 'cmd' && x.name === 'смерть') && lg.rows.some(x => x.k === 'ev' && x.name === 'sub') && lg.rows.some(x => x.k === 'quote') && lg.top.some(x => x.name === 'смерть' && x.uses === 2), '📜 журнал: команди, події, цитати й підсумки');
-    check((await mod.get('/api/bot/log')).status === 403, 'звичайний модер журнал не бачить');
+    await st.post('/api/mods/test_mod/perms', { sections: ['main'] });
+    check((await mod.get('/api/bot/log')).status === 403, 'модер без розділу «Бот» журнал бота не бачить');
+    await st.post('/api/mods/test_mod/perms', { sections: ['main', 'voice', 'scene', 'tg', 'duels', 'bot', 'log'] });
 
     // 🤖 окремий акаунт бота (вхід через Twitch іншим акаунтом)
     const TW = path.join(os.tmpdir(), 'md-test-twlogin.txt');
@@ -665,6 +670,9 @@ function live(url, headers = {}) {
 
   // ═════ 🔑 розділи налаштувань для звичайного модера ═════
   {
+    const me0 = await (await mod.get('/api/me')).json();
+    check(me0.sections && me0.sections.length === Object.keys(me0.sectionsAll).length, 'за замовчуванням модеру відкриті всі розділи');
+    await st.post('/api/mods/test_mod/perms', { sections: [] });
     check((await mod.post('/api/field', { field: { enabled: true } })).status === 403, 'без розділу модер поле не вмикає');
     check((await mod.post('/api/tg/poster-info', { info: {} })).status === 403, 'без розділу модер анонси не робить');
     check((await mod.post('/api/bot/test', { name: 'бал', arg: 'x' })).status === 403, 'без розділу модер бота не чіпає');
