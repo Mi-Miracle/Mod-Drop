@@ -8,6 +8,7 @@ const PORT = +process.env.TEST_PORT || 3395, BASE = `http://localhost:${PORT}`, 
 let bad = 0, srv = null;
 const fail = m => { bad++; console.log('❌ ' + m); }, ok = m => console.log('✅ ' + m);
 const check = (c, m, x = '') => (c ? ok(m) : fail(m + (x ? ' — ' + x : '')));
+const ALLSEC = ['main', 'voice', 'scene', 'tg', 'duels', 'bot', 'log', 'look', 'predict', 'srOwn'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const has = b => { try { execFileSync(b, ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } };
 
@@ -294,7 +295,8 @@ function live(url, headers = {}) {
     const at = new Date(t.list.find(x => x.text === 'Розіграш').at);
     check(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit', hour12: false }).format(at) === '21:00' && at > Date.now(), '«о 21:00» рахується за Києвом');
     const m3 = client(); await m3.get('/auth/dev?login=other_mod');
-    check((await m3.post('/api/reminders', { del: r.list[0].id })).status === 403, 'чуже нагадування інший модер не прибере');
+    await st.post('/api/mods/other_mod/perms', { sections: ['voice'] });
+    check((await m3.post('/api/reminders', { del: r.list[0].id })).status === 403, 'чуже нагадування модер без «Основного» не прибере');
     check((await (await st.post('/api/reminders', { del: r.list[0].id })).json()).list.length === 1, 'стрімер може прибрати будь-яке');
     pv.ws.close();
   }
@@ -325,7 +327,7 @@ function live(url, headers = {}) {
   {
     await st.post('/api/mods/test_mod/perms', { sections: ['voice', 'scene', 'tg', 'duels', 'bot', 'log'] });
     check((await mod.post('/api/tchat/punish', { on: true })).status === 403, 'пояснення покарання вмикає лише той, кому відкрито «Основне»');
-    await st.post('/api/mods/test_mod/perms', { sections: ['main', 'voice', 'scene', 'tg', 'duels', 'bot', 'log'] });
+    await st.post('/api/mods/test_mod/perms', { sections: ALLSEC });
     const r = await (await st.post('/api/tchat/punish', { on: true, how: 'chat', tpl: 'Тобі {act}: {reason}' })).json();
     check(r.ok && r.punish.on && r.punish.how === 'chat', '💬 пояснення покарання увімкнено');
     const t = await (await mod.get('/api/tchat')).json();
@@ -431,7 +433,9 @@ function live(url, headers = {}) {
     check(!!v, 'голоси чату видно на оверлеї');
     const m = await ov.wait('ttt', 14000, d => d && d.turn === 'streamer');
     check(m && m.board[4] === 'x', 'чат сходив у центр (більшість голосів)');
-    check((await mod.post('/api/ttt', { action: 'move', cell: 0 })).status === 400, 'за стрімера модер не ходить');
+    await st.post('/api/mods/test_mod/perms', { sections: ['main'] });
+    check((await mod.post('/api/ttt', { action: 'move', cell: 0 })).status === 400, 'за стрімера модер без «Ігор» не ходить');
+    await st.post('/api/mods/test_mod/perms', { sections: ALLSEC });
     const mv = await (await st.post('/api/ttt', { action: 'move', cell: 0 })).json();
     check(mv.ok && mv.ttt.live.board[0] === 'o' && mv.ttt.live.turn === 'chat', 'стрімер сходив кнопкою');
     await st.post('/api/ttt', { action: 'stop' });
@@ -642,7 +646,7 @@ function live(url, headers = {}) {
     check(lg.rows.some(x => x.k === 'cmd' && x.name === 'смерть') && lg.rows.some(x => x.k === 'ev' && x.name === 'sub') && lg.rows.some(x => x.k === 'quote') && lg.top.some(x => x.name === 'смерть' && x.uses === 2), '📜 журнал: команди, події, цитати й підсумки');
     await st.post('/api/mods/test_mod/perms', { sections: ['main'] });
     check((await mod.get('/api/bot/log')).status === 403, 'модер без розділу «Бот» журнал бота не бачить');
-    await st.post('/api/mods/test_mod/perms', { sections: ['main', 'voice', 'scene', 'tg', 'duels', 'bot', 'log'] });
+    await st.post('/api/mods/test_mod/perms', { sections: ALLSEC });
 
     // 🤖 окремий акаунт бота (вхід через Twitch іншим акаунтом)
     const TW = path.join(os.tmpdir(), 'md-test-twlogin.txt');

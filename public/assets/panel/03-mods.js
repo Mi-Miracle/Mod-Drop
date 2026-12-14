@@ -182,14 +182,14 @@
       c.onchange = () => { c.checked ? deny.delete(k) : deny.add(k); api(`/api/mods/${encodeURIComponent(m.login)}/perms`, { json: { deny: [...deny] } }).then(r => { m.deny = r.deny; toast(tr('💾 Збережено')); }).catch(er => toast(er.message, true)); };
       box.appendChild(l);
     }
-    // 🔑 розділи «Налаштувань дропу»: за замовчуванням закриті, модер бачить лише відмічені
+    // 🔑 розділи «Налаштувань дропу»: за замовчуванням відкриті всі, стрімер знімає галочки
     const sec = new Set(m.sections || []);
     const all = Object.entries(cfg.sectionsAll || {});
-    if (all.length) { const h = document.createElement('div'); h.className = 'dim perm-h'; h.textContent = m.super ? tr('Розділи налаштувань (супер-модер уже має більшість):') : tr('Розділи «Налаштувань дропу», які він бачить і змінює:'); box.appendChild(h); }
+    if (all.length) { const h = document.createElement('div'); h.className = 'dim perm-h'; h.textContent = m.super ? tr('Розділи налаштувань (супер-модер має всі):') : tr('Розділи «Налаштувань дропу», які він бачить і змінює:'); box.appendChild(h); }
     for (const [k, label] of all) {
       const l = document.createElement('label'); l.className = 'perm-ck';
       l.innerHTML = '<input type="checkbox"><span></span>'; l.querySelector('span').textContent = tr(label);
-      const auto = m.super && !['tg', 'scene'].includes(k);   // це супер-модер бачить і так
+      const auto = m.super;   // супер-модер має всі розділи
       const c = l.querySelector('input'); c.checked = sec.has(k) || auto; c.disabled = auto;
       c.onchange = () => { c.checked ? sec.add(k) : sec.delete(k); api(`/api/mods/${encodeURIComponent(m.login)}/perms`, { json: { sections: [...sec] } }).then(r => { m.sections = r.sections; toast(tr('💾 Збережено') + ' — ' + tr('панель модера оновиться')); }).catch(e => { c.checked = !c.checked; toast(e.message, true); }); };
       box.appendChild(l);
@@ -197,7 +197,7 @@
     row.appendChild(box);
   }
   // модер, якому стрімер відкрив окремі розділи: ховаємо все інше
-  const SEC_CARDS = { scene: ['fieldBox', 'goalBox', 'moodBox'], tg: ['tgAnnBox'] };
+  const SEC_CARDS = { scene: ['fieldBox', 'goalBox', 'moodBox'], tg: ['tgAnnBox'], look: ['lookBox'] };
   function applySections(sec) {
     for (const c of $$('#manage > .card[data-group]')) if (!sec.includes(c.dataset.group)) c.hidden = true;
     for (const g of sec) for (const id of SEC_CARDS[g] || []) if ($(id)) $(id).hidden = false;

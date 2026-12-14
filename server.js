@@ -529,10 +529,11 @@ const guessLib = require('./lib/guessgame');
 const PERMS = { video: '🎬 Відео й аудіо', clip: '✂️ Кліп, мітка, скрін, повтор', draw: '✏️ Малювання', mascot: '🌻 Маскот', games: '🎮 Ігри чату', polls: '🗳 Голосування й прогнози', ban: '⛔ Бан, тайм-аут, режими чату', panic: '🚨 Паніка', music: '🎵 Замовлення музики' };
 function can(user, perm) { if (!user || user.role === 'broadcaster') return true; const U = cfg.users[user.login]; return !(U && U.deny && U.deny.includes(perm)); }
 // 🔑 розділи «Налаштувань дропу» для модерів: за замовчуванням відкриті всі, стрімер знімає галочки (secOff — вимкнені)
-const SECTIONS = { main: '⚙️ Основне (прийом дропів, черга, сповіщення)', voice: '🌻 Маскот і голос', scene: '🌾 Сцена: поле стріму, ціль, настрій', tg: '✈️ Анонси з постером у Telegram', duels: '🎮 Ігри чату й насінинки', bot: '🤖 Бот чату', log: '📊 Журнал дропів' };
+const SECTIONS = { main: '⚙️ Основне (прийом дропів, черга, сповіщення)', voice: '🌻 Маскот і голос', scene: '🌾 Сцена: поле стріму, ціль, настрій', tg: '✈️ Анонси з постером у Telegram', duels: '🎮 Ігри чату й насінинки', bot: '🤖 Бот чату', log: '📊 Журнал дропів', look: '🎨 Вигляд плашок, шрифт, сезонні теми', predict: '🗳 Прогнози й голосування Twitch', srOwn: '🎵 Керування замовленням музики' };
 function secAllow(user, g) {
   if (!user) return false; if (user.role === 'broadcaster') return true;
-  if (!SECTIONS[g]) return isSuper(user.login);   // те, чого немає в галочках (зони тощо) — лише супер-модеру
+  if (isSuper(user.login)) return true;
+  if (!SECTIONS[g]) return false;   // те, чого немає в галочках (зони) — лише супер-модеру
   const U = cfg.users[user.login];
   return !(U && U.secOff && U.secOff.includes(g));
 }
@@ -540,7 +541,8 @@ const secOf = login => { const off = (cfg.users[login] || {}).secOff || []; retu
 const needSec = g => (req, res, next) => (secAllow(req.user, g) ? next() : res.status(403).json({ error: '🔑 Потрібен доступ до розділу «' + SECTIONS[g].replace(/^\S+\s/, '').replace(/\s*\(.*$/, '') + '»' }));
 // до якого розділу належить запит (для requireSettings)
 const SETTINGS_KEY_SEC = { field: 'scene', goal: 'scene', night: 'scene', weather: 'scene', buddiesOn: 'scene', resetField: 'scene', alerts: 'voice',
-  defaultCooldown: 'main', autoLive: 'main', notify: 'main', filterRu: 'main', predictMods: 'main', countdownBar: 'main', qrLinks: 'main' };
+  defaultCooldown: 'main', autoLive: 'main', notify: 'main', filterRu: 'main', predictMods: 'main', countdownBar: 'main', qrLinks: 'main',
+  cardStyle: 'look', cardFont: 'look', seasonal: 'look', seasonPick: 'look', channelBirthday: 'look' };
 function routeSec(req) {
   const p = req.path;
   if (p === '/api/settings') { const ks = Object.keys(req.body || {}); const g = [...new Set(ks.map(k => SETTINGS_KEY_SEC[k] || 'zones'))]; return g.length ? g : ['main']; }
@@ -4853,7 +4855,7 @@ async function pollPrediction() {
   else if (pred) predPollT = setTimeout(broadcastPanels, 91000);
 }
 setTimeout(pollPrediction, 9000);
-const canPredict = u => u.role === 'broadcaster' || isSuper(u.login) || cfg.predictMods;
+const canPredict = u => u.role === 'broadcaster' || cfg.predictMods || secAllow(u, 'predict');
 let lastPredAt = 0;
 app.post('/api/prediction', requireUser, needPerm('polls'), async (req, res) => {
   try {
@@ -4950,7 +4952,7 @@ app.get('/font/custom', (req, res) => {
   res.setHeader('Content-Type', FONT_MIME[cfg.customFont.ext]); res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); res.setHeader('Access-Control-Allow-Origin', '*');
   fs.createReadStream(f).pipe(res);
 });
-app.post('/api/font', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/font', requireUser, needSec('look'), (req, res) => {
   multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } }).single('file')(req, res, err => {
     try {
       if (err) throw new UserError(err.code === 'LIMIT_FILE_SIZE' ? 'Файл шрифту завеликий (до 8 МБ)' : err.message);
@@ -4967,7 +4969,7 @@ app.post('/api/font', requireUser, requireBroadcaster, (req, res) => {
     } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося зберегти шрифт' }); }
   });
 });
-app.delete('/api/font', requireUser, requireBroadcaster, (req, res) => {
+app.delete('/api/font', requireUser, needSec('look'), (req, res) => {
   for (const e of FONT_EXT) try { fs.unlinkSync(path.join(DATA_DIR, 'custom-font' + e)); } catch {}
   cfg.customFont = null; if (cfg.cardFont === 'custom') cfg.cardFont = 'ruslan';
   persistSoon(); broadcastPanels(); res.json({ ok: true });
@@ -6605,7 +6607,7 @@ app.post('/api/quiz/start', requireUser, needPerm('games'), (req, res) => {
   try {
     const a = Array.isArray(b.a) ? b.a.map(v => String(v || '').trim()).filter(Boolean) : undefined;
     const r = quizStart(byOf(req.user), { who: b.who === true, q: b.q, a, idx: Number.isInteger(b.idx) ? b.idx : undefined });
-    if (b.save === true && a && req.user.role === 'broadcaster' || (b.save === true && a && isSuper(req.user.login))) { const nq = cleanQuizQ({ q: b.q, a }); if (nq && !cfg.quiz.questions.some(x => x.q === nq.q)) { cfg.quiz.questions.push(nq); cfg.quiz.questions = cfg.quiz.questions.slice(-300); persistSoon(); } }
+    if (b.save === true && a && secAllow(req.user, 'duels')) { const nq = cleanQuizQ({ q: b.q, a }); if (nq && !cfg.quiz.questions.some(x => x.q === nq.q)) { cfg.quiz.questions.push(nq); cfg.quiz.questions = cfg.quiz.questions.slice(-300); persistSoon(); } }
     chatSystem({ ...byOf(req.user), role: req.user.role }, `${r.kind === 'who' ? '🗨' : '❓'} ${byOf(req.user).name} запускає ${r.kind === 'who' ? '«Хто це сказав?»' : 'вікторину'}`, { kind: 'alert' });
     res.json({ ok: true, quiz: quizPublic() });
   } catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
@@ -6797,7 +6799,7 @@ app.post('/api/reminders', requireUser, (req, res) => {
   const b = req.body || {};
   if (b.del) {
     const x = cfg.reminders.find(y => y.id === b.del);
-    if (x && req.user.role !== 'broadcaster' && x.by !== req.user.login && !isSuper(req.user.login)) return res.status(403).json({ error: 'Прибрати може автор або стрімер' });
+    if (x && req.user.role !== 'broadcaster' && x.by !== req.user.login && !secAllow(req.user, 'main')) return res.status(403).json({ error: 'Прибрати може автор або стрімер' });
     cfg.reminders = cfg.reminders.filter(y => y.id !== b.del); persistSoon(); remindPush(); return res.json({ ok: true, list: remindView() });
   }
   const text = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -7823,12 +7825,12 @@ app.post('/api/ttt', requireUser, (req, res) => {
   try {
     if (b.action === 'start') { if (!can(req.user, 'games')) throw new UserError('🔑 Стрімер вимкнув тобі ігри'); tttStart(byOf(req.user)); }
     else if (b.action === 'move') {
-      if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) throw new UserError('Ходить стрімер 🙂');
+      if (!secAllow(req.user, 'duels')) throw new UserError('Ходить стрімер 🙂');
       const i = Math.round(+b.cell); if (!ttt || ttt.turn !== 'streamer' || !(i >= 0 && i < 9) || ttt.board[i]) throw new UserError('Зараз не твій хід або клітинка зайнята');
       ttt.board[i] = 'o'; if (!tttEnd()) tttChatTurn();
     } else if (b.action === 'stop') tttStop();
     else if (b.action === 'settings') {
-      if (req.user.role !== 'broadcaster' && !isSuper(req.user.login)) throw new UserError('Тільки для стрімера');
+      if (!secAllow(req.user, 'duels')) throw new UserError('Тільки для стрімера');
       for (const k of ['enabled', 'chat']) if (typeof b[k] === 'boolean') cfg.ttt[k] = b[k];
       if ([10, 15, 20, 30].includes(+b.secs)) cfg.ttt.secs = +b.secs;
       if (!cfg.ttt.enabled) tttStop();
@@ -8144,7 +8146,7 @@ app.get('/api/sr/search', requireUser, needPerm('music'), async (req, res) => {
   catch { res.status(502).json({ error: 'YouTube зараз не відповідає' }); }
 });
 app.post('/api/sr', requireUser, needPerm('music'), async (req, res) => {
-  const b = req.body || {}, S = cfg.sr, owner = req.user.role === 'broadcaster' || isSuper(req.user.login);
+  const b = req.body || {}, S = cfg.sr, owner = secAllow(req.user, 'srOwn');
   try {
     if (b.action === 'add') { const r = await srAdd(String(b.q || b.vid || ''), byOf(req.user), 'panel'); chatSystem({ ...byOf(req.user), role: req.user.role }, `🎵 ${byOf(req.user).name} додав у чергу: ${r.item.title}`, { kind: 'alert' }); }
     else if (b.action === 'skip') srNext('skip');
