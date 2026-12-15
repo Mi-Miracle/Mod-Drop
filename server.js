@@ -633,7 +633,7 @@ function myLimits(user) {
 function modsList() {
   return Object.values(cfg.users)
     .filter(u => u.login !== cfg.channel)
-    .map(u => ({ ...u, tfa: !!(u.tfa && u.tfa.on), tgen: undefined, layout: undefined, ...devView(u), online: [...panelClients.values()].some(c => c.login === u.login) }))
+    .map(u => ({ ...u, sections: secOf(u.login), secOff: undefined, tfa: !!(u.tfa && u.tfa.on), tgen: undefined, layout: undefined, ...devView(u), online: [...panelClients.values()].some(c => c.login === u.login) }))
     .sort((a, b) => (b.online - a.online) || ((b.twitchMod || b.status === 'allow') - (a.twitchMod || a.status === 'allow')) || a.login.localeCompare(b.login));
 }
 function sendToUser(login, event, data) {

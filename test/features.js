@@ -676,6 +676,8 @@ function live(url, headers = {}) {
   {
     const me0 = await (await mod.get('/api/me')).json();
     check(me0.sections && me0.sections.length === Object.keys(me0.sectionsAll).length, 'за замовчуванням модеру відкриті всі розділи');
+    const ml = (await (await st.get('/api/mods')).json()).mods.find(x => x.login === 'test_mod');
+    check(ml && ml.sections && ml.sections.length === Object.keys(me0.sectionsAll).length, 'у списку модерів стрімер бачить усі галочки розділів увімкненими');
     await st.post('/api/mods/test_mod/perms', { sections: [] });
     check((await mod.post('/api/field', { field: { enabled: true } })).status === 403, 'без розділу модер поле не вмикає');
     check((await mod.post('/api/tg/poster-info', { info: {} })).status === 403, 'без розділу модер анонси не робить');
