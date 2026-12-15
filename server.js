@@ -865,7 +865,7 @@ function cleanSession(x) {
 }
 const fieldState = () => ({ enabled: cfg.field.enabled, size: cfg.field.size, flowers: cfg.session.flowers });
 function plant(k, n) {
-  if (!cfg.field.enabled && k !== 'x') { /* поле вимкнене — квіти все одно садимо, щоб з'явились, коли ввімкнуть */ }
+  if (!cfg.field.enabled && k !== 'x') return;   // поле вимкнене — квіти не садимо
   const f = { k, n: String(n || '').slice(0, 30) };
   cfg.session.flowers.push(f); if (cfg.session.flowers.length > 160) cfg.session.flowers = cfg.session.flowers.slice(-160);
   broadcastOverlay('fieldadd', f); persistSoon();
