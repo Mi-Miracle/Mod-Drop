@@ -60,7 +60,8 @@
     const shown = cards.filter(c => c.dataset.group === g && !c.hidden);
     $('manage').classList.toggle('one', shown.length < 2 || g === 'log' || g === 'diag');
     if (g === 'diag' && view === 'manage' && me && (me.role === 'broadcaster' || me.super)) runDiag();
-    if (g === 'zones' && view === 'manage' && me && me.role === 'broadcaster') { znList = (st && st.avoidZones) || []; drawZones(); loadZnFrame(false); drawLook(); loadRanks(); }
+    if (g === 'zones' && view === 'manage' && me && (me.role === 'broadcaster' || me.realSuper)) { znList = (st && st.avoidZones) || []; drawZones(); loadZnFrame(false); drawLook(); loadRanks(); }
+    else if (g === 'zones' && view === 'manage' && me && (me.sections || []).includes('look')) { drawLook(); loadRanks(); }
     if (save) { try { localStorage.setItem('md_group', g); } catch {} }
   }
   for (const b of $$('#mTabs button')) b.onclick = () => setGroup(b.dataset.g);

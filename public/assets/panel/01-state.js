@@ -224,7 +224,7 @@
     try { drawSunflower(s); } catch {}
     try { drawPanelSeason(s); } catch {}
     try { drawStreamView(); } catch {}
-    try { if (me && me.role === 'broadcaster') { drawAlerts(s); drawScene(s); } else if (me && me.super) { const A = cfg.sections || []; if (A.includes('scene')) drawScene(s); if (A.includes('tg')) drawAnn(s); } } catch {}
+    try { if (me && (me.role === 'broadcaster' || me.realSuper)) { drawAlerts(s); drawScene(s); if (me.realSuper) drawAnn(s); } else if (me && me.super) { const A = cfg.sections || []; if (A.includes('scene')) drawScene(s); if (A.includes('tg')) drawAnn(s); } } catch {}
     try { if ($('credBtn')) $('credBtn').classList.toggle('on', !!(s.scene && s.scene.credits)); } catch {}
     renderFavs();
     // звук сповіщення в панелі стрімера
@@ -261,13 +261,13 @@
     renderPanicNote(s);
     renderRequests(s);
     try { renderInbox(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
-    try { if (me && me.role === 'broadcaster') drawInboxCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
+    try { if (me && (me.role === 'broadcaster' || me.realSuper || (me.sections || []).includes('fans'))) drawInboxCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (me && s.tg && 'own' in s.tg) drawTg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
-    try { if (me && me.role === 'broadcaster') drawVoiceHelper(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
-    try { if (me && me.role === 'broadcaster') drawMono(s); } catch (e) { console.warn(e); }
-    try { if (me && me.role === 'broadcaster') { drawDiscord(s); drawDnt(s); } } catch (e) { console.warn(e); }
+    try { if (me && (me.role === 'broadcaster' || me.realSuper)) drawVoiceHelper(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
+    try { if (me && (me.role === 'broadcaster' || me.realSuper)) drawMono(s); } catch (e) { console.warn(e); }
+    try { if (me && (me.role === 'broadcaster' || me.realSuper)) { drawDiscord(s); drawDnt(s); } } catch (e) { console.warn(e); }
     try { srRender(s); } catch (e) { console.warn(e); }
-    try { if (me && me.role === 'broadcaster') drawCoopCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
+    try { if (me && (me.role === 'broadcaster' || me.realSuper)) drawCoopCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (me && (me.role === 'broadcaster' || me.super)) drawDuelCfg(s); drawWordsCfg(s); drawCrocCfg(s); drawGuessCfg(s); drawPetCfg(s); drawQuizCfg(s); drawGames2Cfg(s); drawBot(s); drawCasino(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (s.voice && !s.voice.subsLive) { $('subBar').hidden = true; $('subPill').hidden = true; } } catch {}
     $('mascotBtn').hidden = !s.mascotOn;
