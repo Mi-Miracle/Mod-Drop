@@ -850,7 +850,7 @@
         <div class="card-title">👥 Модератори <span class="sub" id="modsCount"></span></div>
         <div class="mods-tools">
           <form id="addMod" class="copyline"><input class="input" id="addLogin" placeholder="Додати за логіном Twitch, напр. friend_123"><button class="btn sky" type="submit">+ Дати доступ</button></form>
-          <a class="btn" id="syncBtn" href="/auth/login?sync=1" title="Увійти через Twitch і підтягнути список модерів каналу">🔄 Підтягнути з Twitch</a>
+          <a class="btn own-only" id="syncBtn" href="/auth/login?sync=1" title="Увійти через Twitch і підтягнути список модерів каналу">🔄 Підтягнути з Twitch</a>
         </div>
         <div class="mods" id="mods"></div>
       </div>
@@ -901,7 +901,7 @@
         <div class="card-title">🎙 Голосовий помічник <span class="sub" id="vcSt"></span></div>
         <div class="hint" style="margin:0 0 12px">Натискаєш кнопку чи гарячу клавішу, кажеш «кліп», «мітка», «модери, знайдіть гайд на боса» або «соняшник, скажи привіт», і програма це робить. Слухає тільки після натискання. Ще помічник може показувати модерам твою мову субтитрами. Відкрий посилання помічника й не закривай вкладку: у <b>Chrome</b> чи <b>Edge</b> працює одразу, а в доку OBS, Vivaldi, Opera чи Brave — з офлайн-розпізнаванням нижче.</div>
         <label class="lbl">Посилання помічника (Chrome, Edge, будь-який браузер чи док OBS — з офлайн-розпізнаванням)</label>
-        <div class="copyline"><input class="input" id="vcUrl" data-secret readonly><button class="btn primary" type="button" id="vcOpen">↗ Відкрити</button></div>
+        <div class="copyline own-only"><input class="input" id="vcUrl" data-secret readonly><button class="btn primary" type="button" id="vcOpen">↗ Відкрити</button></div>
         <div class="row-switch"><div class="t"><b>💬 Субтитри для модерів</b><span>Твоя мова текстом унизу панелі модерів — щоб розуміли стрім без звуку. На стрім не йде</span></div><label class="switch"><input type="checkbox" id="vcSubs"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>🔔 Звук «слухаю»</b><span>Тихий сигнал у вкладці помічника</span></div><label class="switch"><input type="checkbox" id="vcBeep"><span></span></label></div>
         <div class="section-h" style="margin-top:14px">🖥 Офлайн-розпізнавання (whisper)</div>
@@ -1035,8 +1035,9 @@
       <div class="glass card" id="tgBox" data-group="tg">
         <div class="card-title">📣 Анонси в Telegram <span class="sub" id="tgSub"></span></div>
         <div class="hint" style="margin:0 0 12px">Коли ти виходиш в ефір, Mod Drop сам публікує пост у твій канал чи групу: назва стріму, гра, превʼю й посилання «Дивитись». Після стріму він переписує цей пост на «стрім завершився» з тривалістю. Публікувати можна через бота або від твого власного акаунту, як ніби ти сам написав з Telegram.</div>
-        <div class="seg tg-mode" id="tgMode"><button type="button" data-v="user">👤 Від мого акаунту</button><button type="button" data-v="bot">🤖 Через бота</button></div>
+        <div class="seg tg-mode own-only" id="tgMode"><button type="button" data-v="user">👤 Від мого акаунту</button><button type="button" data-v="bot">🤖 Через бота</button></div>
         <div id="tgUserBox">
+          <div class="hint" id="tgOwnHint" hidden style="margin:0 0 10px">👤 Твій власний акаунт Telegram: анонси, які публікуєш ти, підуть від твого імені у вибраний тобою канал. Не увійшов — пости йдуть через спільного бота стрімера.</div>
           <details class="tg-how" id="tgUHow"><summary>Як увійти (один раз)</summary>
             <ol><li>Відкрий <a href="https://my.telegram.org/apps" target="_blank" rel="noopener">my.telegram.org/apps</a>, увійди своїм номером і створи застосунок: назва будь-яка, наприклад «Mod Drop», платформа «Desktop». Telegram дасть <b>api_id</b> (число) і <b>api_hash</b>.</li>
             <li>Встав їх нижче разом зі своїм номером і натисни «Надіслати код». Код прийде в Telegram від офіційного акаунту Telegram.</li>
@@ -1065,15 +1066,15 @@
           </div>
         </div>
         <div id="tgBotBox">
-        <details class="tg-how"><summary>Як підключити за 2 хвилини</summary>
+        <details class="tg-how own-only"><summary>Як підключити за 2 хвилини</summary>
           <ol><li>У Telegram відкрий <b>@BotFather</b> → <code>/newbot</code> → придумай назву. Він дасть <b>токен</b>, скопіюй його сюди.</li>
           <li>Додай цього бота в свій канал (або групу) <b>адміністратором</b> з правом публікувати повідомлення.</li>
           <li>Впиши нижче <b>@назву каналу</b> (для закритого каналу — його числовий id, що починається з -100) і натисни «Перевірити».</li></ol></details>
-        <div class="grid2">
+        <div class="grid2 own-only">
           <div><label class="lbl">Токен бота</label><input class="input" id="tgToken" data-secret="nocopy" autocomplete="off" spellcheck="false" placeholder="123456789:AAH…"></div>
           <div><label class="lbl">Канал чи група</label><input class="input" id="tgChat" autocomplete="off" spellcheck="false" placeholder="@mychannel"></div>
         </div>
-        <div class="btns" style="margin-top:10px"><button class="btn primary" type="button" id="tgSave">🔌 Зберегти й перевірити</button><button class="btn ghost" type="button" id="tgTest">✉️ Тестове повідомлення</button></div>
+        <div class="btns own-only" style="margin-top:10px"><button class="btn primary" type="button" id="tgSave">🔌 Зберегти й перевірити</button><button class="btn ghost" type="button" id="tgTest">✉️ Тестове повідомлення</button></div>
         </div>
         <div class="row-switch" style="margin-top:8px"><div class="t"><b>Публікувати анонси</b><span id="tgSt">…</span></div><label class="switch"><input type="checkbox" id="tgOn"><span></span></label></div>
         <div class="ib-err" id="tgErr" hidden></div>
@@ -1096,6 +1097,7 @@
         <label class="lbl" style="margin-top:10px">Свій пост, наприклад заздалегідь</label>
         <textarea class="input" id="tgCustom" rows="3" maxlength="3500" placeholder="Сьогодні о 20:00 проходимо фінального боса! Приходьте 🌻"></textarea>
         <div class="btns" style="margin-top:8px"><button class="btn" type="button" id="tgCustomSend">✈️ Опублікувати</button></div>
+        <div class="own-only">
         <div class="section-h" style="margin-top:18px">🗄 Автобекап у твій приватний чат</div>
         <div class="hint" id="tgBakBotNote" hidden style="margin:0 0 8px">⚠️ Автобекап надсилає бот, тож для нього потрібен токен бота: перемкнись на «🤖 Через бота», додай токен і повернись. Анонси й далі йтимуть від твого акаунту.</div>
         <div class="hint" style="margin:0 0 8px">Раз на добу той самий бот надсилає тобі в особисті резервну копію налаштувань, журналу й чату модерів. Копія зашифрована майстер-паролем: без нього її не прочитає ні бот, ні Telegram. Якщо ПК зламається — завантажуєш файл і відновлюєш усе на сторінці налаштувань.</div>
@@ -1104,6 +1106,7 @@
         <div class="row-switch" id="tgBakRow" hidden><div class="t"><b>Щодня надсилати копію</b><span id="tgBakSt">…</span></div><label class="switch"><input type="checkbox" id="tgBakOn"><span></span></label></div>
         <div class="btns" id="tgBakNowRow" hidden style="margin-top:8px"><button class="btn" type="button" id="tgBakNow">🗄 Надіслати копію зараз</button></div>
         <div class="ib-err" id="tgBakErr" hidden></div>
+        </div>
       </div>
 
       <div class="glass card" id="tgAnnBox" data-group="tg">
@@ -1136,7 +1139,7 @@
         <div class="row-switch"><div class="t"><b>📌 Закріпити анонс</b><span>Пост повисить угорі каналу</span></div><label class="switch"><input type="checkbox" id="anPin"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>🔕 Без звуку</b><span>Підписники отримають пост тихо</span></div><label class="switch"><input type="checkbox" id="anSilent"><span></span></label></div>
         <div class="btns" style="margin-top:10px"><button class="btn primary" type="button" id="anSend">✈️ Опублікувати анонс</button><a class="btn ghost" id="anSent" hidden target="_blank" rel="noopener">↗ Відкрити пост</a></div>
-        <details class="tg-how" style="margin-top:12px"><summary>🔑 Ключ TMDB (необовʼязково)</summary>
+        <details class="tg-how own-only" style="margin-top:12px"><summary>🔑 Ключ TMDB (необовʼязково)</summary>
           <div class="hint" style="margin:8px 0">З безкоштовним ключем <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDB</a> постери й описи фільмів, серіалів і аніме шукаються ще й там, українською.</div>
           <div class="tg-row"><input class="input" id="anTmdb" data-secret="nocopy" autocomplete="off" spellcheck="false" placeholder="ключ API або Read Access Token"><button class="btn ghost" type="button" id="anTmdbSave">💾 Зберегти</button></div></details>
       </div>
@@ -1144,7 +1147,7 @@
       <div class="glass card" id="discordBox" data-group="tg">
         <div class="card-title">🎮 Discord <span class="sub">через вебхук каналу</span></div>
         <div class="hint" style="margin:0 0 12px">У Discord: налаштування каналу → Інтеграції → Вебхуки → «Новий вебхук» → «Копіювати URL вебхука». Встав його сюди — і Mod Drop писатиме в цей канал.</div>
-        <div class="copyline"><input class="input" id="dcHook" placeholder="https://discord.com/api/webhooks/…" autocomplete="off" data-secret><button class="btn primary" type="button" id="dcSave">🔗 Підключити</button></div>
+        <div class="copyline own-only"><input class="input" id="dcHook" placeholder="https://discord.com/api/webhooks/…" autocomplete="off" data-secret><button class="btn primary" type="button" id="dcSave">🔗 Підключити</button></div>
         <div class="hint" id="dcSt"></div>
         <div id="dcOpts" hidden>
           <div class="row-switch"><div class="t"><b>📣 Анонс стріму</b><span>Коли стрім почався — картка з назвою, грою й превʼю; після стріму вона оновиться</span></div><label class="switch"><input type="checkbox" id="dcAnn"><span></span></label></div>
@@ -1495,7 +1498,7 @@ return `💀 Смертей у ${game}: ${store[game]}`;</pre>
       <div class="glass card" id="dntBox" data-group="mono">
         <div class="card-title">🍩 Donatello <span class="sub">алерти, озвучка й шкала збору</span></div>
         <div class="hint" style="margin:0 0 10px">donatello.to → профіль → <b>API</b> → створи токен і встав сюди (можна й посилання віджета з <code>/token/…</code> — програма візьме токен з нього). Токен лежить зашифрованим на ПК і модерам не показується.</div>
-        <div class="copyline"><input class="input" id="dntToken" placeholder="токен API Donatello" autocomplete="off" data-secret="nocopy"><button class="btn primary" type="button" id="dntConnect">🔗 Підключити</button></div>
+        <div class="copyline own-only"><input class="input" id="dntToken" placeholder="токен API Donatello" autocomplete="off" data-secret="nocopy"><button class="btn primary" type="button" id="dntConnect">🔗 Підключити</button></div>
         <div class="hint" id="dntSt"></div>
         <div id="dntOpts" hidden>
           <div class="row-switch"><div class="t"><b>Увімкнено</b></div><label class="switch"><input type="checkbox" id="dntOn"><span></span></label></div>
@@ -1514,7 +1517,7 @@ return `💀 Смертей у ${game}: ${store[game]}`;</pre>
         <div class="hint" style="margin:0 0 12px">Шкала збору на екрані й сповіщення про кожен донат у банку: імʼя, сума й коментар. Потрібен особистий токен Monobank. Він тільки читає виписку банки (переказати ним гроші неможливо) і зберігається зашифрованим на цьому ПК.</div>
         <div id="monoConnect">
           <ol class="mono-steps"><li>Відкрий <a href="https://api.monobank.ua/" target="_blank" rel="noopener">api.monobank.ua</a> і відскануй QR-код застосунком Monobank.</li><li>Скопіюй токен і встав сюди:</li></ol>
-          <form class="copyline" id="monoForm" autocomplete="off"><input class="input" id="monoTok" type="password" placeholder="токен Monobank" data-secret="nocopy"><button class="btn primary" type="submit">🔗 Підключити</button></form>
+          <form class="copyline own-only" id="monoForm" autocomplete="off"><input class="input" id="monoTok" type="password" placeholder="токен Monobank" data-secret="nocopy"><button class="btn primary" type="submit">🔗 Підключити</button></form>
           <div class="mono-jars" id="monoJars" hidden></div>
         </div>
         <div id="monoOn" hidden>

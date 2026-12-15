@@ -341,11 +341,11 @@
   let tgFilled = false;
   function drawTg(s) {
     const t = s.tg; if (!t || !$('tgBox')) return;
-    const user = t.mode === 'user', U = t.user || {};
+    const own = !!t.own, user = t.mode === 'user', U = t.user || {}, acc = own || user;   // own — модер: свій акаунт завжди, бот спільний
     for (const b of $('tgMode').querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === t.mode);
-    $('tgUserBox').hidden = !user; $('tgBotBox').hidden = user;
-    $('tgUStart').hidden = !user || U.logged || !!U.step; $('tgUCode').hidden = U.step !== 'code'; $('tgUPass').hidden = U.step !== 'password'; $('tgUIn').hidden = !U.logged;
-    $('tgUHow').open = user && !U.logged && !U.hasApp;
+    $('tgUserBox').hidden = !acc; $('tgBotBox').hidden = own || user; $('tgOwnHint').hidden = !own;
+    $('tgUStart').hidden = !acc || U.logged || !!U.step; $('tgUCode').hidden = U.step !== 'code'; $('tgUPass').hidden = U.step !== 'password'; $('tgUIn').hidden = !U.logged;
+    $('tgUHow').open = acc && !U.logged && !U.hasApp;
     if (document.activeElement !== $('tgApiId')) $('tgApiId').value = U.apiId || '';
     $('tgApiHash').placeholder = U.hasApp ? tr('збережено — встав новий, щоб замінити') : '0123456789abcdef…';
     $('tgCodeLbl').textContent = (U.viaApp ? tr('Код з Telegram (прийшов у чат «Telegram» на') : tr('Код з SMS (на')) + ' ' + (U.phone || '') + ')';
@@ -364,7 +364,7 @@
     if (!tgFilled) { $('tgLiveText').value = t.liveText; $('tgEndText').value = t.endText; $('tgBtn').value = t.button; tgFilled = true; }
     if (ae !== 'tgChat') $('tgChat').value = t.chat || '';
     $('tgToken').placeholder = t.hasToken ? tr('збережено — встав новий, щоб замінити') : '123456789:AAH…';
-    $('tgSub').textContent = user ? (U.logged ? '👤 ' + ((U.me && U.me.name) || '') + (U.target ? ' → ' + U.target.title : '') : '') : t.bot ? '@' + t.bot + (t.chatTitle ? ' → ' + t.chatTitle : '') : '';
+    $('tgSub').textContent = own ? (U.logged ? '👤 ' + ((U.me && U.me.name) || '') + (U.target ? ' → ' + U.target.title : '') : t.hasBot ? '🤖 ' + tr('через бота стрімера') : '') : user ? (U.logged ? '👤 ' + ((U.me && U.me.name) || '') + (U.target ? ' → ' + U.target.title : '') : '') : t.bot ? '@' + t.bot + (t.chatTitle ? ' → ' + t.chatTitle : '') : '';
     $('tgSt').textContent = user && !U.logged ? tr('Увійди у свій акаунт вище') : user && !U.target ? tr('Вибери канал, куди публікувати') : !user && !t.hasToken ? tr('Додай токен бота й канал нижче') : !user && !t.chat ? tr('Вкажи канал чи групу') : !t.enabled ? tr('Вимкнено') :
       t.last && s.live && s.live.live && t.last.since === (s.live.since || 0) ? tr('📣 Анонс цього стріму вже опубліковано') : t.onLive ? tr('Чекаю на старт стріму') + (t.delay ? ` (+${t.delay} ${tr('хв')})` : '') : tr('Автоматичний пост вимкнено — можна публікувати вручну');
     $('tgErr').hidden = !t.error; $('tgErr').textContent = t.error ? '⚠️ ' + t.error : '';

@@ -190,7 +190,21 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
   ok(`форма дропу: ${types.length} типів`);
   await bc.setViewportSize({ width: 390, height: 844 }); await bc.waitForTimeout(800);
   ok('панель на телефоні');
-  await open('панель модера', '/auth/dev?login=test_mod');
+  // модер і супер-модер: відкриваються всі їхні вкладки налаштувань
+  const allTabs = async pg => {
+    await pg.evaluate(() => document.querySelector('#viewTabs [data-v=manage]') && document.querySelector('#viewTabs [data-v=manage]').click());
+    const gs = await pg.evaluate(() => [...document.querySelectorAll('#mTabs button')].filter(b => !b.hidden).map(b => b.dataset.g));
+    for (const g of gs) { await pg.evaluate(g => document.querySelector(`#mTabs [data-g="${g}"]`).click(), g); await pg.waitForTimeout(400); if (process.env.SHOTS) await pg.screenshot({ path: `${process.env.SHOTS}/${pg.md}-${g}.png`, fullPage: true }); }
+    return gs;
+  };
+  const md = await open('панель модера', '/auth/dev?login=test_mod'); md.md = 'mod';
+  const mg = await allTabs(md);
+  ['fans', 'tg', 'keys', 'diag'].every(g => mg.includes(g)) && !mg.includes('mods') ? ok('модер бачить свої вкладки: ' + mg.join(', ')) : fail('вкладки модера: ' + mg.join(', '));
+  await post('/api/mods/test_mod', { super: true }, ck);
+  const spg = await open('панель супер-модера', '/auth/dev?login=test_mod'); spg.md = 'super';
+  const sg = await allTabs(spg);
+  ['mods', 'zones', 'voice', 'coop', 'mono', 'keys', 'diag', 'tg'].every(g => sg.includes(g)) && !sg.includes('sec') && !sg.includes('links') ? ok('супер-модер бачить усе, крім ключів: ' + sg.join(', ')) : fail('вкладки супер-модера: ' + sg.join(', '));
+  await post('/api/mods/test_mod', { super: false }, ck);
   await open('оверлей', `/overlay?key=${encodeURIComponent(KEY)}`, { viewport: { width: 1920, height: 1080 } });
   await open('Тільки для тебе', `/private?key=${encodeURIComponent(KEY)}`);
   await open('голосовий помічник', `/voice?key=${encodeURIComponent(KEY)}`);

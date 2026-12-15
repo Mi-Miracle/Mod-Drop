@@ -8,7 +8,7 @@ const PORT = +process.env.TEST_PORT || 3395, BASE = `http://localhost:${PORT}`, 
 let bad = 0, srv = null;
 const fail = m => { bad++; console.log('❌ ' + m); }, ok = m => console.log('✅ ' + m);
 const check = (c, m, x = '') => (c ? ok(m) : fail(m + (x ? ' — ' + x : '')));
-const ALLSEC = ['main', 'voice', 'scene', 'tg', 'duels', 'bot', 'log', 'look', 'predict', 'srOwn'];
+const ALLSEC = ['main', 'voice', 'scene', 'tg', 'duels', 'bot', 'log', 'look', 'predict', 'srOwn', 'fans', 'keys', 'diag'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const has = b => { try { execFileSync(b, ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } };
 
@@ -692,10 +692,47 @@ function live(url, headers = {}) {
     check((await mod.post('/api/settings', { goal: { enabled: false } })).status === 200, 'і змінює решту «Сцени» через загальні налаштування');
     check((await mod.post('/api/tg/poster-info', { info: {} })).status === 200 && sc.tg && sc.tg.poster && !sc.tg.hasToken, '📣 модер бачить анонси (без токенів Telegram)');
     check((await mod.post('/api/bot/test', { name: 'бал', arg: 'x' })).status === 200, '🤖 модер з розділом керує ботом');
-    check((await mod.post('/api/tg/settings', { enabled: true })).status === 403 && (await mod.post('/api/settings', { cardStyle: 'classic' })).status === 403 && (await mod.post('/api/settings', { defaultCooldown: 9 })).status === 403 && (await mod.post('/api/seeds/settings', { perMin: 3 })).status === 403, 'закриті розділи лишаються закритими');
+    const tgs = await mod.post('/api/tg/settings', { silent: true, token: '123456789:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' });
+    check(tgs.status === 200 && !(await tgs.json()).tg.hasToken, '✈️ модер з розділом змінює налаштування Telegram, але не токен бота');
+    check((await mod.post('/api/tg/backup', { on: true })).status === 403, 'автобекап у Telegram — лише стрімер');
+    check((await mod.post('/api/settings', { cardStyle: 'classic' })).status === 403 && (await mod.post('/api/settings', { defaultCooldown: 9 })).status === 403 && (await mod.post('/api/seeds/settings', { perMin: 3 })).status === 403, 'закриті розділи лишаються закритими');
     await st.post('/api/mods/test_mod/perms', { sections: [] });
     check((await mod.post('/api/field', { field: { enabled: false } })).status === 403, 'розділи закрито — знову не можна');
     await st.post('/api/field', { field: { enabled: false, size: 'm' } });
+    await st.post('/api/mods/test_mod/perms', { sections: ALLSEC });
+  }
+
+  // ═════ ⌨️ свої клавіші й кнопки модера, 🩺 діагностика, 📥 скринька, ⭐ супер-модер ═════
+  {
+    const k = await (await mod.get('/api/my/keys')).json();
+    check(k.controlUrls && /\/control\/skip\?u=test_mod&key=/.test(k.controlUrls.skip), '🎛 модер отримує свої посилання для Stream Deck');
+    const hk = await (await mod.post('/api/my/keys', { hotkeys: { skip: 'Ctrl+Alt+K' } })).json();
+    check(hk.hotkeys && hk.hotkeys.skip === 'Ctrl+Alt+K', '⌨️ модер зберігає свою гарячу клавішу');
+    const key = new URL(k.controlUrls.pause).searchParams.get('key');
+    const was = (await (await st.get('/api/state')).json()).queuePaused;
+    const r1 = await (await client().get('/control/pause?u=test_mod&key=' + encodeURIComponent(key))).json();
+    check(r1.ok && (await (await st.get('/api/state')).json()).queuePaused === !was, '🎛 кнопка модера ставить чергу на паузу від його імені');
+    await client().get('/control/pause?u=test_mod&key=' + encodeURIComponent(key));
+    check((await client().get('/control/pause?u=test_mod&key=wrongwrongwrongwrong')).status === 403, 'чужий ключ не спрацює');
+    await st.post('/api/mods/test_mod/perms', { sections: ALLSEC.filter(x => x !== 'keys') });
+    check((await client().get('/control/pause?u=test_mod&key=' + encodeURIComponent(key))).status === 403 && (await mod.get('/api/my/keys')).status === 403, 'без розділу кнопки модера вимкнені');
+    await st.post('/api/mods/test_mod/perms', { sections: ALLSEC });
+    const ac = await (await mod.post('/api/my/act', { action: 'credits' })).json();
+    check(ac.ok, '⌨️ клавіша в панелі модера спрацьовує');
+    check((await mod.get('/api/diag')).status === 200, '🩺 модер бачить діагностику');
+    check((await mod.post('/api/inbox/settings', { cooldown: 60 })).status !== 403, '📥 модер налаштовує скриньку глядачів');
+    check((await mod.post('/api/coop/invite', {})).status === 403, 'звичайний модер не керує спільним стрімом');
+    check((await mod.get('/api/mods')).status === 403, 'звичайний модер не бачить список модерів');
+    await st.post('/api/mods/test_mod', { super: true });
+    check((await mod.get('/api/mods')).status === 200, '⭐ супер-модер бачить і керує модерами');
+    check((await mod.post('/api/mods/test_mod', { super: false })).status === 403, 'супер-модер не змінює сам себе');
+    const om = await (await mod.post('/api/mods/other_mod', { super: true, cooldown: 30 })).json();
+    const omu = (await (await st.get('/api/mods')).json()).mods.find(x => x.login === 'other_mod');
+    check(om.ok && omu && !omu.super && omu.cooldown === 30, 'супер-модер змінює звичайного модера, але ⭐ видати не може');
+    check((await mod.post('/api/obs', { host: 'x' })).status === 403 && (await mod.post('/api/regen-key', {})).status === 403 && (await mod.get('/api/sec')).status === 403, '🔑 ключі (OBS, ключ оверлею, безпека) — лише стрімер');
+    const sst = await (await mod.get('/api/state')).json();
+    check(sst.tg && sst.tg.own && sst.dnt !== undefined && !('token' in (sst.dnt || {})), '⭐ супер-модер отримує повний стан без ключів');
+    await st.post('/api/mods/test_mod', { super: false });
   }
 
   // ═════ ❓ вікторина: 4 поля замість «|» ═════

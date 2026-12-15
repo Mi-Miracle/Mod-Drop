@@ -184,6 +184,8 @@ const DEFAULT_TEMPLATES = () => [
 ].map(([title, text], i) => ({ id: 'd' + i, title, text, by: '' }));
 const HOTKEY_ACTIONS = ['skip', 'hide', 'pause', 'toggle', 'clear', 'drawclear', 'request', 'replay', 'clip', 'credits', 'voice', 'srpause', 'srskip', 'srvolup', 'srvoldown', 'srblock'];
 const CONTROL_ACTIONS = [...HOTKEY_ACTIONS, 'resume', 'pauseon', 'on', 'off'];
+// ⌨️ що модер може робити своїми клавішами / своїми кнопками Stream Deck (від свого імені, у межах своїх прав)
+const MOD_KEY_ACTIONS = ['skip', 'hide', 'pause', 'pauseon', 'resume', 'toggle', 'on', 'off', 'clear', 'drawclear', 'clip', 'replay', 'credits', 'srpause', 'srskip', 'srvolup', 'srvoldown', 'srblock'];
 
 // ───────────────────────── Runtime-стан ─────────────────────────
 let cfg = null;              // розшифровані налаштування (null = сервіс заблокований)
@@ -529,7 +531,8 @@ const guessLib = require('./lib/guessgame');
 const PERMS = { video: '🎬 Відео й аудіо', clip: '✂️ Кліп, мітка, скрін, повтор', draw: '✏️ Малювання', mascot: '🌻 Маскот', games: '🎮 Ігри чату', polls: '🗳 Голосування й прогнози', ban: '⛔ Бан, тайм-аут, режими чату', panic: '🚨 Паніка', music: '🎵 Замовлення музики' };
 function can(user, perm) { if (!user || user.role === 'broadcaster') return true; const U = cfg.users[user.login]; return !(U && U.deny && U.deny.includes(perm)); }
 // 🔑 розділи «Налаштувань дропу» для модерів: за замовчуванням відкриті всі, стрімер знімає галочки (secOff — вимкнені)
-const SECTIONS = { main: '⚙️ Основне (прийом дропів, черга, сповіщення)', voice: '🌻 Маскот і голос', scene: '🌾 Сцена: поле стріму, ціль, настрій', tg: '✈️ Анонси з постером у Telegram', duels: '🎮 Ігри чату й насінинки', bot: '🤖 Бот чату', log: '📊 Журнал дропів', look: '🎨 Вигляд плашок, шрифт, сезонні теми', predict: '🗳 Прогнози й голосування Twitch', srOwn: '🎵 Керування замовленням музики' };
+const SECTIONS = { main: '⚙️ Основне (прийом дропів, черга, сповіщення)', voice: '🌻 Маскот і голос', scene: '🌾 Сцена: поле стріму, ціль, настрій', tg: '✈️ Анонси з постером у Telegram', duels: '🎮 Ігри чату й насінинки', bot: '🤖 Бот чату', log: '📊 Журнал дропів', look: '🎨 Вигляд плашок, шрифт, сезонні теми', predict: '🗳 Прогнози й голосування Twitch', srOwn: '🎵 Керування замовленням музики',
+  fans: '📥 Скринька глядачів', keys: '⌨️ Свої кнопки Stream Deck і гарячі клавіші', diag: '🩺 Діагностика' };
 function secAllow(user, g) {
   if (!user) return false; if (user.role === 'broadcaster') return true;
   if (isSuper(user.login)) return true;
@@ -579,6 +582,11 @@ function sanitizeUsers(u) {
       revoked: (Array.isArray(v.revoked) ? v.revoked : []).filter(x => /^[0-9a-f]{32}$/.test(x || '')).slice(-30),
       sleep: v.sleep === true, sleptAt: Number(v.sleptAt) || 0,   // 💤 доступ призупинено через неактивність
       layout: cleanLayout(v.layout),
+      // ✈️ свій акаунт Telegram модера (сесія — лише в зашифрованих налаштуваннях, у браузер не йде)
+      tgu: v.tgu && typeof v.tgu === 'object' ? { apiId: String(v.tgu.apiId || '').replace(/\D/g, '').slice(0, 12), apiHash: String(v.tgu.apiHash || '').replace(/[^a-f0-9]/gi, '').slice(0, 32), session: String(v.tgu.session || '').slice(0, 2000), me: v.tgu.me && typeof v.tgu.me === 'object' ? { id: String(v.tgu.me.id || '').slice(0, 30), name: String(v.tgu.me.name || '').slice(0, 80), username: String(v.tgu.me.username || '').slice(0, 40) } : null, target: tgTarget(v.tgu.target) } : null,
+      // ⌨️ свої гарячі клавіші (ловить панель модера) і ключ для своїх кнопок Stream Deck
+      hk: v.hk && typeof v.hk === 'object' ? Object.fromEntries(Object.entries(v.hk).filter(([a]) => MOD_KEY_ACTIONS.includes(a)).map(([a, k]) => [a, String(k || '').replace(/[^\w+*.\-/=,;`'[\]\\ ]/g, '').trim().slice(0, 40)]).filter(([, k]) => k)) : {},
+      ctlKey: /^[\w-]{16,64}$/.test(v.ctlKey || '') ? v.ctlKey : '',
     };
   }
   return out;
@@ -633,7 +641,7 @@ function myLimits(user) {
 function modsList() {
   return Object.values(cfg.users)
     .filter(u => u.login !== cfg.channel)
-    .map(u => ({ ...u, sections: secOf(u.login), secOff: undefined, tfa: !!(u.tfa && u.tfa.on), tgen: undefined, layout: undefined, ...devView(u), online: [...panelClients.values()].some(c => c.login === u.login) }))
+    .map(u => ({ ...u, sections: secOf(u.login), secOff: undefined, tgu: undefined, ctlKey: undefined, hk: undefined, tgMe: u.tgu && u.tgu.session ? (u.tgu.me || { name: '' }) : null, tfa: !!(u.tfa && u.tfa.on), tgen: undefined, layout: undefined, ...devView(u), online: [...panelClients.values()].some(c => c.login === u.login) }))
     .sort((a, b) => (b.online - a.online) || ((b.twitchMod || b.status === 'allow') - (a.twitchMod || a.status === 'allow')) || a.login.localeCompare(b.login));
 }
 function sendToUser(login, event, data) {
@@ -641,7 +649,7 @@ function sendToUser(login, event, data) {
 }
 function notifyMods() {
   const list = modsList();
-  for (const [res, c] of panelClients) if (c.role === 'broadcaster') sse(res, 'mods', { mods: list, defaultCooldown: cfg.defaultCooldown });
+  for (const [res, c] of panelClients) if (isOwner(c)) sse(res, 'mods', { mods: list, defaultCooldown: cfg.defaultCooldown });
 }
 
 const localUrl = () => `http://localhost:${PORT}`;
@@ -975,7 +983,14 @@ function cleanZones(z) {
 const screenFlags = () => ({ style: cfg.cardStyle, font: cfg.cardFont, ...(cfg.cardFont === 'custom' && cfg.customFont ? { fontV: cfg.customFont.v } : {}), season: seasonNow(), ...(cfg.countdownBar ? {} : { noBar: true }), ...(cfg.qrLinks ? {} : { noQr: true }), ...(cfg.avoidZones.length ? { zones: cfg.avoidZones } : {}) });
 // стрімерські дані (Telegram, голосовий помічник) модерам не надсилаємо
 const forMods = s => ({ ...s, tg: s.tg ? { ready: s.tg.ready, pin: s.tg.pin, silent: s.tg.silent, poster: { ...s.tg.poster, hasTmdb: false } } : null, dnt: null, voice: s.voice ? { subsLive: s.voice.subsLive } : null });
-function broadcastPanels() { const s = publicState(), m = forMods(s); for (const [c, u] of panelClients) sse(c, 'state', u && u.role === 'broadcaster' ? s : m); mascotSync(); petSync(); preloadSync(); }
+// стан для конкретної панелі: стрімер — усе; супер-модер — усе, крім ключів; модер — урізаний, з власним Telegram, якщо відкрито розділ
+function stateFor(u, s = publicState(), m = null) {
+  if (!u || u.role === 'broadcaster') return s;
+  if (isSuper(u.login)) return { ...s, tg: tgPublic(u) };
+  const x = m || forMods(s);
+  return secAllow(u, 'tg') ? { ...x, tg: tgPublic(u) } : x;
+}
+function broadcastPanels() { const s = publicState(), m = forMods(s); for (const [c, u] of panelClients) sse(c, 'state', stateFor(u, s, m)); mascotSync(); petSync(); preloadSync(); }
 // ⚡ оверлей заздалегідь вантажить те, що стоїть першим у черзі, щоб воно з'явилось без затримки
 const preloadOf = i => ({ id: i.id, type: i.type, src: i.src || '', shot: i.shot || '', image: i.image || '', embed: i.embed ? { kind: i.embed.kind, id: i.embed.id } : null, direct: !!i.direct, local: !!i.local });
 const preloadList = () => (state.enabled ? state.queue.slice(0, 2).map(preloadOf) : []);
@@ -1106,6 +1121,21 @@ function control(action, src) {
   return { ok: true, action, was, now: { current: !!state.current, queue: state.queue.length, paused: state.queuePaused, enabled: state.enabled } };
 }
 
+// ⌨️ дія з клавіші чи кнопки модера (modKeyAct; не плутати з modAct — діями в чаті): перевіряємо його права й робимо від його імені
+const modUserOf = login => { const U = cfg.users[login]; return U ? { login, name: U.name || login, avatar: U.avatar || '', role: 'mod' } : null; };
+async function modKeyAct(u, action) {
+  if (!MOD_KEY_ACTIONS.includes(action)) throw new UserError('Невідома дія');
+  if (!secAllow(u, 'keys')) throw new UserError('🔑 Стрімер вимкнув тобі свої кнопки й клавіші');
+  const need = { drawclear: ['draw'], clip: ['clip'], replay: ['clip'], srpause: ['music', 'srOwn'], srskip: ['music', 'srOwn'], srvolup: ['music', 'srOwn'], srvoldown: ['music', 'srOwn'], srblock: ['music', 'srOwn'] }[action] || [null, 'main'];
+  if (need[0] && !can(u, need[0])) throw new UserError('🔑 Стрімер вимкнув тобі це: ' + PERMS[need[0]].replace(/^\S+\s/, ''));
+  if (need[1] && !secAllow(u, need[1])) throw new UserError('🔑 Потрібен доступ до розділу «' + SECTIONS[need[1]].replace(/^\S+\s/, '').replace(/\s*\(.*$/, '') + '»');
+  if (action === 'clip') return { ok: true, action, ...(await doClip(u)) };
+  if (action === 'replay') return { ok: true, action, ...(await doReplay(u, false)) };
+  const r = control(action, '@' + u.login);
+  if (['skip', 'hide', 'clear', 'toggle', 'on', 'off', 'drawclear'].includes(action)) logModAct(u, { action: 'key-' + action, text: '' });
+  return r;
+}
+
 // ═════ 🙋 Запити від стрімера: «знайдіть гайд на боса» → модери отримують сповіщення, хтось бере на себе ═════
 const REQ_DEFAULT = 'Стрімер кличе модерів — зазирни в чат';
 function activeRequests() {
@@ -1222,6 +1252,24 @@ function tgChat(v) { let x = String(v || '').trim().replace(/^https?:\/\/(www\.)
 function tgTarget(t) { return t && typeof t === 'object' && /^\d{1,20}$/.test(String(t.id)) && /^-?\d{1,25}$/.test(String(t.hash)) ? { id: String(t.id), hash: String(t.hash), title: String(t.title || '').slice(0, 120), username: String(t.username || '').replace(/[^\w]/g, '').slice(0, 40), broadcast: !!t.broadcast } : null; }
 const tgIsUser = () => cfg.tg.mode === 'user';
 const tgUOpts = () => ({ apiId: cfg.tg.user.apiId, apiHash: cfg.tg.user.apiHash, session: cfg.tg.user.session });
+// ✈️ кожен модер входить у свій акаунт Telegram окремо; бот — один, спільний (його підключає стрімер)
+const tgUsers = new Map(), tgLogins = new Map();   // login модера → екземпляр GramJS / стан входу
+const tgKey = u => (u && u.role !== 'broadcaster' && u.login !== cfg.channel ? u.login : '');
+const tgCli = k => (k ? tgUsers.get(k) || tgUsers.set(k, tgUser.create()).get(k) : tgUser);
+function tgAcc(k) {
+  if (!k) return cfg.tg.user;
+  const U = cfg.users[k]; if (!U) return null;
+  if (!U.tgu) U.tgu = { apiId: '', apiHash: '', session: '', me: null, target: null };
+  return U.tgu;
+}
+const tgOptsOf = A => ({ apiId: A.apiId, apiHash: A.apiHash, session: A.session });
+const TG_LS0 = () => ({ step: '', hint: '', viaApp: false, phone: '' });
+const tgLs = k => (k ? tgLogins.get(k) || tgLogins.set(k, TG_LS0()).get(k) : tgLogin);
+const tgLsSet = (k, v) => { if (k) tgLogins.set(k, v); else tgLogin = v; };
+// модер публікує від свого акаунту (якщо увійшов і вибрав канал), інакше — через спільного бота, інакше — як налаштував стрімер
+const tgModOwn = k => { const A = k && tgAcc(k); return !!(A && A.session && A.target); };
+const tgReadyFor = u => { const k = tgKey(u); return k ? tgModOwn(k) || !!(cfg.tg.token && cfg.tg.chat) || tgReady() : tgReady(); };
+const tgNotReadyFor = u => (tgKey(u) ? 'Увійди у свій акаунт Telegram і вибери канал — або попроси стрімера підключити бота' : tgNotReady());
 // чи є куди публікувати (бот + канал або акаунт + вибраний канал)
 const tgReady = () => (tgIsUser() ? !!(cfg.tg.user.session && cfg.tg.user.target) : !!(cfg.tg.token && cfg.tg.chat));
 const tgNotReady = () => (tgIsUser() ? (cfg.tg.user.session ? 'Вибери канал, куди публікувати' : 'Спершу увійди у свій акаунт Telegram') : 'Спершу вкажи токен бота й канал');
@@ -1244,15 +1292,28 @@ async function tgApiFile(method, fields, field, file) {
   return j.result;
 }
 // одна точка публікації для бота й акаунту. html — готова розмітка; photo — { buf, type } або null
-async function tgSend(html, { photo = null, album = null, button = '', link = '', silent = !!cfg.tg.silent } = {}) {
+// as — логін модера, від чийого імені пост (порожньо — стрімер)
+function tgRoute(as) {
+  const T = cfg.tg;
+  if (as && tgModOwn(as)) { const A = tgAcc(as); return { user: true, as, cli: tgCli(as), opts: tgOptsOf(A), target: A.target }; }
+  if (as && T.token && T.chat) return { user: false };
+  return tgIsUser() ? { user: true, as: '', cli: tgUser, opts: tgUOpts(), target: T.user.target } : { user: false };
+}
+function tgFail(R, e) {
+  if (!R.as) return tgUserFail(e);
+  if (/Сесію Telegram завершено/.test(e.message)) { const A = tgAcc(R.as); if (A) { A.session = ''; A.me = null; persistSoon(); } }
+  return e;
+}
+async function tgSend(html, { photo = null, album = null, button = '', link = '', silent = !!cfg.tg.silent, as = '' } = {}) {
   const T = cfg.tg;
   if (album && album.length === 1) { photo = album[0]; album = null; }
-  if (album && album.length > 1) return tgSendAlbum(html, album, { silent });
-  if (tgIsUser()) {
+  if (album && album.length > 1) return tgSendAlbum(html, album, { silent, as });
+  const R = tgRoute(as);
+  if (R.user) {
     // кнопки під постом можуть лише боти — від акаунту додаємо посилання в текст
     const body = button && link && !html.includes(link) ? html + `\n\n👉 <a href="${tgEsc(link)}">${tgEsc(button)}</a>` : html;
-    try { const p = await tgUser.post(tgUOpts(), T.user.target, { html: body.slice(0, photo ? 1024 : 4096), image: photo && photo.buf, silent }); return { id: p.id, kind: p.kind, url: p.url, chat: 'user:' + T.user.target.id, target: T.user.target }; }
-    catch (e) { throw tgUserFail(e); }
+    try { const p = await R.cli.post(R.opts, R.target, { html: body.slice(0, photo ? 1024 : 4096), image: photo && photo.buf, silent }); return { id: p.id, kind: p.kind, url: p.url, chat: 'user:' + R.target.id, target: R.target, as: R.as }; }
+    catch (e) { throw tgFail(R, e); }
   }
   const base = { chat_id: T.chat, parse_mode: 'HTML', disable_notification: silent, reply_markup: tgMarkup(button, link) };
   const m = photo ? await tgApiFile('sendPhoto', { ...base, caption: html.slice(0, 1024) }, 'photo', photo)
@@ -1261,11 +1322,12 @@ async function tgSend(html, { photo = null, album = null, button = '', link = ''
   return { id: m.message_id, kind: photo ? 'photo' : 'text', url, chat: T.chat };
 }
 // альбом (постер + скріншоти, до 10): кожна картинка завантажується файлом, підпис — під першою
-async function tgSendAlbum(html, album, { silent }) {
+async function tgSendAlbum(html, album, { silent, as = '' }) {
   const T = cfg.tg; album = album.slice(0, 10);
-  if (tgIsUser()) {
-    try { const p = await tgUser.post(tgUOpts(), T.user.target, { html: html.slice(0, 1024), images: album, silent }); return { id: p.id, kind: 'album', url: p.url, chat: 'user:' + T.user.target.id, target: T.user.target }; }
-    catch (e) { throw tgUserFail(e); }
+  const R = tgRoute(as);
+  if (R.user) {
+    try { const p = await R.cli.post(R.opts, R.target, { html: html.slice(0, 1024), images: album, silent }); return { id: p.id, kind: 'album', url: p.url, chat: 'user:' + R.target.id, target: R.target, as: R.as }; }
+    catch (e) { throw tgFail(R, e); }
   }
   const token = T.token; if (!token) throw new UserError('Не вказано токен бота');
   const fd = new FormData();
@@ -1280,7 +1342,7 @@ async function tgSendAlbum(html, album, { silent }) {
   return { id: m.message_id, kind: 'album', url, chat: T.chat };
 }
 async function tgPin(p, on = true) {
-  if (String(p.chat || '').startsWith('user:')) return tgUser.pin(tgUOpts(), p.target || cfg.tg.user.target, p.id, on);
+  if (String(p.chat || '').startsWith('user:')) return p.as ? tgCli(p.as).pin(tgOptsOf(tgAcc(p.as)), p.target, p.id, on) : tgUser.pin(tgUOpts(), p.target || cfg.tg.user.target, p.id, on);
   return tgApi(on ? 'pinChatMessage' : 'unpinChatMessage', { chat_id: p.chat, message_id: p.id, disable_notification: true });
 }
 const TG_DEF_LIVE = '🔴 {channel} вже в ефірі!\n\n{title}\n🎮 {game}\n\nЗаходь 👉 {link}';
@@ -1317,14 +1379,14 @@ function tgFill(tpl, extra = {}) {
 function tgMarkup(text, url) { return text && url ? { inline_keyboard: [[{ text: String(text).slice(0, 40), url }]] } : undefined; }
 // перший рядок — жирний, решта як є
 const tgHtml = t => { const [a, ...b] = String(t).split('\n'); return '<b>' + tgEsc(a) + '</b>' + (b.length ? '\n' + tgEsc(b.join('\n')) : ''); };
-async function tgPost(text, { photo = false, button = true } = {}) {
+async function tgPost(text, { photo = false, button = true, as = '' } = {}) {
   const T = cfg.tg, btn = button ? T.button : '';
   if (photo) {
     const img = `https://static-cdn.jtvnw.net/previews-ttv/live_user_${cfg.channel}-1280x720.jpg?t=${Date.now()}`;
     let ph = null; try { ph = await fetchImage(img, 8 * 1024 * 1024); } catch {}   // превʼю ще нема — шлемо текстом
-    if (ph) return tgSend(tgHtml(text), { photo: ph, button: btn, link: tgLink() });
+    if (ph) return tgSend(tgHtml(text), { photo: ph, button: btn, link: tgLink(), as });
   }
-  return tgSend(tgHtml(text), { button: btn, link: tgLink() });
+  return tgSend(tgHtml(text), { button: btn, link: tgLink(), as });
 }
 // раз на хвилину (з pollLive): чи пора оголосити стрім
 async function tgTick() {
@@ -1382,16 +1444,16 @@ async function tgCheck() {
   } catch (e) { tgInfo.error = e.message; }
   finally { tgInfo.checking = false; }
 }
-function tgPublic() {
+function tgPublic(viewer) {
   if (!cfg) return null;
-  const T = cfg.tg;
+  const T = cfg.tg, k = tgKey(viewer), A = (k && tgAcc(k)) || T.user, L = tgLs(k);
   return { enabled: T.enabled, hasToken: !!T.token, chat: T.chat, onLive: T.onLive, onEnd: T.onEnd, photo: T.photo, pin: T.pin, silent: T.silent, delay: T.delay,
     button: T.button, liveText: T.liveText, endText: T.endText, defLive: TG_DEF_LIVE, defEnd: TG_DEF_END,
     bot: tgInfo.bot, chatTitle: tgInfo.chatTitle, error: tgInfo.error, checking: tgInfo.checking,
     last: T.last && !T.last.failed ? { since: T.last.since, ended: !!T.last.ended } : null, live: liveSt.live,
-    backup: { on: T.backup.on, has: !!T.backup.chat, chatName: T.backup.chatName, last: T.backup.last, error: T.backup.error },
-    mode: T.mode, ready: tgReady(),
-    user: { hasApp: !!(T.user.apiId && T.user.apiHash), apiId: T.user.apiId, logged: !!T.user.session, me: T.user.me, target: T.user.target, step: tgLogin.step, hint: tgLogin.hint, viaApp: tgLogin.viaApp, phone: tgLogin.phone },
+    backup: k ? null : { on: T.backup.on, has: !!T.backup.chat, chatName: T.backup.chatName, last: T.backup.last, error: T.backup.error },
+    mode: T.mode, ready: viewer ? tgReadyFor(viewer) : tgReady(), own: !!k, hasBot: !!(T.token && T.chat),
+    user: { hasApp: !!(A.apiId && A.apiHash), apiId: A.apiId, logged: !!A.session, me: A.me, target: A.target, step: L.step, hint: L.hint, viaApp: L.viaApp, phone: L.phone },
     poster: { types: posters.TYPES, tpl: { ...posters.TEMPLATES, ...T.ptpl }, defTpl: posters.TEMPLATES, hasTmdb: !!T.tmdbKey, ann: T.ann, sites: posters.SITES.map(x => ({ name: x.name, types: x.types })) } };
 }
 
@@ -3134,6 +3196,16 @@ app.post('/api/quickdrop', requireUser, async (req, res) => {
   } catch (e) { if (!(e instanceof UserError)) console.error('quickdrop:', e); res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося показати' }); }
 });
 const requireBroadcaster = (req, res, next) => (req.user.role === 'broadcaster' ? next() : res.status(403).json({ error: 'Тільки для стрімера' }));
+// ⭐ стрімер або супер-модер (супер-модер має все, крім ключів)
+const isOwner = u => !!u && (u.role === 'broadcaster' || isSuper(u.login));
+const requireOwner = (req, res, next) => (isOwner(req.user) ? next() : res.status(403).json({ error: 'Тільки для стрімера й супер-модера' }));
+// супер-модер керує звичайними модерами, але не собою, не іншими супер-модерами й не правами супер-модера
+const requireModTarget = (req, res, next) => {
+  if (req.user.role === 'broadcaster') return next();
+  const l = String(req.params.login || (req.body || {}).login || '').toLowerCase().replace(/^@/, '');
+  if (l === req.user.login || l === cfg.channel || isSuper(l)) return res.status(403).json({ error: 'Супер-модер не змінює себе, стрімера чи інших супер-модерів' });
+  next();
+};
 // супер-модератор: стрімер видав права на налаштування-перемикачі (без ключів і без керування людьми)
 const isSuper = login => !!(cfg && cfg.users[login] && cfg.users[login].super && cfg.users[login].status !== 'block');
 const canSettings = req => req.user.role === 'broadcaster' || isSuper(req.user.login) || routeSec(req).every(g => secAllow(req.user, g));
@@ -3188,16 +3260,16 @@ app.get('/api/me', (req, res) => {
   });
 });
 
-app.get('/api/state', requireUser, (req, res) => res.json(req.user.role === 'broadcaster' ? publicState() : forMods(publicState())));
+app.get('/api/state', requireUser, (req, res) => res.json(stateFor(req.user)));
 app.get('/api/events', requireUser, (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-  sse(res, 'state', req.user.role === 'broadcaster' ? publicState() : forMods(publicState()));
+  sse(res, 'state', stateFor(req.user));
   sse(res, 'me', myLimits(req.user));
   panelClients.set(res, { login: req.user.login, role: req.user.role, name: req.user.name, avatar: req.user.avatar || '', dev: req.user.dev || '' });
   if (req.user.role === 'mod' && cfg.users[req.user.login]) { cfg.users[req.user.login].lastSeen = Date.now(); persistSoon(); }
   sse(res, 'modchat', { messages: modChat.recent() });
   sse(res, 'drawsync', { list: state.drawings });
-  if (req.user.role === 'broadcaster') sse(res, 'mods', { mods: modsList(), defaultCooldown: cfg.defaultCooldown });
+  if (isOwner(req.user)) sse(res, 'mods', { mods: modsList(), defaultCooldown: cfg.defaultCooldown });
   notifyMods(); broadcastPanels();
   req.on('close', () => { panelClients.delete(res); notifyMods(); broadcastPanels(); });
 });
@@ -3776,9 +3848,9 @@ app.post('/api/me/color', requireUser, (req, res) => {
 });
 
 // ═════ Керування модерами (стрімер) ═════
-app.get('/api/mods', requireUser, requireBroadcaster, (req, res) => res.json({ mods: modsList(), defaultCooldown: cfg.defaultCooldown }));
+app.get('/api/mods', requireUser, requireOwner, (req, res) => res.json({ mods: modsList(), defaultCooldown: cfg.defaultCooldown }));
 
-app.post('/api/mods/add', requireUser, requireBroadcaster, async (req, res) => {
+app.post('/api/mods/add', requireUser, requireOwner, requireModTarget, async (req, res) => {
   const login = String((req.body || {}).login || '').toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 25);
   if (!login || login === cfg.channel) return res.status(400).json({ error: 'Невірний логін' });
   let p = {};
@@ -3789,7 +3861,7 @@ app.post('/api/mods/add', requireUser, requireBroadcaster, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/mods/:login', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/mods/:login', requireUser, requireOwner, requireModTarget, (req, res) => {
   const login = String(req.params.login).toLowerCase();
   if (!cfg.users[login]) return res.status(404).json({ error: 'Не знайдено' });
   const b = req.body || {};
@@ -3798,7 +3870,7 @@ app.post('/api/mods/:login', requireUser, requireBroadcaster, (req, res) => {
   if (b.pauseMinutes != null) patch.pausedUntil = +b.pauseMinutes > 0 ? Date.now() + Math.min(+b.pauseMinutes, 60 * 24 * 7) * 60000 : 0;
   if ('cooldown' in b) patch.cooldown = b.cooldown === null || b.cooldown === '' ? null : b.cooldown;
   if ('color' in b) patch.color = hexColor(b.color);
-  if (typeof b.super === 'boolean') patch.super = b.super;
+  if (typeof b.super === 'boolean' && req.user.role === 'broadcaster') patch.super = b.super;   // ⭐ видає лише стрімер
   if (b.wake === true) { patch.sleep = false; patch.lastSeen = Date.now(); }
   const before = cfg.users[login] ? { ...cfg.users[login] } : {};
   const u = upsertUser(login, patch);
@@ -3821,7 +3893,7 @@ app.post('/api/mods/:login', requireUser, requireBroadcaster, (req, res) => {
   res.json({ ok: true });
 });
 
-app.delete('/api/mods/:login', requireUser, requireBroadcaster, (req, res) => {
+app.delete('/api/mods/:login', requireUser, requireOwner, requireModTarget, (req, res) => {
   const login = String(req.params.login).toLowerCase();
   delete cfg.users[login]; persistSoon();
   if (!accessRole(login, false)) sendToUser(login, 'kicked', {});
@@ -3954,10 +4026,46 @@ app.delete('/api/queue/:qid', requireUser, (req, res) => {
 // Stream Deck → «Website» → увімкнути «GET request in background».
 app.get('/control/:action', (req, res) => {
   if (!cfg) return res.status(503).json({ ok: false, error: 'locked' });
-  const a = Buffer.from(String(req.query.key || '')), b = Buffer.from(cfg.controlKey);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) { guardFail(req, 'control'); return res.status(403).json({ ok: false, error: 'Невірний key' }); }
-  if (!CONTROL_ACTIONS.includes(req.params.action)) return res.status(404).json({ ok: false, error: 'Невідома дія' });
-  res.json(control(req.params.action, 'streamdeck'));
+  const key = String(req.query.key || ''), a = Buffer.from(key), b = Buffer.from(cfg.controlKey);
+  if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+    if (!CONTROL_ACTIONS.includes(req.params.action)) return res.status(404).json({ ok: false, error: 'Невідома дія' });
+    return res.json(control(req.params.action, 'streamdeck'));
+  }
+  // свої кнопки модера: ключ належить одному модеру, дія йде від його імені
+  const login = String(req.query.u || '').toLowerCase(), U = cfg.users[login];
+  const kk = Buffer.from((U && U.ctlKey) || '');
+  if (!U || !U.ctlKey || kk.length !== a.length || !crypto.timingSafeEqual(a, kk)) { guardFail(req, 'control'); return res.status(403).json({ ok: false, error: 'Невірний key' }); }
+  if (!accessRole(login, false)) return res.status(403).json({ ok: false, error: 'Немає доступу' });
+  modKeyAct(modUserOf(login), req.params.action).then(r => res.json(r), e => res.status(e instanceof UserError ? 403 : 500).json({ ok: false, error: e.message }));
+});
+// ⌨️ свої клавіші й кнопки модера
+const myKeysView = U => ({ hotkeys: U.hk || {}, actions: MOD_KEY_ACTIONS, controlUrls: U.ctlKey ? Object.fromEntries(MOD_KEY_ACTIONS.map(a => [a, `${publicUrl()}/control/${a}?u=${encodeURIComponent(U.login)}&key=${encodeURIComponent(U.ctlKey)}`])) : null });
+app.get('/api/my/keys', requireUser, needSec('keys'), (req, res) => {
+  const U = cfg.users[req.user.login]; if (!U || req.user.role === 'broadcaster') return res.status(400).json({ error: 'Це для модерів' });
+  if (!U.ctlKey) { U.ctlKey = rand(18); persistSoon(); }
+  res.json(myKeysView(U));
+});
+app.post('/api/my/keys', requireUser, needSec('keys'), (req, res) => {
+  const U = cfg.users[req.user.login], b = req.body || {}; if (!U || req.user.role === 'broadcaster') return res.status(400).json({ error: 'Це для модерів' });
+  if (b.hotkeys && typeof b.hotkeys === 'object') {
+    const { parse } = require('./lib/hotkeys');
+    const merged = { ...(U.hk || {}) };
+    for (const [a, v] of Object.entries(b.hotkeys)) {
+      if (!MOD_KEY_ACTIONS.includes(a)) continue;
+      const k = String(v || '').trim();
+      if (k && !parse(k)) return res.status(400).json({ error: `«${k}» не підходить: потрібен Ctrl, Alt, Shift або Win + клавіша (або F13–F24)` });
+      if (k) merged[a] = k.slice(0, 40); else delete merged[a];
+    }
+    const used = Object.values(merged).map(v => v.toLowerCase());
+    if (new Set(used).size !== used.length) return res.status(400).json({ error: 'Одна комбінація призначена двом діям' });
+    U.hk = merged;
+  }
+  if (b.regen === true) U.ctlKey = rand(18);
+  persistSoon(); res.json(myKeysView(U));
+});
+app.post('/api/my/act', requireUser, (req, res) => {
+  if (req.user.role === 'broadcaster') return res.json(control(String((req.body || {}).action || ''), 'panel'));
+  modKeyAct(req.user, String((req.body || {}).action || '')).then(r => res.json(r), e => res.status(e instanceof UserError ? 403 : 500).json({ ok: false, error: e.message }));
 });
 
 // ═════ Гарячі клавіші й команди в чаті (налаштування стрімера) ═════
@@ -4219,7 +4327,7 @@ app.post('/api/mascot/toggle', requireUser, needPerm('mascot'), (req, res) => {
 let lastReqAt = 0;
 // 📥 скринька глядачів: налаштування (стрімер) і рішення по пропозиціях (будь-хто з доступом)
 app.post('/api/inbox/settings', requireUser, async (req, res) => {
-  if (req.user.role !== 'broadcaster') return res.status(403).json({ error: 'Тільки для стрімера' });
+  if (!secAllow(req.user, 'fans')) return res.status(403).json({ error: '🔑 Стрімер не відкрив тобі скриньку глядачів' });
   const b = req.body || {}, I = cfg.inbox;
   if (typeof b.enabled === 'boolean') I.enabled = b.enabled;
   if (typeof b.title === 'string' && b.title.trim()) I.title = b.title.trim().slice(0, 45);
@@ -4261,12 +4369,13 @@ app.post('/api/tg/backup', requireUser, requireBroadcaster, async (req, res) => 
     if (b.forget) { B.chat = ''; B.chatName = ''; B.on = false; }
     persistSoon(); broadcastPanels();
     if (b.now) await tgSendBackup(true);
-    res.json({ ok: true, tg: tgPublic() });
+    res.json({ ok: true, tg: tgPublic(req.user) });
   } catch (e) { res.status(e instanceof UserError ? 400 : 500).json({ error: e.message }); }
 });
 // 📣 Telegram: налаштування, перевірка, ручний пост
-app.post('/api/tg/settings', requireUser, requireBroadcaster, async (req, res) => {
-  const b = req.body || {}, T = cfg.tg;
+app.post('/api/tg/settings', requireUser, needSec('tg'), async (req, res) => {
+  const b = { ...(req.body || {}) }, T = cfg.tg;
+  if (req.user.role !== 'broadcaster') { delete b.token; delete b.tmdbKey; }   // ключі (токен бота, TMDB) — лише стрімер
   let recheck = false;
   if (typeof b.token === 'string') { const t = b.token.trim(); if (t && !/^\d{5,15}:[\w-]{30,60}$/.test(t)) return res.status(400).json({ error: 'Це не схоже на токен бота. Він виглядає так: 123456789:AAH…' }); if (t !== T.token) { T.token = t; recheck = true; } }
   if (typeof b.chat === 'string') { const c = tgChat(b.chat); if (c !== T.chat) { T.chat = c; recheck = true; T.last = null; } }
@@ -4281,13 +4390,14 @@ app.post('/api/tg/settings', requireUser, requireBroadcaster, async (req, res) =
   if (b.ann && typeof b.ann === 'object') { const A = b.ann; if (posters.TYPES[A.type]) T.ann.type = A.type; if (/^\d{1,2}:\d{2}$/.test(A.time || '')) T.ann.time = A.time; if (typeof A.link === 'string') T.ann.link = A.link.trim().slice(0, 200); }
   if (recheck || b.check) await tgCheck();
   persistSoon(); broadcastPanels();
-  res.json({ ok: true, tg: tgPublic() });
+  res.json({ ok: true, tg: tgPublic(req.user) });
 });
-app.post('/api/tg/post', requireUser, requireBroadcaster, async (req, res) => {
-  const T = cfg.tg, kind = String((req.body || {}).kind || '');
-  if (!tgReady()) return res.status(400).json({ error: tgNotReady() });
+app.post('/api/tg/post', requireUser, needSec('tg'), async (req, res) => {
+  const T = cfg.tg, kind = String((req.body || {}).kind || ''), as = tgKey(req.user);
+  if (kind === 'live' ? !tgReady() : !tgReadyFor(req.user)) return res.status(400).json({ error: kind === 'live' ? tgNotReady() : tgNotReadyFor(req.user) });
+  if (as) logModAct(req.user, { action: 'tg-' + kind, text: String((req.body || {}).text || '').slice(0, 100) });
   try {
-    if (kind === 'test') { await tgSend('✅ Mod Drop підключено — сюди приходитимуть анонси стрімів 🌻', { silent: true }); tgInfo.error = ''; }
+    if (kind === 'test') { await tgSend('✅ Mod Drop підключено — сюди приходитимуть анонси стрімів 🌻', { silent: true, as }); if (!as) tgInfo.error = ''; }
     else if (kind === 'live') {
       const p = await tgPost(tgFill(T.liveText), { photo: T.photo && liveSt.live });
       if (liveSt.live) T.last = { since: liveSt.since, chat: p.chat, id: p.id, kind: p.kind, ended: false, target: p.target || null };
@@ -4295,7 +4405,7 @@ app.post('/api/tg/post', requireUser, requireBroadcaster, async (req, res) => {
     } else if (kind === 'custom') {
       const text = String((req.body || {}).text || '').trim().slice(0, 3500);
       if (!text) return res.status(400).json({ error: 'Напиши текст анонсу' });
-      await tgPost(tgFill(text), { photo: false }); tgInfo.error = '';
+      await tgPost(tgFill(text), { photo: false, as }); if (!as) tgInfo.error = '';
     } else return res.status(400).json({ error: 'Невідомий пост' });
   } catch (e) { tgInfo.error = e.message; persistSoon(); broadcastPanels(); return res.status(400).json({ error: e.message }); }
   persistSoon(); broadcastPanels();
@@ -4303,63 +4413,68 @@ app.post('/api/tg/post', requireUser, requireBroadcaster, async (req, res) => {
 });
 // ✈️ вхід у свій акаунт Telegram: код → (пароль 2FA) → вибір каналу
 const tgErrOut = (res, e) => res.status(e instanceof UserError || e.tg || /Почни вхід|немає акаунту/.test(e.message) ? 400 : 500).json({ error: e.message });
-app.post('/api/tg/user/code', requireUser, requireBroadcaster, async (req, res) => {
-  const b = req.body || {}, U = cfg.tg.user;
+app.post('/api/tg/user/code', requireUser, needSec('tg'), async (req, res) => {
+  const b = req.body || {}, k = tgKey(req.user), U = tgAcc(k);
+  if (!U) return res.status(403).json({ error: 'Немає доступу' });
   const apiId = String(b.apiId || U.apiId || '').replace(/\D/g, ''), apiHash = String(b.apiHash || U.apiHash || '').trim();
   const phone = String(b.phone || '').replace(/[^\d+]/g, '');
   if (!/^\d{3,12}$/.test(apiId) || !/^[a-f0-9]{32}$/i.test(apiHash)) return res.status(400).json({ error: 'Встав api_id (число) і api_hash (32 символи) з my.telegram.org → API development tools' });
   if (!/^\+?\d{9,15}$/.test(phone)) return res.status(400).json({ error: 'Номер телефону у форматі +380…' });
   try {
-    const r = await tgUser.sendCode({ apiId, apiHash, phone: phone.startsWith('+') ? phone : '+' + phone });
+    const r = await tgCli(k).sendCode({ apiId, apiHash, phone: phone.startsWith('+') ? phone : '+' + phone });
     U.apiId = apiId; U.apiHash = apiHash.toLowerCase(); persistSoon();
-    tgLogin = { step: 'code', hint: '', viaApp: r.viaApp, phone: phone.replace(/^(\+?\d{3})\d+(\d{2})$/, '$1•••••$2') };
+    tgLsSet(k, { step: 'code', hint: '', viaApp: r.viaApp, phone: phone.replace(/^(\+?\d{3})\d+(\d{2})$/, '$1•••••$2') });
     broadcastPanels(); res.json({ ok: true, viaApp: r.viaApp });
   } catch (e) { tgErrOut(res, e); }
 });
-async function tgLoggedIn(r) {
-  const U = cfg.tg.user;
-  U.session = r.session; U.me = r.me; tgLogin = { step: '', hint: '', viaApp: false, phone: '' };
+async function tgLoggedIn(k, r) {
+  const U = tgAcc(k);
+  U.session = r.session; U.me = r.me; tgLsSet(k, TG_LS0());
   // канал: якщо можна публікувати лише в одному — вибираємо його одразу
-  try { const list = await tgUser.targets(tgUOpts()); if (!U.target || !list.some(x => x.id === U.target.id)) U.target = list.length === 1 ? tgTarget(list[0]) : null; } catch {}
-  if (!cfg.tg.enabled) cfg.tg.enabled = true;
-  cfg.tg.mode = 'user'; persistSoon(); broadcastPanels();
-  chatSystem({ ...chanBy() }, `✈️ Telegram: увійшов як ${r.me ? r.me.name : 'акаунт'} — анонси підуть від твого імені`, { kind: 'alert' });
+  try { const list = await tgCli(k).targets(tgOptsOf(U)); if (!U.target || !list.some(x => x.id === U.target.id)) U.target = list.length === 1 ? tgTarget(list[0]) : null; } catch {}
+  if (!k) {
+    if (!cfg.tg.enabled) cfg.tg.enabled = true;
+    cfg.tg.mode = 'user';
+    chatSystem({ ...chanBy() }, `✈️ Telegram: увійшов як ${r.me ? r.me.name : 'акаунт'} — анонси підуть від твого імені`, { kind: 'alert' });
+  }
+  persistSoon(); broadcastPanels();
 }
-app.post('/api/tg/user/signin', requireUser, requireBroadcaster, async (req, res) => {
-  const code = String((req.body || {}).code || '').replace(/\D/g, '');
+app.post('/api/tg/user/signin', requireUser, needSec('tg'), async (req, res) => {
+  const code = String((req.body || {}).code || '').replace(/\D/g, ''), k = tgKey(req.user), L = tgLs(k);
   if (!/^\d{4,8}$/.test(code)) return res.status(400).json({ error: 'Введи код з Telegram (5 цифр)' });
   try {
-    const r = await tgUser.signIn(code);
-    if (r.password) { tgLogin.step = 'password'; tgLogin.hint = String(r.hint || '').slice(0, 60); broadcastPanels(); return res.json({ ok: true, password: true, hint: tgLogin.hint }); }
-    await tgLoggedIn(r); res.json({ ok: true, me: r.me });
-  } catch (e) { if (/Почни вхід|застарів/.test(e.message)) { tgLogin.step = ''; broadcastPanels(); } tgErrOut(res, e); }
+    const r = await tgCli(k).signIn(code);
+    if (r.password) { L.step = 'password'; L.hint = String(r.hint || '').slice(0, 60); broadcastPanels(); return res.json({ ok: true, password: true, hint: L.hint }); }
+    await tgLoggedIn(k, r); res.json({ ok: true, me: r.me });
+  } catch (e) { if (/Почни вхід|застарів/.test(e.message)) { L.step = ''; broadcastPanels(); } tgErrOut(res, e); }
 });
-app.post('/api/tg/user/password', requireUser, requireBroadcaster, async (req, res) => {
-  const pw = String((req.body || {}).password || '');
+app.post('/api/tg/user/password', requireUser, needSec('tg'), async (req, res) => {
+  const pw = String((req.body || {}).password || ''), k = tgKey(req.user);
   if (!pw) return res.status(400).json({ error: 'Введи пароль двоетапної перевірки' });
-  try { const r = await tgUser.password(pw); await tgLoggedIn(r); res.json({ ok: true, me: r.me }); }
+  try { const r = await tgCli(k).password(pw); await tgLoggedIn(k, r); res.json({ ok: true, me: r.me }); }
   catch (e) { tgErrOut(res, e); }
 });
-app.post('/api/tg/user/cancel', requireUser, requireBroadcaster, (req, res) => { tgUser.cancel(); tgLogin = { step: '', hint: '', viaApp: false, phone: '' }; broadcastPanels(); res.json({ ok: true }); });
-app.get('/api/tg/user/targets', requireUser, requireBroadcaster, async (req, res) => {
-  if (!cfg.tg.user.session) return res.status(400).json({ error: 'Спершу увійди у свій акаунт Telegram' });
-  try { res.json({ ok: true, list: (await tgUser.targets(tgUOpts())).map(x => ({ id: x.id, title: x.title, username: x.username, broadcast: x.broadcast })) }); }
-  catch (e) { tgUserFail(e); persistSoon(); broadcastPanels(); tgErrOut(res, e); }
+app.post('/api/tg/user/cancel', requireUser, needSec('tg'), (req, res) => { const k = tgKey(req.user); tgCli(k).cancel(); tgLsSet(k, TG_LS0()); broadcastPanels(); res.json({ ok: true }); });
+app.get('/api/tg/user/targets', requireUser, needSec('tg'), async (req, res) => {
+  const k = tgKey(req.user), U = tgAcc(k);
+  if (!U || !U.session) return res.status(400).json({ error: 'Спершу увійди у свій акаунт Telegram' });
+  try { res.json({ ok: true, list: (await tgCli(k).targets(tgOptsOf(U))).map(x => ({ id: x.id, title: x.title, username: x.username, broadcast: x.broadcast })) }); }
+  catch (e) { tgFail({ as: k }, e); persistSoon(); broadcastPanels(); tgErrOut(res, e); }
 });
-app.post('/api/tg/user/target', requireUser, requireBroadcaster, async (req, res) => {
-  const id = String((req.body || {}).id || '');
+app.post('/api/tg/user/target', requireUser, needSec('tg'), async (req, res) => {
+  const id = String((req.body || {}).id || ''), k = tgKey(req.user), U = tgAcc(k);
   try {
-    const t = (await tgUser.targets(tgUOpts())).find(x => x.id === id);
+    const t = (await tgCli(k).targets(tgOptsOf(U))).find(x => x.id === id);
     if (!t) return res.status(400).json({ error: 'Цього каналу немає серед тих, де ти можеш публікувати' });
-    cfg.tg.user.target = tgTarget(t); cfg.tg.last = null; persistSoon(); broadcastPanels(); res.json({ ok: true, tg: tgPublic() });
+    U.target = tgTarget(t); if (!k) cfg.tg.last = null; persistSoon(); broadcastPanels(); res.json({ ok: true, tg: tgPublic(req.user) });
   } catch (e) { tgErrOut(res, e); }
 });
-app.post('/api/tg/user/logout', requireUser, requireBroadcaster, async (req, res) => {
-  const U = cfg.tg.user;
-  if (U.session) await tgUser.logout(tgUOpts()).catch(() => {});
-  U.session = ''; U.me = null; U.target = null; if (cfg.tg.mode === 'user') cfg.tg.last = null;
-  tgLogin = { step: '', hint: '', viaApp: false, phone: '' };
-  persistSoon(); broadcastPanels(); res.json({ ok: true, tg: tgPublic() });
+app.post('/api/tg/user/logout', requireUser, needSec('tg'), async (req, res) => {
+  const k = tgKey(req.user), U = tgAcc(k);
+  if (U.session) await tgCli(k).logout(tgOptsOf(U)).catch(() => {});
+  U.session = ''; U.me = null; U.target = null; if (!k && cfg.tg.mode === 'user') cfg.tg.last = null;
+  tgLsSet(k, TG_LS0());
+  persistSoon(); broadcastPanels(); res.json({ ok: true, tg: tgPublic(req.user) });
 });
 
 // 🎬 анонс з постером: пошук постера, картинка для передпоказу, публікація
@@ -4386,8 +4501,8 @@ app.get('/api/tg/poster-img', requireUser, needSec('tg'), async (req, res) => {
   catch { res.status(404).end(); }
 });
 app.post('/api/tg/announce', requireUser, needSec('tg'), (req, res, next) => { if (req.user.role !== 'broadcaster') logModAct(req.user, { action: 'tg-ann', text: String((req.body || {}).title || '').slice(0, 100) }); next(); }, async (req, res) => {
-  const b = req.body || {}, T = cfg.tg;
-  if (!tgReady()) return res.status(400).json({ error: tgNotReady() });
+  const b = req.body || {}, T = cfg.tg, as = tgKey(req.user);
+  if (!tgReadyFor(req.user)) return res.status(400).json({ error: tgNotReadyFor(req.user) });
   const type = posters.TYPES[b.type] ? b.type : 'other', title = String(b.title || '').trim().slice(0, 150);
   if (!title && !b.caption) return res.status(400).json({ error: 'Напиши назву' });
   let html = typeof b.caption === 'string' && b.caption.trim() ? b.caption.trim().slice(0, 4096)
@@ -4408,11 +4523,11 @@ app.post('/api/tg/announce', requireUser, needSec('tg'), (req, res, next) => { i
     const album = shots.length ? [...(photo ? [photo] : []), ...shots] : null;
     if (album && album.length > 1) photo = album[0];
     if (posters.textLen(html) > (photo ? 1024 : 4096)) throw new UserError(`Текст задовгий для Telegram: ${posters.textLen(html)} з ${photo ? 1024 : 4096} символів${photo ? ' (з картинкою)' : ''}`);
-    const p = await tgSend(html, { photo, album, silent: b.silent != null ? !!b.silent : !!T.silent });
+    const p = await tgSend(html, { photo, album, silent: b.silent != null ? !!b.silent : !!T.silent, as });
     let pinErr = '';
     if (b.pin) await tgPin(p).catch(e => { pinErr = e.message; });
     T.ann = { type, time: /^\d{1,2}:\d{2}$/.test(b.time || '') ? b.time : T.ann.time, link: typeof b.link === 'string' ? b.link.trim().slice(0, 200) : T.ann.link };
-    tgInfo.error = ''; persistSoon(); broadcastPanels();
+    if (!as) tgInfo.error = ''; persistSoon(); broadcastPanels();
     res.json({ ok: true, url: p.url || '', pinErr, shots: shots.length, shotsAsked: shotUrls.length });
   } catch (e) { res.status(e instanceof UserError || e.tg ? 400 : 500).json({ error: e.message }); }
 });
@@ -4493,14 +4608,14 @@ app.post('/coop/drop', express.json({ limit: '256kb' }), async (req, res) => {
     res.json({ ok: true, queued });
   } catch (e) { res.status(400).json({ error: e instanceof UserError ? e.message : 'Не вдалося прийняти дроп' }); }
 });
-app.post('/api/coop/invite', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/coop/invite', requireUser, requireOwner, (req, res) => {
   if (/localhost|127\.0\.0\.1/.test(publicUrl())) return res.status(400).json({ error: 'Потрібна публічна адреса: увімкни ngrok чи Cloudflare Tunnel на сторінці налаштувань' });
   const code = rand(20), exp = Date.now() + 30 * 60000;
   for (const [k, v] of coopInvites) if (v.exp < Date.now()) coopInvites.delete(k);
   coopInvites.set(code, { exp });
   res.json({ ok: true, link: `${publicUrl()}/coop/join#${code}`, exp });
 });
-app.post('/api/coop/join', requireUser, requireBroadcaster, async (req, res) => {
+app.post('/api/coop/join', requireUser, requireOwner, async (req, res) => {
   const link = String((req.body || {}).link || '').trim();
   const m = link.match(/^(https?:\/\/[^/#?\s]+)\/coop\/join#([\w-]{10,40})$/);
   if (!m) return res.status(400).json({ error: 'Це не схоже на запрошення Mod Drop (…/coop/join#…)' });
@@ -4517,7 +4632,7 @@ app.post('/api/coop/join', requireUser, requireBroadcaster, async (req, res) => 
   chatSystem({ ...chanBy() }, `🤝 Спільний стрім з ${peer.name}: дропи можна кидати на обидва стріми`, { kind: 'alert' });
   res.json({ ok: true, name: peer.name });
 });
-app.post('/api/coop/peer', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/coop/peer', requireUser, requireOwner, (req, res) => {
   const b = req.body || {}, p = coopPeers().find(x => x.id === b.id);
   if (!p) return res.status(404).json({ error: 'Партнера не знайдено' });
   if (typeof b.accept === 'boolean') p.accept = b.accept;
@@ -5152,9 +5267,9 @@ app.post('/api/clienterr', express.json({ limit: '8kb' }), (req, res) => {
   if (!same) console.warn(`🐞 Помилка в браузері (${e.page}, ${e.who}): ${e.msg}`);
   res.status(204).end();
 });
-app.get('/api/clienterr', requireUser, requireBroadcaster, (req, res) => res.json({ list: clientErrs.slice().reverse() }));
-app.delete('/api/clienterr', requireUser, requireBroadcaster, (req, res) => { clientErrs = []; try { fs.rmSync(CLERR_LOG, { force: true }); } catch {} res.json({ ok: true }); });
-app.get('/api/diag', requireUser, requireBroadcaster, async (req, res) => {
+app.get('/api/clienterr', requireUser, needSec('diag'), (req, res) => res.json({ list: clientErrs.slice().reverse() }));
+app.delete('/api/clienterr', requireUser, needSec('diag'), (req, res) => { clientErrs = []; try { fs.rmSync(CLERR_LOG, { force: true }); } catch {} res.json({ ok: true }); });
+app.get('/api/diag', requireUser, needSec('diag'), async (req, res) => {
   try {
     diagRun = diagRun || diagnose().finally(() => { diagRun = null; });
     const checks = await diagRun;
@@ -5355,7 +5470,7 @@ app.post('/api/mono/connect', requireUser, requireBroadcaster, async (req, res) 
   try { const r = await mono.jars(token); cfg.mono.token = token; persistSoon(); res.json({ ok: true, name: r.name, jars: r.jars }); }
   catch (e) { res.status(400).json({ error: e.message }); }
 });
-app.post('/api/mono/settings', requireUser, requireBroadcaster, async (req, res) => {
+app.post('/api/mono/settings', requireUser, requireOwner, async (req, res) => {
   const b = req.body || {}, M = cfg.mono;
   for (const k of ['enabled', 'bar', 'alerts', 'tts']) if (typeof b[k] === 'boolean') M[k] = b[k];
   if (['tl', 'tr', 'bl', 'br', 'top'].includes(b.pos)) M.pos = b.pos;
@@ -5368,7 +5483,7 @@ app.post('/api/mono/settings', requireUser, requireBroadcaster, async (req, res)
   if (M.enabled) { monoHookSync(); monoPoll(true).catch(() => {}); }
   res.json({ ok: true, mono: monoPublicCfg() });
 });
-app.post('/api/mono/test', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/mono/test', requireUser, requireOwner, (req, res) => {
   monoDonation({ id: 't' + rand(6), amount: 100, name: 'Тестовий донатер', comment: 'Слава Україні! 💛💙' }, true);
   res.json({ ok: true });
 });
@@ -5422,7 +5537,7 @@ app.post('/api/seeds/give', requireUser, needPerm('games'), (req, res) => {
 });
 
 // ═════ 🔑 права модерів ═════
-app.post('/api/mods/:login/perms', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/mods/:login/perms', requireUser, requireOwner, requireModTarget, (req, res) => {
   const U = cfg.users[String(req.params.login || '').toLowerCase()];
   if (!U) return res.status(404).json({ error: 'Немає такого модера' });
   const b = req.body || {};
@@ -5794,7 +5909,7 @@ app.post('/api/my2fa/recovery', requireUser, modOnly, (req, res) => {
   res.json({ ok: true, codes: r.codes, me: myTfaView(req.user) });
 });
 // стрімер: модер загубив телефон → скинути його автентифікатор (і завершити його входи)
-app.post('/api/mods/:login/reset2fa', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/mods/:login/reset2fa', requireUser, requireOwner, requireModTarget, (req, res) => {
   const U = cfg.users[String(req.params.login || '').toLowerCase()];
   if (!U) return res.status(404).json({ error: 'Немає такого модера' });
   U.tfa = null; U.tgen = (U.tgen || 0) + 1; persistSoon();
@@ -6349,8 +6464,8 @@ app.post('/voice/stt', checkKey, async (req, res) => {
   for (const [c, u] of panelClients) if (u.role === 'broadcaster') sse(c, 'voicecmd', { text, ...r });
   res.json({ ...r, text });
 });
-app.get('/api/stt', requireUser, requireBroadcaster, (req, res) => res.json(stt.status()));
-app.post('/api/stt/install', requireUser, requireBroadcaster, (req, res) => {
+app.get('/api/stt', requireUser, requireOwner, (req, res) => res.json(stt.status()));
+app.post('/api/stt/install', requireUser, requireOwner, (req, res) => {
   const m = (req.body || {}).model === 'accurate' ? 'accurate' : 'fast';
   stt.installAll(m).then(() => { voiceCfgPush(); broadcastPanels(); });   // у фоні; хід — у GET /api/stt
   res.json({ ok: true });
@@ -6361,7 +6476,7 @@ app.post('/voice/settings', checkKey, (req, res) => {
   if (!cfg.voice.subs) for (const [c] of panelClients) sse(c, 'sub', { text: '', final: true, at: Date.now(), off: true });
   persistSoon(); voiceCfgPush(); broadcastPanels(); res.json({ ok: true, voice: voicePublic() });
 });
-app.post('/api/voice/settings', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/voice/settings', requireUser, requireOwner, (req, res) => {
   const b = req.body || {};
   for (const k of ['subs', 'beep', 'cmds']) if (typeof b[k] === 'boolean') cfg.voice[k] = b[k];
   if (['auto', 'browser', 'whisper'].includes(b.engine)) cfg.voice.engine = b.engine;
@@ -6370,8 +6485,8 @@ app.post('/api/voice/settings', requireUser, requireBroadcaster, (req, res) => {
 });
 // 🔑 нове посилання оверлею з панелі стрімера
 app.post('/api/regen-key', requireUser, requireBroadcaster, async (req, res) => res.json(await regenOverlayKey()));
-app.post('/api/voice/listen', requireUser, requireBroadcaster, (req, res) => res.json(control('voice', 'панель')));
-app.post('/api/voice/try', requireUser, requireBroadcaster, async (req, res) => res.json(await runVoice(String((req.body || {}).text || '').slice(0, 300))));
+app.post('/api/voice/listen', requireUser, requireOwner, (req, res) => res.json(control('voice', 'панель')));
+app.post('/api/voice/try', requireUser, requireOwner, async (req, res) => res.json(await runVoice(String((req.body || {}).text || '').slice(0, 300))));
 app.get('/private', (req, res) => sendPage(res, 'private.html'));
 app.get('/private/events', checkKey, (req, res) => {
   ovWatch(req, 'private');
@@ -6421,7 +6536,7 @@ function modDevCheck(u) {
   return true;
 }
 const devView = U => ({ devs: (U.devs || []).slice().sort((a, b) => b.last - a.last).map(d => ({ id: d.id, ua: d.ua, place: d.place, first: d.first, last: d.last, online: [...panelClients.values()].some(c => c.login === U.login && c.dev === d.id) })), revoked: (U.revoked || []).length });
-app.post('/api/mods/:login/devices', requireUser, requireBroadcaster, (req, res) => {
+app.post('/api/mods/:login/devices', requireUser, requireOwner, requireModTarget, (req, res) => {
   const U = cfg.users[String(req.params.login).toLowerCase()];
   if (!U) return res.status(404).json({ error: 'Не знайдено' });
   const b = req.body || {}, id = String(b.id || '');
@@ -6893,8 +7008,9 @@ function discordPublic() {
   const D = cfg.discord;
   return { on: !!D.hook, hookTail: D.hook ? '…' + D.hook.slice(-6) : '', ann: D.ann, backup: D.backup, modchat: D.modchat, alarms: D.alarms, text: D.text, error: D.error || '', bakLast: D.bakLast || 0, last: D.last ? { since: D.last.since, failed: !!D.last.failed } : null };
 }
-app.post('/api/discord', requireUser, requireBroadcaster, async (req, res) => {
-  const b = req.body || {}, D = cfg.discord;
+app.post('/api/discord', requireUser, requireOwner, async (req, res) => {
+  const b = { ...(req.body || {}) }, D = cfg.discord;
+  if (req.user.role !== 'broadcaster') delete b.hook;   // вебхук — це ключ, його ставить лише стрімер
   try {
     if (typeof b.hook === 'string') {
       const h = b.hook.trim();
@@ -7886,8 +8002,8 @@ function setAutostart(on) {
   const ps = `$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:MD_LNK);$s.TargetPath=$env:MD_TGT;$s.WorkingDirectory=$env:MD_DIR;$s.WindowStyle=7;$s.Description='Mod Drop';$s.Save()`;
   require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { env: { ...process.env, MD_LNK: lnk, MD_TGT: target, MD_DIR: __dirname }, windowsHide: true, timeout: 15000 });
 }
-app.get('/api/app', requireUser, requireBroadcaster, (req, res) => res.json({ win: process.platform === 'win32', local: isLocal(req), autostart: autostartOn(), appWindow: launcherSettings().appWindow !== false, tray: launcherSettings().tray !== false }));
-app.post('/api/app', requireUser, requireBroadcaster, (req, res) => {
+app.get('/api/app', requireUser, requireOwner, (req, res) => res.json({ win: process.platform === 'win32', local: isLocal(req), autostart: autostartOn(), appWindow: launcherSettings().appWindow !== false, tray: launcherSettings().tray !== false }));
+app.post('/api/app', requireUser, requireOwner, (req, res) => {
   if (!isLocal(req)) return res.status(403).json({ error: 'Змінити це можна лише на ПК, де працює програма' });
   const b = req.body || {};
   try {
@@ -7951,8 +8067,9 @@ async function dntPoll(force) {
   finally { dntBusy = false; }
 }
 setInterval(() => dntPoll().catch(() => {}), 20000);
-app.post('/api/dnt', requireUser, requireBroadcaster, async (req, res) => {
-  const b = req.body || {}, D = cfg.dnt;
+app.post('/api/dnt', requireUser, requireOwner, async (req, res) => {
+  const b = { ...(req.body || {}) }, D = cfg.dnt;
+  if (req.user.role !== 'broadcaster') delete b.token;   // токен Donatello — ключ, лише стрімер
   try {
     if (typeof b.token === 'string') {
       let t = b.token.trim(); const m = t.match(/\/token\/([\w-]{16,80})/); if (m) t = m[1];   // можна вставити й посилання віджета — візьмемо з нього токен

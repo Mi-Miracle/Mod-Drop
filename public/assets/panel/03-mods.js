@@ -59,7 +59,7 @@
     for (const b of $$('#mTabs button')) b.classList.toggle('on', b.dataset.g === g);
     const shown = cards.filter(c => c.dataset.group === g && !c.hidden);
     $('manage').classList.toggle('one', shown.length < 2 || g === 'log' || g === 'diag');
-    if (g === 'diag' && view === 'manage' && me && me.role === 'broadcaster') runDiag();
+    if (g === 'diag' && view === 'manage' && me && (me.role === 'broadcaster' || me.super)) runDiag();
     if (g === 'zones' && view === 'manage' && me && me.role === 'broadcaster') { znList = (st && st.avoidZones) || []; drawZones(); loadZnFrame(false); drawLook(); loadRanks(); }
     if (save) { try { localStorage.setItem('md_group', g); } catch {} }
   }
@@ -73,7 +73,14 @@
     initViews();
     try { initDuelCfg(); initWordsCfg(); initCrocCfg(); initGuessCfg(); initPetCfg(); initQuizCfg(); initGames2Cfg(); initBot(); } catch (e) { console.warn(e); }
     MDSecret.enhance($('manage'));
-    for (const id of ['modsBox', 'sdBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox', 'coopBox', 'discordBox', 'secWatch', 'dntBox', 'appBox']) { const el = $(id); if (el) el.hidden = true; } setGroup(group, false);
+    const full = !!me.realSuper;   // ⭐ справжній супер-модер: усе, крім ключів
+    document.body.classList.add('not-owner');
+    // супер-модеру ховаємо лише ключі: посилання оверлею з ключем, особисте вікно стрімера й безпеку його акаунта
+    const HIDE = full ? ['linkBox', 'ownerLinks', 'privBox', 'secWatch']
+      : ['modsBox', 'sdBox', 'hkBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox', 'coopBox', 'discordBox', 'secWatch', 'dntBox', 'appBox'];
+    for (const id of HIDE) { const el = $(id); if (el) el.hidden = true; }
+    if (full) for (const c of $$('#manage > .card[data-group="sec"]')) c.hidden = true;
+    setGroup(group, false);
     $('setupLink').hidden = true; $('setupTop').hidden = true;
     const rl = $('userBox').querySelector('.rl'); if (rl) rl.textContent = me.sections ? '🔑 модератор' : '⭐ супер-модератор';
     const note = document.createElement('div'); note.className = 'hint'; note.style.margin = '0 0 10px';
@@ -88,9 +95,10 @@
     initMascotCfg();
     $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
     $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
-    if (me.sections) applySections(me.sections);
-    else if ((cfg.sections || []).includes('tg')) applySections([...new Set([...$$('#manage > .card[data-group]')].map(c => c.dataset.group)), 'tg'].filter(g => g !== 'scene' || (cfg.sections || []).includes('scene')));   // супер-модер з анонсами
-    else if ($('tgAnnBox')) $('tgAnnBox').hidden = true;
+    if (full) {
+      for (const f of [initMods, initZones, initLook, initAlerts, initScene, initInboxCfg, initTg, initCoopCfg, initDiag, initMono, initDiscord, initDnt, initAppBox, initVoiceHelper, initFf, initMyKeys]) { try { f(); } catch (e) { console.warn(e); } }
+      setGroup(group, false);
+    } else if (me.sections) applySections(me.sections);
   }
   function initMods() {
     $('defCd').innerHTML = CD_OPTS.map(v => `<option value="${v}">${v ? fmtCd(v) : 'без кулдауну'}</option>`).join('');
@@ -131,6 +139,8 @@
       row.querySelector('.nm').textContent = m.name || m.login;
       if (m.color || m.twitchColor) row.querySelector('.nm').style.color = m.color || m.twitchColor;
       const ctl = row.querySelector('.ctl');
+      // ⭐ супер-модер керує звичайними модерами, але не собою й не іншими супер-модерами
+      if (me.role !== 'broadcaster' && (m.super || m.login === me.login)) { ctl.className = 'ctl dim'; ctl.textContent = m.super ? '⭐ ' + tr('супер-модер') : tr('це ти'); box.appendChild(row); continue; }
 
       const cd = document.createElement('select'); cd.className = 'input'; cd.title = 'Кулдаун цього модера';
       cd.innerHTML = `<option value="">⏱ ${tr('за замовч.')} (${fmtCd(d.defaultCooldown)})</option>` + CD_OPTS.map(v => `<option value="${v}">⏱ ${v ? fmtCd(v) : 'без кулдауну'}</option>`).join('');
@@ -155,7 +165,7 @@
           pz.onchange = () => pz.value && modAct(m.login, { pauseMinutes: +pz.value });
           ctl.appendChild(pz);
         }
-        ctl.appendChild(btn(m.super ? '⭐ Супер ✓' : '☆ Супер', m.super ? 'sky' : 'ghost', () => modAct(m.login, { super: !m.super }).then(() => toast(m.super ? 'Права супер-модератора знято' : `⭐ @${m.login} — супер-модератор`)), m.super ? 'Супер-модератор: має доступ до налаштувань. Натисни, щоб зняти' : 'Дати доступ до налаштувань стріму (без ключів і керування людьми)'));
+        if (me.role === 'broadcaster') ctl.appendChild(btn(m.super ? '⭐ Супер ✓' : '☆ Супер', m.super ? 'sky' : 'ghost', () => modAct(m.login, { super: !m.super }).then(() => toast(m.super ? 'Права супер-модератора знято' : `⭐ @${m.login} — супер-модератор`)), m.super ? 'Супер-модератор: має доступ до налаштувань. Натисни, щоб зняти' : 'Дати доступ до налаштувань стріму (без ключів і керування людьми)'));
         const P = cfg.perms || {}, nP = Object.keys(P).length, nD = (m.deny || []).length, nS = (m.sections || []).length;
         ctl.appendChild(btn((nD ? `🔑 ${nP - nD}/${nP}` : '🔑 Права') + (nS ? ` · ⚙️${nS}` : ''), nD || nS ? 'sky' : 'ghost', () => togglePerms(row, m), tr('Що цьому модеру можна')));
         ctl.appendChild(btn(`📱 ${(m.devs || []).length}`, 'ghost', () => toggleDevices(row, m), tr('Пристрої модера: з чого він заходить, вийти з будь-якого')));
@@ -197,16 +207,15 @@
     row.appendChild(box);
   }
   // модер, якому стрімер відкрив окремі розділи: ховаємо все інше
-  const SEC_CARDS = { scene: ['fieldBox', 'goalBox', 'moodBox'], tg: ['tgAnnBox'], look: ['lookBox'] };
+  const SEC_CARDS = { scene: ['fieldBox', 'goalBox', 'moodBox'], tg: ['tgAnnBox', 'tgBox'], look: ['lookBox'], fans: ['inboxBox'], keys: ['hkBox', 'sdBox'], diag: ['diagBox'] };
   function applySections(sec) {
     for (const c of $$('#manage > .card[data-group]')) if (!sec.includes(c.dataset.group)) c.hidden = true;
     for (const g of sec) for (const id of SEC_CARDS[g] || []) if ($(id)) $(id).hidden = false;
     if (sec.includes('scene')) { try { initScene(); } catch (e) { console.warn(e); } }
-    if (sec.includes('tg')) {
-      try { initAnn(); } catch (e) { console.warn(e); }
-      for (const id of ['anTplBtn', 'anTplBox']) if ($(id)) $(id).hidden = true;
-      const tm = $('anTmdb') && $('anTmdb').closest('details'); if (tm) tm.hidden = true;
-    }
+    if (sec.includes('tg')) { try { initTg(); } catch (e) { console.warn(e); } }
+    if (sec.includes('fans')) { try { initInboxCfg(); } catch (e) { console.warn(e); } }
+    if (sec.includes('keys')) { try { initMyKeys(); } catch (e) { console.warn(e); } }
+    if (sec.includes('diag')) { try { initDiag(); } catch (e) { console.warn(e); } }
     setGroup(group, false);
   }
   // модер: ховаємо кнопки того, що стрімер йому вимкнув (сервер однаково не дасть)

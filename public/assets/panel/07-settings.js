@@ -48,6 +48,7 @@
     // статус чату
     const cs = x.chatStatus;
     $('chatSt').textContent = !x.chatCommands ? 'вимкнено' : cs.status === 'on' ? `✅ ${tr('слухаю')} #${cs.channel}` : cs.status === 'connecting' ? '⏳ підключаюсь до чату…' : cs.status === 'error' ? `⚠️ ${tr("немає зв'язку з чатом")} (${cs.error}), ${tr('пробую ще')}` : '—';
+    if (me.role !== 'broadcaster') return;   // модер: свої клавіші й кнопки — у renderMyKeys
     // гарячі клавіші
     const box = $('hkList'); box.innerHTML = '';
     for (const [a, name, desc] of HK) {
@@ -84,7 +85,7 @@
     MDSecret.enhance(sd);
   }
   let listening = null;
-  function listenKey(rec, action) {
+  function listenKey(rec, action, onCombo) {
     if (listening) listening.stop();
     rec.classList.add('listening'); rec.textContent = 'натисни комбінацію…';
     const onKey = e => {
@@ -98,17 +99,70 @@
       if (!k) { toast('Цю клавішу не можна використати', true); return stop(true); }
       const combo = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win', k].filter(Boolean).join('+');
       stop(false);
-      saveExtras({ hotkeys: { [action]: combo } }, `⌨️ ${combo} збережено`);
+      if (onCombo) onCombo(action, combo); else saveExtras({ hotkeys: { [action]: combo } }, `⌨️ ${combo} збережено`);
     };
     const stop = redraw => {
       document.removeEventListener('keydown', onKey, true); rec.removeEventListener('blur', blur);
       rec.classList.remove('listening'); listening = null;
-      if (redraw) renderExtras();
+      if (redraw) (onCombo ? renderMyKeys : renderExtras)();
     };
     const blur = () => stop(true);
     document.addEventListener('keydown', onKey, true);
     rec.addEventListener('blur', blur);
     listening = { stop: () => stop(true) };
+  }
+
+  // ═════ ⌨️ свої клавіші й кнопки модера: діють від його імені й у межах його прав ═════
+  let myKeys = null;
+  const MY_LBL = a => { const h = HK.find(x => x[0] === a), d = SD.find(x => x[0] === a); return h ? [h[1], h[2]] : [d ? d[1] : a, '']; };
+  function initMyKeys() {
+    if (initMyKeys.done || me.role === 'broadcaster') return; initMyKeys.done = true;
+    const sub = $('hkBox').querySelector('.card-title .sub'); if (sub) sub.textContent = tr('свої, працюють у твоїй панелі');
+    const hint = $('hkBox').querySelector('.hint'); if (hint) hint.textContent = tr('Натисни на поле й затисни комбінацію: Ctrl, Alt, Shift або Win + клавіша. ✕ вимикає. Твої клавіші ловить твоя панель Mod Drop (браузер чи встановлена програма), поки вона відкрита й активна. Щоб працювало просто в грі — використай кнопки Stream Deck нижче або будь-яку програму, що вміє відкрити посилання за клавішею.');
+    const sdh = $('sdBox').querySelector('.hint'); if (sdh) sdh.innerHTML = tr('Твої особисті посилання: дія піде від твого імені й лише в межах твоїх прав. У Stream Deck: дія <b>System → Website</b> з <b>«GET request in background»</b>. Працюють з будь-якого ПК.') + ' <button class="link-reset" id="myKeyRegen" type="button">🔑 ' + tr('Новий ключ') + '</button>';
+    $('myKeyRegen').onclick = () => confirm(tr('Зробити новий ключ? Старі посилання в Stream Deck перестануть працювати.')) && saveMyKeys({ regen: true }, tr('🔑 Новий ключ готовий'));
+    api('/api/my/keys').then(r => { myKeys = r; renderMyKeys(); }).catch(e => { $('hkSt').className = 'hk-st err'; $('hkSt').textContent = '⚠️ ' + e.message; });
+    // клавіші ловимо в самій панелі
+    document.addEventListener('keydown', e => {
+      if (!myKeys || listening || e.repeat || !(e.ctrlKey || e.altKey || e.metaKey || /^F(1[3-9]|2[0-4])$/.test(e.code))) return;
+      const k = KEYNAME(e.code); if (!k) return;
+      const combo = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win', k].filter(Boolean).join('+').toLowerCase();
+      const a = Object.keys(myKeys.hotkeys || {}).find(x => String(myKeys.hotkeys[x]).toLowerCase() === combo); if (!a) return;
+      e.preventDefault();
+      api('/api/my/act', { json: { action: a } }).then(r => toast('⌨️ ' + MY_LBL(a)[0] + (r && r.url ? ' — ' + r.url : ''))).catch(er => toast(er.message, true));
+    }, true);
+  }
+  function saveMyKeys(body, okMsg) {
+    return api('/api/my/keys', { json: body }).then(r => { myKeys = r; renderMyKeys(); if (okMsg) toast(okMsg); }).catch(e => { toast(e.message, true); renderMyKeys(); });
+  }
+  function renderMyKeys() {
+    const x = myKeys; if (!x) return;
+    const box = $('hkList'); box.innerHTML = '';
+    for (const a of x.actions.filter(a => HK.some(h => h[0] === a))) {
+      const [name, desc] = MY_LBL(a);
+      const t = document.createElement('div'); t.className = 't'; t.innerHTML = '<b></b><span></span>';
+      t.querySelector('b').textContent = tr(name); t.querySelector('span').textContent = tr(desc);
+      const k = document.createElement('div'); k.className = 'hk-key';
+      const rec = document.createElement('button'); rec.type = 'button'; rec.className = 'rec' + (x.hotkeys[a] ? '' : ' empty');
+      rec.textContent = x.hotkeys[a] || tr('не задано');
+      rec.onclick = () => listenKey(rec, a, (act, combo) => saveMyKeys({ hotkeys: { [act]: combo } }, `⌨️ ${combo} ${tr('збережено')}`));
+      const clr = document.createElement('button'); clr.type = 'button'; clr.className = 'clr'; clr.textContent = '✕'; clr.title = tr('Вимкнути');
+      clr.disabled = !x.hotkeys[a];
+      clr.onclick = () => saveMyKeys({ hotkeys: { [a]: '' } });
+      k.append(rec, clr);
+      box.append(t, k);
+    }
+    const n = Object.keys(x.hotkeys || {}).length;
+    $('hkSt').className = 'hk-st' + (n ? ' ok' : ''); $('hkSt').textContent = n ? '✅ ' + tr('Твої клавіші працюють у цій панелі') : tr('Жодної комбінації не задано');
+    const sd = $('sdList'); sd.innerHTML = '';
+    if (!x.controlUrls) return;
+    for (const a of x.actions) {
+      const l = document.createElement('div'); l.className = 'lbl2'; l.textContent = tr(MY_LBL(a)[0]);
+      const c = document.createElement('div'); c.className = 'copyline';
+      const i = document.createElement('input'); i.className = 'input'; i.readOnly = true; i.value = x.controlUrls[a]; i.setAttribute('data-secret', '');
+      c.append(i); sd.append(l, c);
+    }
+    MDSecret.enhance(sd);
   }
 
   // ═════ журнал і статистика ═════
@@ -258,7 +312,7 @@
   function initVoiceHelper() {
     if (!$('voiceBox')) return;
     const key = new URL(cfg.urls.overlayLocal).searchParams.get('key');
-    $('vcUrl').value = cfg.urls.overlayLocal.replace(/\/overlay\?.*$/, '/voice?key=' + encodeURIComponent(key));
+    if (cfg.urls) $('vcUrl').value = cfg.urls.overlayLocal.replace(/\/overlay\?.*$/, '/voice?key=' + encodeURIComponent(key));
     $('vcOpen').onclick = () => window.open('/voice?key=' + encodeURIComponent(key), 'md_voice');
     const save = b => api('/api/voice/settings', { json: b }).then(() => toast(tr('Збережено'))).catch(e => toast(e.message, true));
     $('vcSubs').onchange = e => save({ subs: e.target.checked });
