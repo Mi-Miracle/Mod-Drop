@@ -262,7 +262,7 @@
     renderRequests(s);
     try { renderInbox(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (me && me.role === 'broadcaster') drawInboxCfg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
-    try { if (me && me.role === 'broadcaster') drawTg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
+    try { if (me && s.tg && 'own' in s.tg) drawTg(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (me && me.role === 'broadcaster') drawVoiceHelper(s); } catch (e) { console.warn(e); window.MDErr && MDErr.report('render', e); }
     try { if (me && me.role === 'broadcaster') drawMono(s); } catch (e) { console.warn(e); }
     try { if (me && me.role === 'broadcaster') { drawDiscord(s); drawDnt(s); } } catch (e) { console.warn(e); }
