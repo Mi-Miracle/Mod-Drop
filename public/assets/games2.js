@@ -1,8 +1,8 @@
 // 🏁 Перегони соняшників, 🗺 мапа глядачів, ❌⭕ хрестики-нулики — на оверлеї.
 (() => {
   const CSS = `
-  .rc { position: fixed; z-index: 38; left: 50%; bottom: 40px; transform: translateX(-50%); width: 1320px; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: rcIn .6s cubic-bezier(.2,1.3,.5,1) both; }
-  @keyframes rcIn { from { transform: translate(-50%, 140%); } } .rc.out { animation: rcOut .5s ease-in forwards; } @keyframes rcOut { to { transform: translate(-50%, 140%); opacity: 0; } }
+  .rc { position: fixed; z-index: 38; left: 0; right: 0; margin: 0 auto; bottom: 10px; zoom: .45; width: 1320px; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: rcIn .6s cubic-bezier(.2,1.3,.5,1) both; }
+  @keyframes rcIn { from { transform: translateY(140%); } } .rc.out { animation: rcOut .5s ease-in forwards; } @keyframes rcOut { to { transform: translateY(140%); opacity: 0; } }
   .rc-b { padding: 14px 18px 16px; border-radius: 22px; background: #f4ecdb; box-shadow: 0 0 0 5px #c8172b, 0 0 0 9px #f4ecdb, 0 18px 46px rgba(0,0,0,.5); }
   .rc-h { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 20px; color: #a3121f; margin-bottom: 8px; }
   .rc-h .t { margin-left: auto; color: #2b1d13; font-variant-numeric: tabular-nums; font-size: 18px; }
@@ -16,8 +16,8 @@
   .rc-ev { position: absolute; top: -2px; font-size: 26px; animation: rcEv 1.2s ease forwards; } @keyframes rcEv { from { transform: scale(0); } 30% { transform: scale(1.3); } to { opacity: 0; transform: translateY(-20px); } }
   .rc-w { margin-top: 10px; text-align: center; font-weight: 900; font-size: 24px; color: #1f8a4c; animation: rcPop .5s cubic-bezier(.2,1.6,.5,1) both; } .rc-w small { display: block; font-size: 16px; color: #2b1d13; }
   @keyframes rcPop { from { transform: scale(0); } }
-  .geo { position: fixed; z-index: 37; right: 40px; top: 40px; width: 640px; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; transition: opacity .5s, transform .5s; }
-  .geo.off { opacity: 0; transform: translateX(40px); }
+  .geo { position: relative; zoom: .48; width: 640px; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; transition: opacity .5s, transform .5s; }
+  .geo.off { position: absolute; right: 0; top: 0; opacity: 0; transform: translateX(40px); }
   .geo-b { padding: 12px 14px 12px; border-radius: 20px; background: #f4ecdb; box-shadow: 0 0 0 4px #0057b7, 0 0 0 8px #f4ecdb, 0 16px 40px rgba(0,0,0,.45); }
   .geo-h { display: flex; gap: 8px; align-items: baseline; font-weight: 900; font-size: 18px; color: #0b3f8a; } .geo-h .s { margin-left: auto; font-size: 15px; color: #6a5544; }
   .geo svg { display: block; width: 100%; height: auto; margin-top: 4px; }
@@ -127,16 +127,19 @@
 
   // 🎰 слоти: три барабани крутяться ~1,5 с і зупиняються по черзі
   const CSS2 = `
-  .slt { position: fixed; z-index: 39; right: 50px; bottom: 60px; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: sIn .45s cubic-bezier(.2,1.4,.5,1) both; }
-  .slt.out { animation: sOut .5s ease both; } @keyframes sIn { from { transform: translateY(140%); } } @keyframes sOut { to { transform: translateY(140%); opacity: 0; } }
+  .slt { position: relative; zoom: .7; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: sIn .45s cubic-bezier(.2,1.4,.5,1) both; }
+  .slt.out { animation: sOut .5s ease both; } @keyframes sIn { from { transform: translateX(130%); } } @keyframes sOut { to { transform: translateX(130%); opacity: 0; } }
+  .rlt-w { position: relative; width: 170px; height: 170px; margin: 12px auto 8px; }
+  .rlt-w::after { content: '▼'; position: absolute; left: 50%; top: -14px; transform: translateX(-50%); font-size: 26px; color: #2b1d13; }
+  .rlt-d { width: 100%; height: 100%; border-radius: 50%; border: 6px solid #2b1d13; box-sizing: border-box; background: repeating-conic-gradient(#1f8a4c 0 30deg, #c8172b 30deg 60deg); transition: transform 2.2s cubic-bezier(.15,.7,.2,1); }
   .slt-b { padding: 12px 16px 14px; border-radius: 20px; background: #f4ecdb; box-shadow: 0 0 0 5px #c8172b, 0 0 0 9px #f4ecdb, 0 18px 46px rgba(0,0,0,.5); width: 330px; }
   .slt-h { font-weight: 900; font-size: 16px; color: #a3121f; display: flex; gap: 6px; } .slt-h span { margin-left: auto; color: #2b1d13; }
   .slt-r { display: flex; gap: 8px; margin: 8px 0 6px; } .slt-r div { flex: 1; height: 86px; border-radius: 14px; background: #fffaf0; box-shadow: inset 0 0 0 2px rgba(163,18,31,.25); overflow: hidden; position: relative; }
   .slt-r div i { position: absolute; left: 0; right: 0; text-align: center; font-size: 56px; line-height: 86px; font-style: normal; }
   .slt-r div.spin i { animation: sp .12s linear infinite; } @keyframes sp { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
   .slt-f { text-align: center; font-weight: 900; font-size: 18px; min-height: 24px; } .slt-f.w { color: #1f8a4c; } .slt-f.l { color: #6a5544; }
-  .bng { position: fixed; z-index: 38; left: 50%; top: 40px; transform: translateX(-50%); pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: bIn .5s cubic-bezier(.2,1.3,.5,1) both; }
-  @keyframes bIn { from { transform: translate(-50%, -140%); } }
+  .bng { position: relative; zoom: .55; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: bIn .5s cubic-bezier(.2,1.3,.5,1) both; }
+  @keyframes bIn { from { transform: translateX(130%); } }
   .bng-b { padding: 12px 16px 14px; border-radius: 22px; background: #f4ecdb; box-shadow: 0 0 0 5px #0057b7, 0 0 0 9px #f4ecdb, 0 18px 46px rgba(0,0,0,.5); width: 620px; display: grid; grid-template-columns: 130px 1fr; gap: 14px; align-items: center; }
   .bng-ball { width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle at 28% 24%, #fff 0 7%, #ffe38a 12%, #ffc531 40%, #e0a000 100%); box-shadow: inset -8px -10px 18px rgba(0,0,0,.25), 0 6px 14px rgba(0,0,0,.3); display: grid; place-items: center; font-size: 50px; font-weight: 900; color: #2b1d13; }
   .bng-ball.pop { animation: bp .6s cubic-bezier(.2,1.8,.5,1); } @keyframes bp { from { transform: scale(.3) rotate(-90deg); } }
@@ -161,6 +164,22 @@
           const roll = setInterval(() => cells.forEach(c => { if (c.classList.contains('spin')) c.firstChild.textContent = SYM[Math.floor(Math.random() * 6)]; }), 110);
           cells.forEach((c, i) => setTimeout(() => { c.classList.remove('spin'); c.firstChild.textContent = d.reels[i]; if (i === 2) { clearInterval(roll); const f = cur.querySelector('.slt-f'); f.className = 'slt-f ' + (d.win ? 'w' : 'l'); f.textContent = d.win ? `${d.x >= 5 ? '🎉 ДЖЕКПОТ! ' : ''}+${d.win} ${d.icon}` : 'Не пощастило'; } }, 700 + i * 450));
           t1 = setTimeout(() => cur.classList.add('out'), 5200); t2 = setTimeout(() => { cur.remove(); if (el === cur) el = null; }, 5800);
+        },
+        // 🎡 рулетка: колесо крутиться й зупиняється стрілкою на зеленому (виграш) чи червоному
+        roulette(d) {
+          clearTimeout(t1); clearTimeout(t2); if (el) el.remove();
+          el = document.createElement('div'); el.className = 'slt';
+          el.innerHTML = `<div class="slt-b"><div class="slt-h">🎡 <b></b><span>${d.bet} ${esc2(d.icon)}</span></div><div class="rlt-w"><div class="rlt-d"></div></div><div class="slt-f"></div></div>`;
+          el.querySelector('b').textContent = d.name; if (d.color) el.querySelector('b').style.color = d.color;
+          parent.appendChild(el);
+          const cur = el, disc = el.querySelector('.rlt-d');
+          const sector = 2 * Math.floor(Math.random() * 6) + (d.win ? 0 : 1);   // парні сектори зелені
+          void disc.offsetWidth; disc.style.transform = `rotate(${1800 - (sector * 30 + 15)}deg)`;
+          t1 = setTimeout(() => {
+            const f = cur.querySelector('.slt-f'); f.className = 'slt-f ' + (d.win ? 'w' : 'l'); f.textContent = d.win ? `+${d.bet * 2} ${d.icon}` : `−${d.bet} ${d.icon}`;
+            t1 = setTimeout(() => cur.classList.add('out'), 2800);
+          }, 2300);
+          t2 = setTimeout(() => { cur.remove(); if (el === cur) el = null; }, 5800);
         },
         hide() { clearTimeout(t1); clearTimeout(t2); if (el) { el.remove(); el = null; } },
       };

@@ -8357,7 +8357,7 @@ function slotSpin(n) {
   const x = r[0] === r[1] && r[1] === r[2] ? SLOT_X3[r[0]] : (r[0] === r[1] || r[1] === r[2] || r[0] === r[2]) ? 1.5 : 0;
   return { r, x, win: Math.floor(n * x) };
 }
-let slotShowAt = 0;
+let slotShowAt = 0, rouletteShowAt = 0;
 function onCasinoChat(msg) {
   const C = cfg.casino, t = msg.text.trim();
   let m = t.match(/^!(?:рулетка|roulette|рул)(?:\s+(\S+))?\s*$/i);
@@ -8366,7 +8366,10 @@ function onCasinoChat(msg) {
     const b = casBet(msg, m[1], C.roulette, 'r'); if (!b) return true;
     const win = Math.random() * 100 < C.roulette.chance;
     if (win) { seedsAdd(b.who, b.n * 2, 'roulette'); C.stats.lost += b.n; } else C.stats.won += b.n;
-    casSay(win ? `🎡 @${b.name} виграв ${b.n * 2} ${cfg.seeds.icon}! (тепер ${seedsBal(msg.login)})` : `🎡 @${b.name} програв ${b.n} ${cfg.seeds.icon} 😢 (лишилось ${seedsBal(msg.login)})`);
+    const rDelay = Date.now() - rouletteShowAt > 2500 ? 2300 : 0;
+    if (rDelay) { rouletteShowAt = Date.now(); broadcastOverlay('roulette', { name: b.name, color: b.who.color, bet: b.n, win, icon: cfg.seeds.icon }); }
+    const rText = (win ? `🎡 @${b.name} виграв ${b.n * 2} ${cfg.seeds.icon}! (тепер ${seedsBal(msg.login)})` : `🎡 @${b.name} програв ${b.n} ${cfg.seeds.icon} 😢 (лишилось ${seedsBal(msg.login)})`);
+    setTimeout(() => casSay(rText), rDelay);
     return true;
   }
   m = t.match(/^!(?:слоти|slots|слот)(?:\s+(\S+))?\s*$/i);

@@ -2,9 +2,8 @@
 // MDCroc.create(parent, { mascot: () => mascot|null, cfg: () => mascotCfg }) → { start, hint, end, hide }
 (() => {
   const CSS = `
-  .cr { position: fixed; z-index: 39; top: 30px; right: 30px; zoom: .6; pointer-events: none; color: #fff; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; animation: crIn .55s cubic-bezier(.2,1.4,.5,1) both; }
+  .cr { position: relative; zoom: .6; pointer-events: none; color: #fff; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; animation: crIn .55s cubic-bezier(.2,1.4,.5,1) both; }
   @keyframes crIn { from { transform: translateX(130%); } }
-  .gg ~ .cr { top: 500px; }
   .cr.out { animation: crOut .5s ease-in forwards; } @keyframes crOut { to { opacity: 0; transform: translateX(130%); } }
   .cr-b { position: relative; min-width: 300px; max-width: 560px; padding: 14px 22px 14px; border-radius: 22px; text-align: center;
     background: linear-gradient(180deg, #2f6b3a, #1f4b29); box-shadow: 0 0 0 5px #8a5a2b, 0 16px 44px rgba(0,0,0,.5); }

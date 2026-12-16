@@ -1,9 +1,9 @@
 // ❓ Вікторина й 🗨 «Хто це сказав?» на оверлеї: вишита картка з питанням і 4 варіантами, таймер, після — правильна відповідь і відсотки.
 (() => {
   const CSS = `
-  .qz { position: fixed; z-index: 39; top: 40px; left: 50%; transform: translateX(-50%); pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: qzIn .6s cubic-bezier(.2,1.3,.5,1) both; }
-  @keyframes qzIn { from { transform: translate(-50%, -130%); } }
-  .qz.out { animation: qzOut .5s ease-in forwards; } @keyframes qzOut { to { transform: translate(-50%, -130%); opacity: 0; } }
+  .qz { position: relative; zoom: .5; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: qzIn .6s cubic-bezier(.2,1.3,.5,1) both; }
+  @keyframes qzIn { from { transform: translateX(130%); } }
+  .qz.out { animation: qzOut .5s ease-in forwards; } @keyframes qzOut { to { transform: translateX(130%); opacity: 0; } }
   .qz-b { width: 720px; padding: 14px 16px 14px; border-radius: 20px; background: #f4ecdb; box-shadow: 0 0 0 5px #c8172b, 0 0 0 9px #f4ecdb, 0 18px 46px rgba(0,0,0,.5);
     background-image: repeating-linear-gradient(0deg, rgba(110,80,40,.04) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(110,80,40,.035) 0 1px, transparent 1px 3px); }
   .qz-h { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 17px; color: #a3121f; }

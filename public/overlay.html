@@ -12,6 +12,8 @@
   /* Параметри URL:  ?key=…  &pos=center|left|right|top|bottom  &scale=1 (0.5–2) */
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
   #root { position: fixed; inset: 0; }
+  /* 📌 ігри складаються стовпчиком у правому верхньому куті й не налазять одна на одну */
+  #corner { position: absolute; right: 30px; top: 30px; z-index: 39; display: flex; flex-direction: column; align-items: flex-end; gap: 18px; }
 </style>
 </head>
 <body>
@@ -56,10 +58,11 @@
   const scene = MDScene.create(document.getElementById('drawRoot'));
   let mascotCfg = { enabled: false };
   // 🐣 тамагочі: шкали поруч із маскотом
-  const guessG = MDGuess.create(document.getElementById('drawRoot'));
-  const quizQ = MDQuiz.create(document.getElementById('drawRoot'));
-  const raceR = MDRace.create(document.getElementById('drawRoot')), geoM = MDGeo.create(document.getElementById('drawRoot')), tttB = MDTtt.create(document.getElementById('drawRoot')), slots = MDSlots.create(document.getElementById('drawRoot')), bingoB = MDBingo.create(document.getElementById('drawRoot'));
-  const croc = MDCroc.create(document.getElementById('drawRoot'), { mascot: () => (mascotCfg.enabled ? mascot : null), cfg: () => mascotCfg });
+  const corner = document.createElement('div'); corner.id = 'corner'; document.getElementById('drawRoot').appendChild(corner);
+  const guessG = MDGuess.create(corner);
+  const quizQ = MDQuiz.create(corner);
+  const raceR = MDRace.create(document.getElementById('drawRoot')), geoM = MDGeo.create(corner), tttB = MDTtt.create(document.getElementById('drawRoot')), slots = MDSlots.create(corner), bingoB = MDBingo.create(corner);
+  const croc = MDCroc.create(corner, { mascot: () => (mascotCfg.enabled ? mascot : null), cfg: () => mascotCfg });
   const pet = MDPet.create(document.getElementById('drawRoot'), { mascot: () => (mascotCfg.enabled ? mascot : null) });
   // 🎉 фоловери, підписки, рейди, бітси — тематичні анімації; маскот теж радіє
   const alerts = MDAlerts.layer(document.getElementById('drawRoot'), { mascot: a => { if (mascotCfg.enabled && a.mascot !== false) mascot.react(a.kind, a.kind === 'raid' ? 5000 : 2600); } });
@@ -182,6 +185,7 @@
       es.addEventListener('geo', e => geoM.set(JSON.parse(e.data)));
       es.addEventListener('ttt', e => tttB.set(JSON.parse(e.data)));
       es.addEventListener('slots', e => slots.show(JSON.parse(e.data)));
+      es.addEventListener('roulette', e => slots.roulette(JSON.parse(e.data)));
       es.addEventListener('bingo', e => bingoB.set(JSON.parse(e.data)));
       // 🐣 тамагочі
       es.addEventListener('pet', e => pet.set(JSON.parse(e.data)));

@@ -2,8 +2,7 @@
 // + 🌻 ефекти з магазину насінинок: соняшниковий дощ і серця.
 (() => {
   const CSS = `
-  .gg { position: fixed; z-index: 39; top: 34px; right: 34px; zoom: .55; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: ggIn .6s cubic-bezier(.2,1.3,.5,1) both; }
-  .cr ~ .gg { top: 320px; }
+  .gg { position: relative; zoom: .55; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: ggIn .6s cubic-bezier(.2,1.3,.5,1) both; }
   @keyframes ggIn { from { transform: translateX(130%); } }
   .gg.out { animation: ggOut .5s ease-in forwards; } @keyframes ggOut { to { transform: translateX(130%); opacity: 0; } }
   .gg-b { width: 640px; padding: 12px 12px 12px; border-radius: 20px; background: #f4ecdb; box-shadow: 0 0 0 5px #c8172b, 0 0 0 9px #f4ecdb, 0 18px 46px rgba(0,0,0,.5);
