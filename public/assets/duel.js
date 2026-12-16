@@ -1,8 +1,10 @@
 // ⚔️ Дуелі на оверлеї: смужка внизу стріму, двоє бійців, смужки життя й бій за готовим сценарієм із сервера.
 // MDDuel.call(d) — виклик («A викликає B, !так / !ні»), MDDuel.play(d, onEnd) — бій, MDDuel.stop() — прибрати.
 (() => {
+  const Z = .75;   // загальний масштаб дуелі
   const CSS = `
-  .dl-wrap { position: fixed; left: 0; right: 0; bottom: 0; height: 210px; z-index: 40; pointer-events: none;
+  .dl-wrap, .dl-call { --dlz: ${Z}; }
+  .dl-wrap { position: fixed; left: 0; right: 0; bottom: 0; height: 210px; zoom: var(--dlz); z-index: 40; pointer-events: none;
     font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #fff; }
   .dl-wrap.out { animation: dlOut .6s ease-in forwards; }
   @keyframes dlIn { from { transform: translate(-50%, 120%); } to { transform: translate(-50%, 0); } }
@@ -113,7 +115,7 @@
     document.body.appendChild(root);
     const unit = [...root.querySelectorAll('.dl-u')], fig = [root.querySelector('.dl-f.l'), root.querySelector('.dl-f.r')];
     const tags = [...root.querySelectorAll('.dl-hp')], bars = [...root.querySelectorAll('.dl-bar')];
-    const W = window.innerWidth, X = [W / 2 - 110, W / 2 + 110], walkT = [];   // X — де зараз стоїть кожен боєць
+    const W = window.innerWidth / Z, X = [W / 2 - 110, W / 2 + 110], walkT = [];   // X — де зараз стоїть кожен боєць
     // пройти до точки: ноги крокують, поки боєць іде
     const walk = (i, x, ms) => {
       const u = unit[i]; clearTimeout(walkT[i]);

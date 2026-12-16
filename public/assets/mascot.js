@@ -663,6 +663,7 @@
       el.style.width = (SIZES[opts.size] || SIZES.m) + 'px';
       el.className = el.className.replace(/\bss-\w+/g, '').trim(); if (opts.season) el.classList.add('ss-' + opts.season);
       el.classList.toggle('off', !opts.enabled);
+      if (!opts.enabled && talkAudio) { try { talkAudio.pause(); } catch {} talkAudio = null; }
       nightTick(); drawWeather();
     }
     // 🌙 ніч: з години «from» до «to» (за годинником ПК, де відкритий OBS)
@@ -701,7 +702,7 @@
     }
     // 🎶 мультяшний «фіу-фіть» (тихо, синтезом)
     function wolfWhistle() {
-      if (opts.sounds === false) return;
+      if (opts.sounds === false || !opts.enabled || !alive) return;   // вимкнений маскот мовчить, навіть якщо трюк уже почався
       try {
         const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
         const c = wolfWhistle.c || (wolfWhistle.c = new C()); if (c.state === 'suspended') c.resume();

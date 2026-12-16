@@ -233,7 +233,7 @@
   let mPrev = null, mCfg = null;
   function initMascotCfg() {
     // передпоказ у картці: той самий маскот, зменшений
-    mPrev = MDMascot.create($('mPrev'), { enabled: true, size: 's' });
+    mPrev = MDMascot.create($('mPrev'), { enabled: true, size: 's', sounds: false });   // передпоказ німий: інакше свистить з панелі й при вимкненому маскоті
     const set = body => api('/api/mascot', { json: body }).then(r => { mCfg = r.mascot; drawMascotCfg(); }).catch(e => toast(e.message, true));
     $('mEnabled').onchange = e => set({ enabled: e.target.checked }).then(() => toast(e.target.checked ? '🌻 Маскот на стрімі' : 'Маскот сховався'));
     $('mCorner').onclick = e => { const b = e.target.closest('button'); if (b) set({ corner: b.dataset.v }); };
