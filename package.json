@@ -21,7 +21,7 @@
     "puppeteer-core": "^25.18.1",
     "qrcode": "^1.5.4",
     "telegram": "^2.26.22",
-    "web-push": "^3.6.7"
+    "web-push": "^4.0.0"
   },
   "moddrop": {
     "runtime": 1
