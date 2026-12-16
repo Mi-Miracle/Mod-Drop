@@ -2,18 +2,12 @@
 // MDCroc.create(parent, { mascot: () => mascot|null, cfg: () => mascotCfg }) → { start, hint, end, hide }
 (() => {
   const CSS = `
-  .cr { position: fixed; z-index: 39; pointer-events: none; color: #fff; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; }
-  .cr.top { top: 40px; left: 50%; transform: translateX(-50%); animation: crDrop .55s cubic-bezier(.2,1.4,.5,1) both; }
-  .cr.bl { left: 40px; bottom: var(--crb, 300px); animation: crUp .55s cubic-bezier(.2,1.4,.5,1) both; }
-  .cr.br { right: 40px; bottom: var(--crb, 300px); animation: crUp .55s cubic-bezier(.2,1.4,.5,1) both; }
-  @keyframes crDrop { from { transform: translate(-50%, -160%); } }
-  @keyframes crUp { from { transform: translateY(60px) scale(.6); opacity: 0; } }
-  .cr.out { animation: crOut .5s ease-in forwards; } @keyframes crOut { to { opacity: 0; transform: translateY(30px) scale(.8); } }
-  .cr.top.out { animation-name: crOutT; } @keyframes crOutT { to { opacity: 0; transform: translate(-50%, -140%); } }
+  .cr { position: fixed; z-index: 39; top: 30px; right: 30px; zoom: .6; pointer-events: none; color: #fff; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; animation: crIn .55s cubic-bezier(.2,1.4,.5,1) both; }
+  @keyframes crIn { from { transform: translateX(130%); } }
+  .gg ~ .cr { top: 500px; }
+  .cr.out { animation: crOut .5s ease-in forwards; } @keyframes crOut { to { opacity: 0; transform: translateX(130%); } }
   .cr-b { position: relative; min-width: 300px; max-width: 560px; padding: 14px 22px 14px; border-radius: 22px; text-align: center;
     background: linear-gradient(180deg, #2f6b3a, #1f4b29); box-shadow: 0 0 0 5px #8a5a2b, 0 16px 44px rgba(0,0,0,.5); }
-  .cr-b::after { content: ''; position: absolute; left: 50%; bottom: -46px; width: 12px; height: 46px; margin-left: -6px; background: linear-gradient(90deg, #6d4520, #9b6a37, #6d4520); border-radius: 0 0 5px 5px; }
-  .cr.top .cr-b::after { display: none; }
   .cr-h { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 16px; color: #d9f5c9; letter-spacing: .3px; }
   .cr-h .r { opacity: .75; font-size: 13px; } .cr-h .t { margin-left: auto; font-size: 17px; color: #ffd23f; font-variant-numeric: tabular-nums; }
   .cr-e { margin: 6px 0 4px; font-size: 62px; line-height: 1.15; letter-spacing: 6px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.35)); }
@@ -36,12 +30,6 @@
     create(parent, opt = {}) {
       let el = null, tick = null, endsAt = 0, total = 1, outT = null;
       const mas = () => (opt.mascot && opt.mascot()) || null;
-      function place() {
-        const c = (opt.cfg && opt.cfg()) || {}, m = mas();
-        el.classList.remove('top', 'bl', 'br');
-        if (m) { el.classList.add(c.corner === 'br' ? 'br' : 'bl'); el.style.setProperty('--crb', ({ s: 210, m: 270, l: 340 }[c.size] || 270) + 'px'); }
-        else el.classList.add('top');
-      }
       function timer() {
         if (!el) return;
         const left = Math.max(0, endsAt - Date.now()), t = el.querySelector('.cr-h .t'), b = el.querySelector('.cr-tb i');
@@ -64,7 +52,6 @@
             <div class="cr-e">${emojis(d.emoji).map((x, i) => `<span style="animation-delay:${0.15 + i * 0.18}s">${esc(x)}</span>`).join('')}</div>
             <div class="cr-m">${esc(d.mask)}</div><div class="cr-tb"><i></i></div><div class="cr-f">Що це? Пиши відповідь у чат 💬</div></div>`;
           parent.appendChild(el);
-          if (d.mascot === false) { el.classList.add('top'); } else place();
           endsAt = d.endsAt; total = Math.max(1000, d.endsAt - (d.startedAt || Date.now()));
           timer(); clearInterval(tick); tick = setInterval(timer, 500);
           const m = d.mascot !== false && mas();

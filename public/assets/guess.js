@@ -2,16 +2,17 @@
 // + 🌻 ефекти з магазину насінинок: соняшниковий дощ і серця.
 (() => {
   const CSS = `
-  .gg { position: fixed; z-index: 39; top: 40px; left: 50%; transform: translateX(-50%); pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: ggIn .6s cubic-bezier(.2,1.3,.5,1) both; }
-  @keyframes ggIn { from { transform: translate(-50%, -130%); } }
-  .gg.out { animation: ggOut .5s ease-in forwards; } @keyframes ggOut { to { transform: translate(-50%, -130%); opacity: 0; } }
+  .gg { position: fixed; z-index: 39; top: 34px; right: 34px; zoom: .55; pointer-events: none; font-family: "Manrope", "Segoe UI", system-ui, sans-serif; color: #2b1d13; animation: ggIn .6s cubic-bezier(.2,1.3,.5,1) both; }
+  .cr ~ .gg { top: 320px; }
+  @keyframes ggIn { from { transform: translateX(130%); } }
+  .gg.out { animation: ggOut .5s ease-in forwards; } @keyframes ggOut { to { transform: translateX(130%); opacity: 0; } }
   .gg-b { width: 640px; padding: 12px 12px 12px; border-radius: 20px; background: #f4ecdb; box-shadow: 0 0 0 5px #c8172b, 0 0 0 9px #f4ecdb, 0 18px 46px rgba(0,0,0,.5);
     background-image: repeating-linear-gradient(0deg, rgba(110,80,40,.04) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(110,80,40,.035) 0 1px, transparent 1px 3px); }
   .gg-h { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; font-weight: 900; font-size: 17px; color: #a3121f; }
   .gg-h .t { margin-left: auto; color: #2b1d13; font-variant-numeric: tabular-nums; }
   .gg-p { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #1b140e; }
   .gg-p img { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; filter: blur(var(--bl, 36px)) saturate(1.2); transition: filter 1s linear; }
-  .gg-m { margin-top: 10px; text-align: center; font: 900 24px/1.25 "Manrope", monospace; letter-spacing: 2px; white-space: pre-wrap; min-height: 30px; }
+  .gg-m { margin-top: 10px; text-align: center; font: 900 30px/1.25 "Manrope", monospace; letter-spacing: 2px; white-space: pre-wrap; min-height: 30px; }
   .gg-m.new { animation: ggHint .6s ease; } @keyframes ggHint { 0% { color: #c8172b; transform: scale(1.2); } }
   .gg-tb { height: 6px; border-radius: 3px; background: rgba(110,72,30,.18); margin-top: 8px; overflow: hidden; }
   .gg-tb i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ffc531, #c8172b); transition: width 1s linear; }
