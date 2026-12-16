@@ -359,6 +359,7 @@
     if (canSet()) { $('dWipeAll').hidden = false; $('dWipeAll').onclick = () => api('/api/draw/clear', { json: { all: true } }).then(r => toast(`🧹 Стерто всі малюнки (${r.removed})`)).catch(e => toast(e.message, true)); }
     $('dFull').onclick = $('dbFull').onclick = () => toggleFull();
     $('dbSend').onclick = () => sendDraft();
+    $('dWatch').onclick = () => setTap(!$('screen').classList.contains('tap'));
     $('dBgOff').onclick = () => setDrawBg('');
     $('dShot').onclick = drawShot;
     $('dbShot').onclick = () => ($('drawBg').hidden ? drawShot() : setDrawBg(''));
@@ -397,6 +398,12 @@
     const src = want ? `https://player.twitch.tv/?channel=${encodeURIComponent(cfg.channel)}&parent=${encodeURIComponent(location.hostname)}&muted=true&autoplay=true&controls=false` : '';
     if (want && f.getAttribute('src') !== src) f.src = src;
     if (!want && f.getAttribute('src')) f.removeAttribute('src');
+    $('dWatch').hidden = !want; if (!want) setTap(false);
+  }
+  // ▶ телефон не запускає плеєр Twitch сам: на час пускаємо дотик крізь шар малювання в плеєр
+  function setTap(on) {
+    $('screen').classList.toggle('tap', on);
+    $('dWatch').textContent = tr(on ? '✏️ Назад до малювання' : '▶ Увімкнути трансляцію');
   }
   function dHint() {
     const h = $('dHint');

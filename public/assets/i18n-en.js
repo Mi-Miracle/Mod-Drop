@@ -2404,4 +2404,5 @@ window.MD_EN = {"Підключаюсь до чату Twitch…":"Connecting to 
 "🌾 змінив поле стріму":"🌾 changed the stream field",
 "📣 опублікував анонс у Telegram":"📣 posted a Telegram announcement",
 "🔑 модератор":"🔑 moderator"
+,"▶ Увімкнути трансляцію":"▶ Start the stream","✏️ Назад до малювання":"✏️ Back to drawing"
 };

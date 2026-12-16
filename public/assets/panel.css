@@ -669,6 +669,11 @@
   .screen.drawing { background: #0c0b12; }
   .screen.drawing .lbl-live { pointer-events: none; }
   .screen.drawing .lbl-live::before { content: "✏️"; color: inherit; }
+  .dwatch { position: absolute; z-index: 5; left: 8px; bottom: 40px; font: 700 12px "Manrope", "Segoe UI", system-ui, sans-serif; padding: 8px 12px; border-radius: 99px; border: 1px solid rgba(255,255,255,.18); background: rgba(10,8,16,.8); color: #fff; cursor: pointer; }
+  .screen.tap #drawSurf { pointer-events: none; }
+  .screen.tap #twPlayer { pointer-events: auto; z-index: 4; }
+  .screen.tap .dhint { display: none; }
+  .screen.tap .dwatch { background: var(--sun); color: #231700; border-color: transparent; }
   .dbar { position: absolute; z-index: 5; right: 8px; top: 8px; display: flex; gap: 6px; }
   .dbar button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(10,8,16,.72); color: #fff; font-size: 15px; cursor: pointer; display: grid; place-items: center; }
   .dbar button.on { background: var(--sun); color: #231700; border-color: transparent; }
