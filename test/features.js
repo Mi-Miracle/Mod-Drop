@@ -8,7 +8,7 @@ const PORT = +process.env.TEST_PORT || 3395, BASE = `http://localhost:${PORT}`, 
 let bad = 0, srv = null;
 const fail = m => { bad++; console.log('❌ ' + m); }, ok = m => console.log('✅ ' + m);
 const check = (c, m, x = '') => (c ? ok(m) : fail(m + (x ? ' — ' + x : '')));
-const ALLSEC = ['main', 'voice', 'scene', 'tg', 'duels', 'bot', 'log', 'look', 'predict', 'srOwn', 'fans', 'keys', 'diag'];
+const ALLSEC = ['main', 'voice', 'ai', 'scene', 'tg', 'duels', 'bot', 'log', 'look', 'predict', 'srOwn', 'fans', 'keys', 'diag'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const has = b => { try { execFileSync(b, ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } };
 
@@ -836,11 +836,14 @@ function live(url, headers = {}) {
   // ═════ 🤖 ШІ-Сонях ═════
   {
     const http = require('http'); const asked = [];
-    const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => { try { asked.push(JSON.parse(b)); } catch {} res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ choices: [{ message: { content: 'Йоу, я Сонях 🌻' } }] })); }); });
+    const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => { try { asked.push(JSON.parse(b)); } catch {} res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(req.url.endsWith('/models') ? { data: [{ id: 'fake' }, { id: 'fake-2' }] } : { choices: [{ message: { content: 'Йоу, я Сонях 🌻' } }] })); }); });
     await new Promise(r => fake.listen(PORT + 2000, r));
     let r = await (await st.post('/api/ai/settings', { on: true, cd: 5, perMin: 10, brain: { provider: 'custom', base: `http://localhost:${PORT + 2000}/v1`, model: 'fake', key: 'sk-secret-1234' } })).json();
     check(r.ok && r.ai.ready && r.ai.brain.hasKey && !JSON.stringify(r.ai).includes('sk-secret'), 'ШІ: збережено, ключ не віддається назад');
-    check((await mod.get('/api/ai')).status === 403, 'ШІ: звичайний модер не бачить налаштувань');
+    { const m = await (await mod.get('/api/ai')).json(); check(m.ready && m.brain.hasKey && !m.canKeys && !JSON.stringify(m).includes('sk-secret') && !('keyTail' in m.brain), 'ШІ: модер бачить налаштування, але не ключ'); }
+    await mod.post('/api/ai/settings', { brain: { key: 'sk-hack' }, humor: 1, modsAct: false });
+    { const m = await (await st.get('/api/ai')).json(); check(m.brain.keyTail === '…1234' && m.humor === 1 && m.modsAct === true, 'ШІ: модер міняє характер, але не ключ і не дозволи'); }
+    check((await (await st.post('/api/ai/models', { which: 'brain' })).json()).models.join() === 'fake,fake-2', 'ШІ: список моделей із сервісу');
     const a = await (await st.post('/api/ai/ask', { text: 'привіт' })).json();
     check(a.ok && a.reply === 'Йоу, я Сонях 🌻' && asked.length === 1 && Array.isArray(asked[0].tools), 'ШІ: стрімер питає з панелі — є відповідь і дії');
     check(asked[0].messages[0].content.includes('ТІЛЬКИ українською'), 'ШІ: промпт вимагає українську');
@@ -850,6 +853,17 @@ function live(url, headers = {}) {
     check(asked.length === 2, 'ШІ: кулдаун глядача');
     const v = await (await st.post('/api/voice/try', { text: 'Сонях, розкажи анекдот' })).json();
     check(v.ok && v.ai && asked.length === 3, 'ШІ: «Сонях, …» голосом іде до ШІ');
+    say('viewer4', 'Сонях, яка столиця Японії?'); await sleep(1500);
+    check(asked.length === 4 && asked[3].messages.some(m => m.content.includes('яка столиця Японії')), 'ШІ: «Сонях, …» у чаті без ! — відповідає');
+    say('viewer5', 'гарний соняшник на оверлеї'); say('viewer6', 'мені подобається сонях'); await sleep(1000);
+    check(asked.length === 4, 'ШІ: «соняшник» і просто згадка без питання — не реагує');
+    say('viewer7', 'а ти шо думаєш, сонях?'); await sleep(1500);
+    check(asked.length === 5, 'ШІ: питання з «сонях» посеред фрази — відповідає');
+    check(asked[4].messages[0].content.includes('легкої лайки') && asked[4].messages[0].content.includes('Правила Twitch'), 'ШІ: характер — лайка й правила Twitch у промпті');
+    { const mt = await (await mod.get('/api/ai')).json(); check(mt.tools.includes('make_clip') && mt.tools.includes('twitch_poll'), 'ШІ: модер із правами отримує дії'); }
+    await st.post('/api/ai/settings', { modsAct: false });
+    const mq = await (await mod.post('/api/ai/ask', { text: 'зроби кліп' })).json();
+    check(mq.ok && asked.length === 6 && asked[5].tools.map(t => t.function.name).join() === 'read_chat', 'ШІ: модер без дозволу на дії — лише читає чат');
     await st.post('/api/ai/settings', { on: false });
     fake.close();
   }

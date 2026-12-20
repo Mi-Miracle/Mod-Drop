@@ -44,6 +44,22 @@ const msg = m => res(200, { choices: [{ message: m }] });
   const t7 = await ai7.uaTest(T, 's', 4);
   check(t7.results.length === 4 && t7.results[0].ru === true && t7.score === 75, 'тест української рахує бал');
 
+  // 🛡 заборонені на Twitch слова
+  const { compileBanned, badOf, maskBanned } = require('../lib/ai');
+  const B = compileBanned(require('../lib/ai-twitch-safe.json'), 'ананас');
+  check(badOf('ти підор', B) === 'ban' && badOf('іди нахуй', B) === 'ban' && badOf('вбий себе', B) === 'ban', 'ловить образи, важкий мат і заклики');
+  check(!badOf('капець, бля, знову респ 😂', B) && !badOf('членство в клубі', B), 'легка лайка й звичайні слова проходять');
+  check(badOf('люблю ананаси', B) === 'ban', 'свої заборонені слова');
+  check(!badOf('сука', compileBanned(require('../lib/ai-twitch-safe.json'), '', ['heavy'])), 'лайка «більше» вимикає групу важкого мату');
+  check(maskBanned('ну ти підор', B) === 'ну ти п***', 'замазує зірочками');
+  let z = 0;
+  const ai8 = new AI({ fetchImpl: async () => { z++; return msg({ content: z === 1 ? 'Ти підор 😂' : 'Ти легенда 😂' }); } });
+  const r8 = await ai8.ask({ brain: T, system: 's', text: 'хто я?', banned: B });
+  check(r8.reply === 'Ти легенда 😂' && ai8.stats.banBlocked === 1, 'переписує відповідь із забороненим словом');
+  const ai9 = new AI({ fetchImpl: async () => msg({ content: 'Ти підор 😂' }) });
+  const r9 = await ai9.ask({ brain: T, system: 's', text: 'хто я?', banned: B });
+  check(r9.reply === 'Ти п*** 😂', 'вперто заборонене — замазує');
+
   console.log(bad ? `\n❌ ШІ: ${bad} помилок` : '\n✅ ШІ-Сонях: усе гаразд');
   process.exit(bad ? 1 : 0);
 })();

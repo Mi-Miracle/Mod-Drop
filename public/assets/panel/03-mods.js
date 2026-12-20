@@ -97,7 +97,7 @@
     $('enabled').onchange = e => api('/api/toggle', { json: { enabled: e.target.checked } }).catch(er => toast(er.message, true));
     $('clearHist').onclick = () => api('/api/history/clear', { method: 'POST' }).catch(er => toast(er.message, true));
     if (full) {
-      for (const f of [initMods, initZones, initLook, initAlerts, initScene, initInboxCfg, initTg, initCoopCfg, initDiag, initMono, initDiscord, initDnt, initAppBox, initVoiceHelper, initFf, initMyKeys]) { try { f(); } catch (e) { console.warn(e); } }
+      for (const f of [initMods, initZones, initLook, initAlerts, initScene, initInboxCfg, initTg, initCoopCfg, initDiag, initMono, initDiscord, initDnt, initAppBox, initVoiceHelper, initAi, initFf, initMyKeys]) { try { f(); } catch (e) { console.warn(e); } }
       setGroup(group, false);
     } else if (me.sections) applySections(me.sections);
   }
@@ -217,6 +217,7 @@
     if (sec.includes('fans')) { try { initInboxCfg(); } catch (e) { console.warn(e); } }
     if (sec.includes('keys')) { try { initMyKeys(); } catch (e) { console.warn(e); } }
     if (sec.includes('diag')) { try { initDiag(); } catch (e) { console.warn(e); } }
+    if (sec.includes('ai')) { try { initAi(); } catch (e) { console.warn(e); } }
     setGroup(group, false);
   }
   // модер: ховаємо кнопки того, що стрімер йому вимкнув (сервер однаково не дасть)

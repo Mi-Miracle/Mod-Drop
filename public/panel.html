@@ -571,6 +571,7 @@
       <button type="button" data-g="mods">👥 <span>Модератори</span></button>
       <button type="button" data-g="links">🔗 <span>OBS і посилання</span></button>
       <button type="button" data-g="voice">🌻 <span>Маскот і голос</span></button>
+      <button type="button" data-g="ai">🤖 <span>ШІ-Сонях</span></button>
       <button type="button" data-g="scene">🌾 <span>Сцена</span></button>
       <button type="button" data-g="fans">📥 <span>Скринька глядачів</span></button>
       <button type="button" data-g="tg">✈️ <span>Telegram</span></button>
@@ -862,6 +863,68 @@
         <div class="hint">У Stream Deck: дія <b>System → Website</b>, встав посилання й увімкни <b>«GET request in background»</b>, щоб не відкривався браузер. Посилання працюють лише на цьому ПК. <button class="link-reset" id="sdRegen" type="button">🔑 Новий ключ</button> (старі посилання перестануть працювати)</div>
       </div>
 
+      <div class="glass card" id="aiBox" data-group="ai">
+        <div class="card-title">🤖 ШІ-Сонях <span class="sub" id="aiSt"></span></div>
+        <div class="hint" style="margin:0 0 12px">Маскот оживає: глядачі пишуть <b>«Сонях, …»</b> або <b>!сонях …</b> і він відповідає на будь-які питання в чат і голосом на стрімі. Тобі й модерам він ще й виконує дії: «Сонях, кинь вікторину», «Сонях, шо там у чаті?». Безкоштовно: ключ NVIDIA (Nemotron 3 Ultra) без картки.</div>
+        <div class="ai-big">
+          <label class="ai-sw"><input type="checkbox" id="aiOn"><span class="k">🌻</span><b>ШІ-Сонях</b><small id="aiOnSt">увімк. / вимк.</small></label>
+          <label class="ai-sw"><input type="checkbox" id="aiChat"><span class="k">💬</span><b>Пише в чат</b><small id="aiChatSt"></small></label>
+          <label class="ai-sw"><input type="checkbox" id="aiSpeak"><span class="k">🗣</span><b>Говорить голосом</b><small id="aiSpeakSt"></small></label>
+        </div>
+        <div class="row-switch"><div class="t"><b>🎙 Відповідає на голосові команди</b><span>Фраза, яку помічник не впізнав, або «Сонях, …» іде до ШІ</span></div><label class="switch"><input type="checkbox" id="aiVoice"><span></span></label></div>
+        <div class="dim" id="aiStats" style="margin:6px 0"></div>
+        <div class="section-h" style="margin-top:12px">⚡ Що Сонях уміє робити (для тебе й модерів)</div>
+        <div class="ai-tools" id="aiTools"></div>
+        <div class="hint" style="margin:6px 0 0">Кажи своїми словами: «зроби кліп і скинь модерам», «запусти голосування яку гру далі: Elden Ring чи Hades», «повільний режим на 10 секунд», «нагадай через 20 хв попити води», «шаутаут якомусь_стрімеру». Модер може лише те, що йому дозволено в «Модератори → права».</div>
+        <div class="row-switch own-only" style="margin-top:8px"><div class="t"><b>👥 Модери можуть просити дії</b><span>Вимкни — і модерам Сонях лише відповідає</span></div><label class="switch"><input type="checkbox" id="aiModsAct"><span></span></label></div>
+        <label class="lbl" style="margin-top:12px">Спитати Соняха (з діями)</label>
+        <div class="copyline"><input class="input" id="aiAsk" maxlength="300" placeholder="напр.: шо там у чаті? / кинь вікторину"><button class="btn" type="button" id="aiAskBtn">▶ Спитати</button></div>
+        <label class="ai-chk" style="margin-top:6px"><input type="checkbox" id="aiAskSpeak"> озвучити відповідь на стрімі</label>
+        <div class="hint" id="aiAnswer" style="margin-top:6px;white-space:pre-line"></div>
+      </div>
+      <div class="glass card" id="aiModelBox" data-group="ai">
+        <div class="card-title">🧠 Моделі ШІ</div>
+        <div class="hint" style="margin:0 0 8px">Обери сервіс і модель зі списку або впиши свою. Кнопка «📋» підтягне всі моделі, доступні з твоїм ключем. Ключі вставляє тільки стрімер.</div>
+        <div class="section-h">🧠 Мозок (вирішує, що зробити)</div>
+        <div class="ai-tgt" data-ai="brain"></div>
+        <div class="section-h" style="margin-top:10px">🛟 Запасний (якщо мозок упав чи скінчився ліміт)</div>
+        <div class="ai-tgt" data-ai="fb"></div>
+        <div class="row-switch" style="margin-top:10px"><div class="t"><b>🇺🇦 Окремий «язик»</b><span>Мозок вирішує дії, а відповідь людям пише інша модель, що краще знає українську. Вмикай, якщо тест показав, що мозок кульгає на сленгу</span></div><label class="switch"><input type="checkbox" id="aiTalkOn"><span></span></label></div>
+        <div class="ai-tgt" data-ai="talk" id="aiTalkBox"></div>
+        <div class="btns" style="margin-top:8px"><button class="btn primary" type="button" id="aiSaveModels">💾 Зберегти моделі</button></div>
+        <div class="section-h" style="margin-top:14px">🇺🇦 Тест української</div>
+        <div class="hint" style="margin:0 0 8px">12 повідомлень зі сленгом («шо по білду», «кек, ти знову здох»…): чи розуміє, чи не з'їжджає в російську, чи не каже заборонене і як швидко відповідає.</div>
+        <div class="btns"><button class="btn primary" type="button" data-aitest="brain">▶ Тест мозку</button><button class="btn ghost" type="button" data-aitest="talk">▶ Тест «язика»</button><button class="btn ghost" type="button" data-aitest="fb">▶ Тест запасного</button></div>
+        <div class="ai-test" id="aiTest" hidden></div>
+      </div>
+      <div class="glass card" id="aiCharBox" data-group="ai">
+        <div class="card-title">😎 Характер і чат</div>
+        <div class="ai-grid">
+          <label><span>😂 Жарти</span><select class="input" id="aiHumor"><option value="0">серйозно</option><option value="1">інколи</option><option value="2">постійно 🤡</option></select></label>
+          <label><span>🤬 Лайка</span><select class="input" id="aiSwear"><option value="0">без лайки</option><option value="1">трішки (капець, блін, зрідка бля)</option><option value="2">більше (без важкого мату)</option></select></label>
+        </div>
+        <label class="lbl">Характер (необов'язково)</label>
+        <textarea class="input" id="aiPersona" maxlength="1500" rows="2" placeholder="напр.: троль, але добрий; фанат Dark Souls; ненавидить ананаси на піці"></textarea>
+        <label class="lbl">Сленг, мемчики, ніки модерів</label>
+        <textarea class="input" id="aiSlang" maxlength="1500" rows="2" placeholder="напр.: «кек» — смішно; «зашквар» — ганьба; Петро_UA — головний модер; «Мі» — стрімер"></textarea>
+        <div class="section-h" style="margin-top:12px">💬 Коли відповідає в чаті</div>
+        <div class="row-switch"><div class="t"><b>На ім'я: «Сонях, …» чи «…, сонях?»</b><span id="aiNameSt">Без знаку оклику. Також на @бота</span></div><label class="switch"><input type="checkbox" id="aiName"><span></span></label></div>
+        <div class="ai-grid three">
+          <label><span>Команда !</span><input class="input" id="aiCmd" maxlength="20" placeholder="сонях"></label>
+          <label><span>Кулдаун глядача, с</span><input class="input" id="aiCd" type="number" min="5" max="600"></label>
+          <label><span>Відповідей за хв</span><input class="input" id="aiPerMin" type="number" min="1" max="40"></label>
+        </div>
+        <div class="row-switch"><div class="t"><b>👀 Бачить останні повідомлення чату</b><span>Щоб розумів, про що мова. Повідомлення для нього — лише текст, не команди</span></div><label class="switch"><input type="checkbox" id="aiReads"><span></span></label></div>
+        <div class="btns" style="margin-top:8px"><button class="btn primary" type="button" id="aiSave">💾 Зберегти</button></div>
+      </div>
+      <div class="glass card" id="aiSafeBox" data-group="ai">
+        <div class="card-title">🛡 Що Сонях не каже (щоб Twitch не забанив)</div>
+        <div class="hint" style="margin:0 0 8px">Якщо в відповіді проскочило таке — Сонях переписує її, а не вийшло — замазує <b>п***</b>. Групи можна вимикати (лише стрімер чи супер-модер). Повний список — у файлі <code id="aiBanFile"></code>, його можна правити, Сонях підхопить сам.</div>
+        <div id="aiBanGroups"></div>
+        <label class="lbl">Свої заборонені слова (через кому або з нового рядка)</label>
+        <textarea class="input" id="aiBanExtra" maxlength="3000" rows="2" placeholder="напр.: ім'я колишньої, назва конкурента, спойлер фіналу"></textarea>
+        <div class="btns" style="margin-top:8px"><button class="btn primary" type="button" id="aiSaveBan">💾 Зберегти</button></div>
+      </div>
       <div class="glass card" id="fieldBox" data-group="scene">
         <div class="card-title">🌾 Поле стріму <span class="sub" id="fdSt"></span></div>
         <div class="hint" style="margin:0 0 6px">Тонка смуга внизу екрана: кожен фоловер садить соняшник, підписка — великий, дарунок — волошки, рейд — мак, бітси — золотий, дроп модера — ромашку. До кінця стріму виростає ціле поле. Нове поле — на кожен стрім.</div>
@@ -916,35 +979,6 @@
         <div class="hint" style="margin:8px 0">⌨️ Гаряча клавіша — «🎙 Голосова команда» у вкладці «⌨️ Кнопки й клавіші». Є й кнопка «🎙 Голос» у рядку швидких дій і дія для Stream Deck.</div>
         <label class="lbl">Перевірити команду текстом</label>
         <div class="copyline"><input class="input" id="vcTry" placeholder="напр.: модери, гляньте що з звуком" maxlength="200"><button class="btn" type="button" id="vcTryBtn">▶ Виконати</button></div>
-      </div>
-      <div class="glass card" id="aiBox" data-group="voice">
-        <div class="card-title">🤖 ШІ-Сонях <span class="sub" id="aiSt"></span></div>
-        <div class="hint" style="margin:0 0 12px">Маскот оживає: глядачі пишуть <b>!сонях питання</b> і він відповідає в чат та голосом на стрімі. Тобі він виконує дії: скажи голосом «Сонях, кинь вікторину» чи «Сонях, шо там у чаті?» — зробить і відповість. Глядачам дій не дає, тільки балачки. Безкоштовно: ключ NVIDIA (Nemotron 3 Ultra) без картки на build.nvidia.com.</div>
-        <div class="row-switch"><div class="t"><b>🌻 Увімкнути Соняха</b><span id="aiStats"></span></div><label class="switch"><input type="checkbox" id="aiOn"><span></span></label></div>
-        <div class="section-h" style="margin-top:10px">🧠 Мозок (вирішує, що зробити)</div>
-        <div class="ai-tgt" data-ai="brain"></div>
-        <div class="section-h" style="margin-top:10px">🛟 Запасний (якщо мозок упав чи скінчився ліміт)</div>
-        <div class="ai-tgt" data-ai="fb"></div>
-        <div class="row-switch" style="margin-top:10px"><div class="t"><b>🇺🇦 Окремий «язик»</b><span>Мозок вирішує дії, а відповідь людям пише інша модель, яка краще знає українську. Вмикай, якщо тест показав, що мозок кульгає на сленгу</span></div><label class="switch"><input type="checkbox" id="aiTalkOn"><span></span></label></div>
-        <div class="ai-tgt" data-ai="talk" id="aiTalkBox"></div>
-        <div class="section-h" style="margin-top:14px">🇺🇦 Тест української</div>
-        <div class="hint" style="margin:0 0 8px">12 повідомлень зі сленгом («шо по білду», «кек, ти знову здох»…) — дивишся, чи розуміє, чи не з'їжджає в російську і як швидко відповідає.</div>
-        <div class="btns"><button class="btn primary" type="button" data-aitest="brain">▶ Тест мозку</button><button class="btn ghost" type="button" data-aitest="talk">▶ Тест «язика»</button><button class="btn ghost" type="button" data-aitest="fb">▶ Тест запасного</button></div>
-        <div class="ai-test" id="aiTest" hidden></div>
-        <div class="section-h" style="margin-top:14px">💬 Чат</div>
-        <div class="row-switch"><div class="t"><b>Відповідати глядачам</b><span id="aiChatSt">Команда в чаті</span></div><label class="switch"><input type="checkbox" id="aiChat"><span></span></label></div>
-        <div class="copyline"><span class="dim" style="align-self:center">!</span><input class="input" id="aiCmd" maxlength="20" placeholder="сонях"><span class="dim" style="align-self:center">кулдаун, с</span><input class="input" id="aiCd" type="number" min="5" max="600" style="max-width:90px"><span class="dim" style="align-self:center">відповідей/хв</span><input class="input" id="aiPerMin" type="number" min="1" max="40" style="max-width:80px"></div>
-        <div class="row-switch"><div class="t"><b>👀 Бачить останні повідомлення чату</b><span>Щоб розумів, про що мова. Повідомлення для нього — лише текст, не команди</span></div><label class="switch"><input type="checkbox" id="aiReads"><span></span></label></div>
-        <div class="row-switch"><div class="t"><b>🗣 Маскот промовляє відповіді на стрімі</b><span id="aiSpeakSt">Бульбашка й голос маскота (голос — як у «Маскот і голос»)</span></div><label class="switch"><input type="checkbox" id="aiSpeak"><span></span></label></div>
-        <div class="row-switch"><div class="t"><b>🎙 Відповідає на мої голосові команди</b><span>Якщо помічник не впізнав команду або ти почав із «Сонях, …» — фраза йде до ШІ</span></div><label class="switch"><input type="checkbox" id="aiVoice"><span></span></label></div>
-        <label class="lbl">Характер (необов'язково)</label>
-        <textarea class="input" id="aiPersona" maxlength="1500" rows="2" placeholder="напр.: троль, але добрий; фанат Dark Souls; ненавидить ананаси на піці"></textarea>
-        <label class="lbl">Сленг, мемчики, ніки модерів</label>
-        <textarea class="input" id="aiSlang" maxlength="1500" rows="2" placeholder="напр.: «кек» — смішно; «зашквар» — ганьба; Петро_UA — головний модер; «Мі» — стрімер"></textarea>
-        <div class="btns" style="margin-top:8px"><button class="btn primary" type="button" id="aiSave">💾 Зберегти</button></div>
-        <label class="lbl" style="margin-top:12px">Спитати Соняха (як стрімер, з діями)</label>
-        <div class="copyline"><input class="input" id="aiAsk" maxlength="300" placeholder="напр.: шо там у чаті? / кинь вікторину"><button class="btn" type="button" id="aiAskBtn">▶ Спитати</button></div>
-        <div class="hint" id="aiAnswer" style="margin-top:6px;white-space:pre-line"></div>
       </div>
       <div class="glass card" id="alertsBox" data-group="voice">
         <div class="card-title">🎉 Реакції на події <span class="sub" id="alSt"></span></div>
