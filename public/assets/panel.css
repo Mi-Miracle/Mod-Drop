@@ -986,6 +986,14 @@
 /* 🖥 офлайн-розпізнавання */
 .stt-box { padding: 10px 12px; border-radius: 14px; background: var(--glass2); margin: 6px 0; }
 .stt-st { font-size: 13px; margin-bottom: 8px; }
+.ai-tgt { display: grid; grid-template-columns: minmax(150px, 1fr) 2fr; gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--glass2); margin: 6px 0; }
+.ai-tgt .wide { grid-column: 1 / -1; }
+.ai-tgt .dim a { color: inherit; text-decoration: underline; }
+.ai-test { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--glass2); font-size: 13px; max-height: 340px; overflow: auto; }
+.ai-test .q { opacity: .7; margin-top: 6px; }
+.ai-test .a.bad { color: #e05a47; }
+.ai-test .sc { font-weight: 700; font-size: 15px; }
+@media (max-width: 640px) { .ai-tgt { grid-template-columns: 1fr; } }
 .stt-bar { height: 8px; border-radius: 6px; background: rgba(0,0,0,.12); overflow: hidden; margin-top: 8px; }
 .stt-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--sun), #ff9f1c); transition: width .5s; }
 

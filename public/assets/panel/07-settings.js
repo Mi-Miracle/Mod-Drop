@@ -325,6 +325,77 @@
     const inst = m => api('/api/stt/install', { json: { model: m } }).then(() => { toast(tr('⬇ Завантажую офлайн-розпізнавання…')); sttPoll(); }).catch(e => toast(e.message, true));
     $('sttFast').onclick = () => inst('fast'); $('sttAcc').onclick = () => inst('accurate');
   }
+  // ═════ 🤖 ШІ-Сонях ═════
+  let aiCfg = null;
+  function aiTgtDraw(w, T, canKeys, providers) {
+    const box = document.querySelector('.ai-tgt[data-ai="' + w + '"]'); if (!box) return;
+    const P = providers[T.provider] || {};
+    box.innerHTML = '';
+    const sel = document.createElement('select'); sel.className = 'input'; sel.dataset.k = 'provider';
+    for (const [k, p] of Object.entries(providers)) { const o = document.createElement('option'); o.value = k; o.textContent = p.name; sel.appendChild(o); }
+    sel.value = T.provider;
+    const model = document.createElement('input'); model.className = 'input'; model.dataset.k = 'model'; model.placeholder = P.model || tr('назва моделі'); model.value = T.model || ''; model.maxLength = 120;
+    const base = document.createElement('input'); base.className = 'input wide'; base.dataset.k = 'base'; base.placeholder = P.base || 'https://…/v1'; base.value = T.base || ''; base.hidden = T.provider !== 'custom' && !T.base;
+    const key = document.createElement('input'); key.className = 'input wide own-only'; key.dataset.k = 'key'; key.type = 'password'; key.autocomplete = 'off';
+    key.placeholder = T.hasKey ? '🔒 ' + tr('ключ збережено') + ' ' + (T.keyTail || '') + ' — ' + tr('встав новий, щоб замінити') : tr('API-ключ');
+    key.disabled = !canKeys; if (!canKeys) key.placeholder = T.hasKey ? '🔒 ' + tr('ключ є (змінює лише стрімер)') : tr('ключ додає стрімер');
+    const hint = document.createElement('div'); hint.className = 'dim wide';
+    const drawHint = () => { const p = providers[sel.value] || {}; hint.innerHTML = ''; if (p.keyUrl) { const a = document.createElement('a'); a.href = p.keyUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '🔑 ' + tr('Отримати безкоштовний ключ') + ' — ' + p.name; hint.appendChild(a); } model.placeholder = p.model || tr('назва моделі'); base.placeholder = p.base || 'https://…/v1'; base.hidden = sel.value !== 'custom' && !base.value; };
+    sel.onchange = drawHint; drawHint();
+    box.append(sel, model, base, key, hint);
+  }
+  function aiTgtRead(w) {
+    const box = document.querySelector('.ai-tgt[data-ai="' + w + '"]'); if (!box) return null;
+    const o = {}; for (const el of box.querySelectorAll('[data-k]')) { if (el.dataset.k === 'key') { if (el.value.trim()) o.key = el.value.trim(); } else o[el.dataset.k] = el.value.trim(); }
+    return o;
+  }
+  function aiDraw(A) {
+    aiCfg = A;
+    $('aiOn').checked = A.on; $('aiTalkOn').checked = A.talkOn; $('aiTalkBox').hidden = !A.talkOn;
+    $('aiChat').checked = A.chat; $('aiCmd').value = A.cmd; $('aiCd').value = A.cd; $('aiPerMin').value = A.perMin;
+    $('aiReads').checked = A.reads; $('aiSpeak').checked = A.speak; $('aiVoice').checked = A.voice;
+    $('aiPersona').value = A.persona; $('aiSlang').value = A.slang;
+    for (const w of ['brain', 'fb', 'talk']) aiTgtDraw(w, A[w], A.canKeys, A.providers);
+    $('aiSt').textContent = A.ready ? '🟢 ' + tr('працює') : A.on ? '🟡 ' + tr('потрібен ключ мозку') : '⚪ ' + tr('вимкнено');
+    const S = A.stats || {};
+    $('aiStats').textContent = S.calls ? `${tr('Запитів')}: ${S.calls} · ${tr('помилок')}: ${S.errors} · ${tr('відсіяно русні')}: ${S.ruBlocked}${S.lastMs ? ' · ' + (S.lastMs / 1000).toFixed(1) + ' с' : ''}${S.lastError ? ' · ⚠️ ' + S.lastError : ''}` : tr('Ще не питали');
+    $('aiChatSt').textContent = A.canChat ? tr('Глядач пише') + ' !' + A.cmd + ' ' + tr('питання') : '⚠️ ' + tr('Щоб відповідати в чат, дай доступ до чату (вкладка «Стрім і чат») або підключи акаунт бота');
+    $('aiSpeakSt').textContent = A.mascotOn ? tr('Бульбашка й голос маскота (голос — як у «Маскот і голос»)') : '⚠️ ' + tr('Маскот вимкнений — увімкни його вище, щоб Сонях говорив на стрімі');
+  }
+  function initAi() {
+    if (!$('aiBox')) return;
+    if (!(me && (me.role === 'broadcaster' || me.realSuper))) { $('aiBox').hidden = true; return; }
+    api('/api/ai').then(aiDraw).catch(() => { $('aiBox').hidden = true; });
+    const save = b => api('/api/ai/settings', { json: b }).then(r => { aiDraw(r.ai); toast(tr('Збережено')); }).catch(e => toast(e.message, true));
+    for (const [id, k] of [['aiOn', 'on'], ['aiChat', 'chat'], ['aiReads', 'reads'], ['aiSpeak', 'speak'], ['aiVoice', 'voice']]) $(id).onchange = e => save({ [k]: e.target.checked });
+    $('aiTalkOn').onchange = e => { $('aiTalkBox').hidden = !e.target.checked; save({ talkOn: e.target.checked }); };
+    $('aiSave').onclick = () => save({ cmd: $('aiCmd').value, cd: +$('aiCd').value, perMin: +$('aiPerMin').value, persona: $('aiPersona').value, slang: $('aiSlang').value, brain: aiTgtRead('brain'), fb: aiTgtRead('fb'), talk: aiTgtRead('talk') });
+    for (const b of document.querySelectorAll('[data-aitest]')) b.onclick = async () => {
+      const box = $('aiTest'); box.hidden = false; box.textContent = '⏳ ' + tr('Ганяю 12 повідомлень… це до хвилини');
+      document.querySelectorAll('[data-aitest]').forEach(x => x.disabled = true);
+      try {
+        const r = await api('/api/ai/test', { json: { which: b.dataset.aitest } });
+        box.innerHTML = '';
+        const sc = document.createElement('div'); sc.className = 'sc';
+        sc.textContent = `${r.score >= 85 ? '🟢' : r.score >= 60 ? '🟡' : '🔴'} ${r.model}: ${r.score}% ${tr('норм відповідей')} · ${tr('в середньому')} ${(r.avgMs / 1000).toFixed(1)} ${tr('с')}` + (r.score < 85 ? ' — ' + tr('спробуй окремий «язик»') : '');
+        box.appendChild(sc);
+        for (const x of r.results) {
+          const q = document.createElement('div'); q.className = 'q'; q.textContent = '💬 ' + x.q;
+          const a = document.createElement('div'); a.className = 'a' + (x.error || x.ru ? ' bad' : ''); a.textContent = x.error ? '⚠️ ' + x.error : (x.ru ? '🚫 ' + tr('російське') + ': ' : '🌻 ') + x.a;
+          box.append(q, a);
+        }
+      } catch (e) { box.textContent = '⚠️ ' + e.message; }
+      document.querySelectorAll('[data-aitest]').forEach(x => x.disabled = false);
+    };
+    const ask = async () => {
+      const t = $('aiAsk').value.trim(); if (!t) return;
+      $('aiAskBtn').disabled = true; $('aiAnswer').textContent = '⏳ ' + tr('Сонях думає…');
+      try { const r = await api('/api/ai/ask', { json: { text: t } }); $('aiAnswer').textContent = (r.done.length ? '⚡ ' + r.done.join(' · ') + '\n' : '') + '🌻 ' + (r.reply || '…'); api('/api/ai').then(aiDraw).catch(() => {}); }
+      catch (e) { $('aiAnswer').textContent = '⚠️ ' + e.message; }
+      $('aiAskBtn').disabled = false;
+    };
+    $('aiAskBtn').onclick = ask; $('aiAsk').onkeydown = e => { if (e.key === 'Enter') ask(); };
+  }
   // хід встановлення whisper: опитуємо, поки йде
   let sttT = 0;
   function sttPoll() {

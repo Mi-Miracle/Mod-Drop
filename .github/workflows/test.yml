@@ -20,6 +20,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Синтаксис і однакові назви
         run: node test/check.js
+      - name: 🤖 ШІ-Сонях (без мережі)
+        run: node test/ai.js
       - name: Браузер для тесту
         run: npm i --no-save --no-audit --no-fund playwright@1 && npx playwright install --with-deps chromium
       - name: Програма відкривається без помилок

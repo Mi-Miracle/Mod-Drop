@@ -1,0 +1,49 @@
+// 🧪 ШІ-Сонях без мережі: фейковий сервіс перевіряє виклик функцій, запасний сервіс, відсів російської, прибирання <think>
+const { AI, stripThink, isRu } = require('../lib/ai');
+let bad = 0; const check = (c, m) => { console.log((c ? '✅ ' : '❌ ') + m); if (!c) bad++; };
+const res = (status, body) => ({ ok: status < 400, status, json: async () => body });
+const msg = m => res(200, { choices: [{ message: m }] });
+
+(async () => {
+  check(stripThink('<think>хм</think>Привіт') === 'Привіт', 'прибирає <think>');
+  check(isRu('Привет, как дела?') && isRu('это ещё что'), 'бачить російську');
+  check(!isRu('Привіт, шо по білду?') && !isRu('кек, знову здох 😂'), 'не чіпає українську');
+
+  // виклик функції → результат → відповідь
+  let n = 0, ran = null;
+  const ai = new AI({ fetchImpl: async (url, o) => { n++; const b = JSON.parse(o.body); if (n === 1) { check(Array.isArray(b.tools) && b.tools[0].function.name === 'make_clip', 'передає функції'); return msg({ content: '', tool_calls: [{ id: 'c1', function: { name: 'make_clip', arguments: '{}' } }] }); } check(b.messages.some(m => m.role === 'tool'), 'повертає результат функції'); return msg({ content: 'Кліп готовий, легенда 🌻' }); } });
+  const T = AI.target({ provider: 'nvidia', key: 'k' });
+  check(T && T.base === 'https://integrate.api.nvidia.com/v1' && T.model.includes('nemotron'), 'пресет NVIDIA');
+  const r = await ai.ask({ brain: T, system: 's', text: 'зроби кліп', tools: [{ name: 'make_clip', description: 'кліп', run: async () => { ran = true; return '✂️ кліп'; } }] });
+  check(ran && r.reply === 'Кліп готовий, легенда 🌻' && r.done[0] === '✂️ кліп', 'виконує дію й відповідає');
+
+  // запасний сервіс, коли головний дав 429
+  const ai2 = new AI({ fetchImpl: async url => url.includes('nvidia') ? res(429, { error: { message: 'rate' } }) : msg({ content: 'Я з запасного' }) });
+  const r2 = await ai2.ask({ brain: T, fallback: AI.target({ provider: 'groq', key: 'g' }), system: 's', text: 'привіт' });
+  check(r2.reply === 'Я з запасного' && ai2.stats.errors === 1, 'перемикається на запасний');
+
+  // російська → повтор → якщо знову російська, мовчить
+  let k = 0;
+  const ai3 = new AI({ fetchImpl: async () => { k++; return msg({ content: k === 1 ? 'Привет, это я' : 'Привіт, це я 🌻' }); } });
+  const r3 = await ai3.ask({ brain: T, system: 's', text: 'хто ти?' });
+  check(r3.reply === 'Привіт, це я 🌻' && ai3.stats.ruBlocked >= 1, 'переробляє російську відповідь');
+  const ai4 = new AI({ fetchImpl: async () => msg({ content: 'Что это такое' }) });
+  const r4 = await ai4.ask({ brain: T, system: 's', text: 'хто ти?' });
+  check(r4.reply === '', 'вперто російське — мовчить');
+
+  // «язик» переписує відповідь
+  const ai5 = new AI({ fetchImpl: async (url, o) => msg({ content: JSON.parse(o.body).model === 'talk' ? 'Йоу, чат 🌻' : 'Hello chat' }) });
+  const r5 = await ai5.ask({ brain: T, talker: { base: 'http://x', model: 'talk', key: 'x' }, system: 's', text: 'привітайся' });
+  check(r5.reply === 'Йоу, чат 🌻', '«язик» пише українською');
+
+  // ліміт на хвилину
+  const ai6 = new AI(); check(ai6.allow(2) && ai6.allow(2) && !ai6.allow(2), 'ліміт запитів на хвилину');
+
+  // тест української рахує бал
+  const ai7 = new AI({ fetchImpl: async (url, o) => msg({ content: JSON.parse(o.body).messages[1].content.includes('білд') ? 'Ну это сложно' : 'Норм питання 🌻' }) });
+  const t7 = await ai7.uaTest(T, 's', 4);
+  check(t7.results.length === 4 && t7.results[0].ru === true && t7.score === 75, 'тест української рахує бал');
+
+  console.log(bad ? `\n❌ ШІ: ${bad} помилок` : '\n✅ ШІ-Сонях: усе гаразд');
+  process.exit(bad ? 1 : 0);
+})();

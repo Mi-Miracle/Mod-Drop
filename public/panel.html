@@ -917,6 +917,35 @@
         <label class="lbl">Перевірити команду текстом</label>
         <div class="copyline"><input class="input" id="vcTry" placeholder="напр.: модери, гляньте що з звуком" maxlength="200"><button class="btn" type="button" id="vcTryBtn">▶ Виконати</button></div>
       </div>
+      <div class="glass card" id="aiBox" data-group="voice">
+        <div class="card-title">🤖 ШІ-Сонях <span class="sub" id="aiSt"></span></div>
+        <div class="hint" style="margin:0 0 12px">Маскот оживає: глядачі пишуть <b>!сонях питання</b> і він відповідає в чат та голосом на стрімі. Тобі він виконує дії: скажи голосом «Сонях, кинь вікторину» чи «Сонях, шо там у чаті?» — зробить і відповість. Глядачам дій не дає, тільки балачки. Безкоштовно: ключ NVIDIA (Nemotron 3 Ultra) без картки на build.nvidia.com.</div>
+        <div class="row-switch"><div class="t"><b>🌻 Увімкнути Соняха</b><span id="aiStats"></span></div><label class="switch"><input type="checkbox" id="aiOn"><span></span></label></div>
+        <div class="section-h" style="margin-top:10px">🧠 Мозок (вирішує, що зробити)</div>
+        <div class="ai-tgt" data-ai="brain"></div>
+        <div class="section-h" style="margin-top:10px">🛟 Запасний (якщо мозок упав чи скінчився ліміт)</div>
+        <div class="ai-tgt" data-ai="fb"></div>
+        <div class="row-switch" style="margin-top:10px"><div class="t"><b>🇺🇦 Окремий «язик»</b><span>Мозок вирішує дії, а відповідь людям пише інша модель, яка краще знає українську. Вмикай, якщо тест показав, що мозок кульгає на сленгу</span></div><label class="switch"><input type="checkbox" id="aiTalkOn"><span></span></label></div>
+        <div class="ai-tgt" data-ai="talk" id="aiTalkBox"></div>
+        <div class="section-h" style="margin-top:14px">🇺🇦 Тест української</div>
+        <div class="hint" style="margin:0 0 8px">12 повідомлень зі сленгом («шо по білду», «кек, ти знову здох»…) — дивишся, чи розуміє, чи не з'їжджає в російську і як швидко відповідає.</div>
+        <div class="btns"><button class="btn primary" type="button" data-aitest="brain">▶ Тест мозку</button><button class="btn ghost" type="button" data-aitest="talk">▶ Тест «язика»</button><button class="btn ghost" type="button" data-aitest="fb">▶ Тест запасного</button></div>
+        <div class="ai-test" id="aiTest" hidden></div>
+        <div class="section-h" style="margin-top:14px">💬 Чат</div>
+        <div class="row-switch"><div class="t"><b>Відповідати глядачам</b><span id="aiChatSt">Команда в чаті</span></div><label class="switch"><input type="checkbox" id="aiChat"><span></span></label></div>
+        <div class="copyline"><span class="dim" style="align-self:center">!</span><input class="input" id="aiCmd" maxlength="20" placeholder="сонях"><span class="dim" style="align-self:center">кулдаун, с</span><input class="input" id="aiCd" type="number" min="5" max="600" style="max-width:90px"><span class="dim" style="align-self:center">відповідей/хв</span><input class="input" id="aiPerMin" type="number" min="1" max="40" style="max-width:80px"></div>
+        <div class="row-switch"><div class="t"><b>👀 Бачить останні повідомлення чату</b><span>Щоб розумів, про що мова. Повідомлення для нього — лише текст, не команди</span></div><label class="switch"><input type="checkbox" id="aiReads"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🗣 Маскот промовляє відповіді на стрімі</b><span id="aiSpeakSt">Бульбашка й голос маскота (голос — як у «Маскот і голос»)</span></div><label class="switch"><input type="checkbox" id="aiSpeak"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🎙 Відповідає на мої голосові команди</b><span>Якщо помічник не впізнав команду або ти почав із «Сонях, …» — фраза йде до ШІ</span></div><label class="switch"><input type="checkbox" id="aiVoice"><span></span></label></div>
+        <label class="lbl">Характер (необов'язково)</label>
+        <textarea class="input" id="aiPersona" maxlength="1500" rows="2" placeholder="напр.: троль, але добрий; фанат Dark Souls; ненавидить ананаси на піці"></textarea>
+        <label class="lbl">Сленг, мемчики, ніки модерів</label>
+        <textarea class="input" id="aiSlang" maxlength="1500" rows="2" placeholder="напр.: «кек» — смішно; «зашквар» — ганьба; Петро_UA — головний модер; «Мі» — стрімер"></textarea>
+        <div class="btns" style="margin-top:8px"><button class="btn primary" type="button" id="aiSave">💾 Зберегти</button></div>
+        <label class="lbl" style="margin-top:12px">Спитати Соняха (як стрімер, з діями)</label>
+        <div class="copyline"><input class="input" id="aiAsk" maxlength="300" placeholder="напр.: шо там у чаті? / кинь вікторину"><button class="btn" type="button" id="aiAskBtn">▶ Спитати</button></div>
+        <div class="hint" id="aiAnswer" style="margin-top:6px;white-space:pre-line"></div>
+      </div>
       <div class="glass card" id="alertsBox" data-group="voice">
         <div class="card-title">🎉 Реакції на події <span class="sub" id="alSt"></span></div>
         <div class="hint" style="margin:0 0 8px">Фоловер — проростає соняшник; підписка — рушник з іменем і пелюстковий дощ; дарунок — скільки підписок, стільки соняшників; рейд — ціле поле, лелеки й промені; бітси — золоте насіння в кошик. Маскот радіє разом з тобою.</div>

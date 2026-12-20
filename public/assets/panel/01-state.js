@@ -67,7 +67,7 @@
       initLink();
       initMascotCfg();
       initInboxCfg();
-      initVoiceHelper();
+      initVoiceHelper(); initAi();
       initDuelCfg(); initWordsCfg(); initCrocCfg(); initGuessCfg(); initPetCfg(); initQuizCfg(); initGames2Cfg(); initBot();
       initCoopCfg();
       initRegenKey();

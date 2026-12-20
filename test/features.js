@@ -833,6 +833,27 @@ function live(url, headers = {}) {
     await st.post('/api/sr', { action: 'settings', enabled: false });
   }
 
+  // ═════ 🤖 ШІ-Сонях ═════
+  {
+    const http = require('http'); const asked = [];
+    const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => { try { asked.push(JSON.parse(b)); } catch {} res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ choices: [{ message: { content: 'Йоу, я Сонях 🌻' } }] })); }); });
+    await new Promise(r => fake.listen(PORT + 2000, r));
+    let r = await (await st.post('/api/ai/settings', { on: true, cd: 5, perMin: 10, brain: { provider: 'custom', base: `http://localhost:${PORT + 2000}/v1`, model: 'fake', key: 'sk-secret-1234' } })).json();
+    check(r.ok && r.ai.ready && r.ai.brain.hasKey && !JSON.stringify(r.ai).includes('sk-secret'), 'ШІ: збережено, ключ не віддається назад');
+    check((await mod.get('/api/ai')).status === 403, 'ШІ: звичайний модер не бачить налаштувань');
+    const a = await (await st.post('/api/ai/ask', { text: 'привіт' })).json();
+    check(a.ok && a.reply === 'Йоу, я Сонях 🌻' && asked.length === 1 && Array.isArray(asked[0].tools), 'ШІ: стрімер питає з панелі — є відповідь і дії');
+    check(asked[0].messages[0].content.includes('ТІЛЬКИ українською'), 'ШІ: промпт вимагає українську');
+    say('viewer3', '!сонях шо по білду?'); await sleep(1500);
+    check(asked.length === 2 && !asked[1].tools && asked[1].messages.some(m => m.content.includes('шо по білду')), 'ШІ: !сонях у чаті — питає без дій');
+    say('viewer3', '!сонях ще раз'); await sleep(800);
+    check(asked.length === 2, 'ШІ: кулдаун глядача');
+    const v = await (await st.post('/api/voice/try', { text: 'Сонях, розкажи анекдот' })).json();
+    check(v.ok && v.ai && asked.length === 3, 'ШІ: «Сонях, …» голосом іде до ШІ');
+    await st.post('/api/ai/settings', { on: false });
+    fake.close();
+  }
+
   // ═════ 🎞 стискання відео ═════
   if (has('ffmpeg') && has('ffprobe')) {
     const f = path.join(os.tmpdir(), 'md-hevc.mov');
