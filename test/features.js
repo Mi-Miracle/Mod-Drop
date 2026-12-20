@@ -836,7 +836,12 @@ function live(url, headers = {}) {
   // ═════ 🤖 ШІ-Сонях ═════
   {
     const http = require('http'); const asked = [];
-    const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => { try { asked.push(JSON.parse(b)); } catch {} res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(req.url.endsWith('/models') ? { data: [{ id: 'fake' }, { id: 'fake-2' }] } : { choices: [{ message: { content: 'Йоу, я Сонях 🌻' } }] })); }); });
+    const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => { try { asked.push(JSON.parse(b)); } catch {} res.setHeader('Content-Type', 'application/json'); let j = {}; try { j = JSON.parse(b); } catch {}
+      const last = (j.messages || [])[j.messages ? j.messages.length - 1 : 0] || {}, toolDone = (j.messages || []).some(m => m.role === 'tool');
+      const out = req.url.endsWith('/models') ? { data: [{ id: 'fake' }, { id: 'fake-2' }] }
+        : !toolDone && j.tools && String(last.content || '').includes('запам') ? { choices: [{ message: { content: '', tool_calls: [{ id: 't1', function: { name: 'remember', arguments: JSON.stringify({ note: 'фанат Hades' }) } }] } }] }
+        : { choices: [{ message: { content: 'Йоу, я Сонях 🌻' } }] };
+      res.end(JSON.stringify(out)); }); });
     await new Promise(r => fake.listen(PORT + 2000, r));
     let r = await (await st.post('/api/ai/settings', { on: true, cd: 5, perMin: 10, brain: { provider: 'custom', base: `http://localhost:${PORT + 2000}/v1`, model: 'fake', key: 'sk-secret-1234' } })).json();
     check(r.ok && r.ai.ready && r.ai.brain.hasKey && !JSON.stringify(r.ai).includes('sk-secret'), 'ШІ: збережено, ключ не віддається назад');
@@ -848,7 +853,7 @@ function live(url, headers = {}) {
     check(a.ok && a.reply === 'Йоу, я Сонях 🌻' && asked.length === 1 && Array.isArray(asked[0].tools), 'ШІ: стрімер питає з панелі — є відповідь і дії');
     check(asked[0].messages[0].content.includes('ТІЛЬКИ українською'), 'ШІ: промпт вимагає українську');
     say('viewer3', '!сонях шо по білду?'); await sleep(1500);
-    check(asked.length === 2 && !asked[1].tools && asked[1].messages.some(m => m.content.includes('шо по білду')), 'ШІ: !сонях у чаті — питає без дій');
+    check(asked.length === 2 && (asked[1].tools || []).every(t => ['remember', 'wiki'].includes(t.function.name)) && asked[1].messages.some(m => m.content.includes('шо по білду')), 'ШІ: !сонях у чаті — лише пам\'ять і Вікіпедія, жодних дій на стрімі');
     say('viewer3', '!сонях ще раз'); await sleep(800);
     check(asked.length === 2, 'ШІ: кулдаун глядача');
     const v = await (await st.post('/api/voice/try', { text: 'Сонях, розкажи анекдот' })).json();
@@ -864,6 +869,17 @@ function live(url, headers = {}) {
     await st.post('/api/ai/settings', { modsAct: false });
     const mq = await (await mod.post('/api/ai/ask', { text: 'зроби кліп' })).json();
     check(mq.ok && asked.length === 6 && asked[5].tools.map(t => t.function.name).join() === 'read_chat', 'ШІ: модер без дозволу на дії — лише читає чат');
+    await st.post('/api/ai/settings', { cd: 5 });
+    say('viewer8', '!сонях запам\'ятай, я фанат Hades'); await sleep(1800);
+    { const mm = await (await st.get('/api/ai/memory')).json(); const v8 = mm.list.find(x => x.login === 'viewer8'); check(v8 && v8.n === 1 && v8.notes.includes('фанат Hades'), 'ШІ: пам\'ятає глядача (нотатка через remember)'); }
+    say('viewer8', 'привіт усім'); await sleep(300);
+    const ex = await (await mod.post('/api/ai/explain', { login: 'viewer8' })).json();
+    check(ex.ok && ex.text.includes('Сонях') && asked[asked.length - 1].messages[1].content.includes('фанат Hades'), 'ШІ: «Поясни» для модера з пам\'яттю про глядача');
+    { const n0 = asked.length; const tv = await (await st.post('/api/ai/talk', {})).json(); check(tv.ok && tv.action === 'aitalk', 'ШІ: розмова голосом запускається');
+      const vr = await (await fetch(`${BASE}/voice/cmd?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'пауза', ai: true }) })).json();
+      check(vr.ok && vr.ai && asked.length === n0 + 1, 'ШІ: у розмові навіть «пауза» йде до Соняха, а не в команди'); }
+    { const n0 = asked.length; await st.post('/api/ai/settings', { evCd: 5, ev: { death: true } }); say('test_channel', '!смерть'); await sleep(200);
+      const a2 = await (await st.get('/api/ai')).json(); check(a2.ev.death === true && a2.brain.today >= 1, 'ШІ: лічильник квоти видно в налаштуваннях'); }
     await st.post('/api/ai/settings', { on: false });
     fake.close();
   }

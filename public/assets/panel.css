@@ -1007,6 +1007,19 @@
 .ai-grid .input { width: 100%; min-width: 0; }
 .ai-tgt .copyline .input { flex: 1; min-width: 0; }
 @media (max-width: 640px) { .ai-grid.three { grid-template-columns: 1fr 1fr; } }
+.tcc-ai { margin: 6px 0; padding: 8px 10px; border-radius: 12px; background: rgba(231, 180, 22, .12); font-size: 13px; line-height: 1.4; }
+.ai-evs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-bottom: 8px; }
+.ai-evs label { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.ai-mem { max-height: 240px; overflow: auto; margin-top: 6px; }
+.ai-mem .row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ai-mem .row b { white-space: nowrap; }
+.ai-mem .row .nt { flex: 1; opacity: .8; }
+.ai-mem .row button { background: none; border: 0; cursor: pointer; opacity: .6; }
+.ai-quota { display: grid; gap: 4px; margin: 4px 0 8px; font-size: 12px; }
+.ai-quota .bar { height: 6px; border-radius: 6px; background: var(--glass2); overflow: hidden; }
+.ai-quota .bar i { display: block; height: 100%; background: #e7b416; }
+.ai-quota .bar i.hot { background: #e05a47; }
+.ai-lim { display: flex; align-items: center; gap: 8px; font-size: 12px; flex-wrap: wrap; }
 .ai-chk { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .ai-ban { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; }
 @media (max-width: 640px) { .ai-big { grid-template-columns: 1fr; } }

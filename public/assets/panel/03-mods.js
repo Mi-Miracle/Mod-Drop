@@ -231,7 +231,7 @@
   function modAct(login, body) { return api('/api/mods/' + login, { json: body }).catch(er => toast(er.message, true)); }
 
   // ═════ спільне: колір модера, повідомлення після надсилання ═════
-  const CONTROL_TXT = { voice: '🎙 Слухаю…', replay: '⏪ Повтор зберігається…', request: '🙋 Модерів покликано', skip: '⏭ Прибрано з екрана', hide: '🙈 Сховано, черга на паузі', pause: '⏯ Пауза черги перемкнута', pauseon: '⏸ Черга на паузі', resume: '▶ Черга продовжується', clear: '🧹 Чергу очищено', toggle: '🔀 Прийом від модерів перемкнуто', on: '✅ Прийом увімкнено', off: '⛔ Прийом вимкнено', drawclear: '🧹 Малюнки стерто' };
+  const CONTROL_TXT = { voice: '🎙 Слухаю…', aitalk: '🌻 Сонях слухає…', replay: '⏪ Повтор зберігається…', request: '🙋 Модерів покликано', skip: '⏭ Прибрано з екрана', hide: '🙈 Сховано, черга на паузі', pause: '⏯ Пауза черги перемкнута', pauseon: '⏸ Черга на паузі', resume: '▶ Черга продовжується', clear: '🧹 Чергу очищено', toggle: '🔀 Прийом від модерів перемкнуто', on: '✅ Прийом увімкнено', off: '⛔ Прийом вимкнено', drawclear: '🧹 Малюнки стерто' };
   function whoEl(by) {
     const s = document.createElement('span');
     const dot = document.createElement('i'); dot.className = 'who-dot';

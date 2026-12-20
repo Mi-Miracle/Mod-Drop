@@ -149,6 +149,7 @@
   }
 
   // ── розпізнавання: один «рекордер» на все. Субтитри — безперервно; команда — наступна фраза після кнопки ──
+  let aiNext = false;   // 🌻 наступна фраза — одразу Соняху (розмова)
   let rec = null, running = false, wantSubs = false, cmdMode = false, cmdAt = 0, cmdT = 0, lastSend = 0, pendSub = null, restartT = 0;
   function make(continuous) {
     const r = new Rec(); r.lang = 'uk-UA'; r.interimResults = true; r.continuous = continuous; r.maxAlternatives = 1;
@@ -284,7 +285,7 @@
   function listen() {
     const w = useWhisper();
     if (w ? !conf.sttReady : !Rec) return;
-    if (cmdMode) { W.cmd = null; micOffIfIdle(); endCmd('Скасовано', false); return; }
+    if (cmdMode) { aiNext = false; W.cmd = null; micOffIfIdle(); endCmd('Скасовано', false); return; }
     if (wBusy) return;
     if (w) {
       cmdMode = true; cmdAt = Date.now(); $('heard').textContent = ''; $('res').textContent = ''; $('res').className = 'res';
@@ -300,7 +301,8 @@
   async function runCmd(text) {
     clearTimeout(cmdT); cmdMode = false; status('Виконую…'); updBtn();
     if (!wantSubs) { try { rec && rec.stop(); } catch {} }
-    const r = await post('/voice/cmd', { text });
+    const ai = aiNext; aiNext = false;
+    const r = await post('/voice/cmd', { text, ai });
     endCmd(r.ok ? r.did : r.error, !!r.ok, text);
   }
   function endCmd(msg, ok, q) {
@@ -334,7 +336,7 @@
     const es = MDLive('/voice/events?key=' + encodeURIComponent(KEY));
     es.onopen = () => $('live').classList.add('on');
     es.addEventListener('cfg', e => applyConf(JSON.parse(e.data)));
-    es.addEventListener('listen', () => listen());
+    es.addEventListener('listen', e => { let d = {}; try { d = JSON.parse(e.data || '{}'); } catch {} aiNext = d.ai === true; listen(); });
     es.onerror = () => { $('live').classList.remove('on'); es.close(); setTimeout(connect, 3000); };
   }
   engUi();

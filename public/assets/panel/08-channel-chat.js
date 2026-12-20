@@ -190,6 +190,7 @@
   function onTchat(d) {
     if (!TC.loaded) return;
     tcExtraEvent(d);
+    if (d.aitox) { const r = $('tcList').querySelector(`.tcm[data-id="${CSS.escape(d.aitox.id)}"]`); if (r && !r.querySelector('.tcm-aitox')) { r.classList.add('flag'); const b = document.createElement('span'); b.className = 'tcm-evade tcm-aitox'; b.textContent = '🕵️ ' + d.aitox.why; b.title = tr('ШІ-Сонях вважає це прихованою токсичністю — глянь сам'); const n = r.querySelector('.tcm-n'); if (n) n.after(b); tcFlagCount(); } }
     if (d.evade) { const r = $('tcList').querySelector(`.tcm[data-id="${CSS.escape(d.evade.id)}"]`); if (r && !r.querySelector('.tcm-evade')) { r.classList.add('flag'); const n = r.querySelector('.tcm-n'); if (n) n.after(tcEvadeBadge(d.evade.like)); } }
     if (d.clear) $$('#tcList .tcm').forEach(r => r.classList.add('del'));
     if (d.del) { const r = $('tcList').querySelector(`.tcm[data-id="${CSS.escape(d.del)}"]`); if (r) r.classList.add('del'); }
@@ -384,6 +385,16 @@
     B('⛔ ' + tr('Бан'), 'r', () => confirm(`${tr('Забанити')} @${u.login}?`) && tcAct('ban', null, { login: u.login, uid: u.id, reason }));
     B('✅ ' + tr('Розбан'), 'g', () => tcAct('unban', null, { login: u.login, uid: u.id }));
     B('📢', '', () => api('/api/tchat/shoutout', { json: { login: u.login } }).then(() => toast('📢 ' + tr('Шаут-аут для') + ' @' + u.login)).catch(e => toast(e.message, true))).title = tr('Шаут-аут');
+    if (last) {   // 🤖 Сонях пояснює модеру, що мав на увазі глядач (у чат нічого не йде)
+      const exp = document.createElement('div'); exp.className = 'tcc-ai'; exp.hidden = true;
+      const eb = B('🤖 ' + tr('Поясни'), '', async () => {
+        eb.disabled = true; exp.hidden = false; exp.textContent = '⏳ ' + tr('Сонях думає…');
+        try { exp.textContent = '🌻 ' + (await api('/api/ai/explain', { json: { login: u.login } })).text; } catch (e) { exp.textContent = '⚠️ ' + e.message; }
+        eb.disabled = false;
+      });
+      eb.title = tr('ШІ-Сонях пояснить сленг, сарказм чи приховану образу і порадить, що робити');
+      queueMicrotask(() => btns.after(exp));
+    }
     const tw = document.createElement('a'); tw.href = 'https://www.twitch.tv/' + u.login; tw.target = '_blank'; tw.rel = 'noopener'; tw.textContent = 'Twitch ↗'; btns.appendChild(tw);
     c.appendChild(btns);
     const h1 = document.createElement('div'); h1.className = 'tcc-h'; h1.textContent = '📝 ' + tr('Нотатка для модерів'); c.appendChild(h1);

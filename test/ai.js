@@ -60,6 +60,12 @@ const msg = m => res(200, { choices: [{ message: m }] });
   const r9 = await ai9.ask({ brain: T, system: 's', text: 'хто я?', banned: B });
   check(r9.reply === 'Ти п*** 😂', 'вперто заборонене — замазує');
 
+  // 💸 денний ліміт: вичерпано — іде на запасний
+  const ai10 = new AI({ fetchImpl: async url => msg({ content: url.includes('nvidia') ? 'головний' : 'запасний' }) });
+  const T1 = AI.target({ provider: 'nvidia', key: 'k', dayLimit: 1 }), F1 = AI.target({ provider: 'groq', key: 'g' });
+  const q1 = await ai10.ask({ brain: T1, fallback: F1, system: 's', text: 'а' }), q2 = await ai10.ask({ brain: T1, fallback: F1, system: 's', text: 'б' });
+  check(q1.reply === 'головний' && q2.reply === 'запасний' && ai10.used(T1.model) === 1 && ai10.left(T1) === 0, 'денний ліміт: рахує й перемикає на запасний');
+
   console.log(bad ? `\n❌ ШІ: ${bad} помилок` : '\n✅ ШІ-Сонях: усе гаразд');
   process.exit(bad ? 1 : 0);
 })();
