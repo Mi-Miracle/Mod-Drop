@@ -868,6 +868,12 @@ function live(url, headers = {}) {
       const pn = await (await st.post('/api/ai/ping', { which: 'fb' })).json(); check(pn.results[0].skip === true, 'ШІ: пінг без ключа — пропуск, а не помилка');
       const dg = await (await mod.get('/api/ai/diag?live=1')).json();
       check(dg.ok && dg.checks.some(c => c.id === 'm-brain' && c.st === 'ok') && dg.checks.some(c => c.id === 'tools') && dg.how.length >= 3 && !JSON.stringify(dg).includes('sk-'), 'ШІ: діагностика (модер): моделі, інструменти, як працює, без ключів');
+      { await st.post('/api/mods/test_mod/perms', { sections: ['main', 'voice', 'scene', 'fans', 'keys', 'diag'] });
+        let o = await (await st.get('/api/ai')).json(); check(o.modsClosed.includes('test_mod'), 'ШІ: видно, у яких модерів закритий розділ «ШІ»');
+        check((await mod.get('/api/ai')).status === 403, 'ШІ: модер із закритим розділом не бачить налаштувань');
+        const dd = await (await st.get('/api/ai/diag')).json(); check(dd.checks.find(c => c.id === 'modsec').st === 'warn', 'ШІ: діагностика попереджає про закритий розділ');
+        const op = await (await mod.post('/api/ai/open-mods', {})).json().catch(() => ({})); check(!op.ok, 'ШІ: модер не відкриє розділ сам собі');
+        const ok = await (await st.post('/api/ai/open-mods', {})).json(); check(ok.ok && ok.opened >= 1 && !ok.ai.modsClosed.length && (await mod.get('/api/ai')).status === 200, 'ШІ: кнопка відкриває розділ усім модерам'); }
       check((await (await st.get('/api/ai')).json()).brain.net.ok >= 1, 'ШІ: статистика зв\'язку з моделлю накопичується'); asked.length = 0; }
     check((await (await st.post('/api/ai/models', { which: 'brain' })).json()).models.join() === 'fake,fake-2', 'ШІ: список моделей із сервісу');
     { const mi = await (await st.post('/api/ai/models', { which: 'brain' })).json(); check(Array.isArray(mi.info) && mi.info.length === 2 && mi.info[0].id === 'fake', 'ШІ: список моделей несе підписи');

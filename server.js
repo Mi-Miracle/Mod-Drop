@@ -2205,7 +2205,7 @@ function aiPublicCfg(u) {
     persona: A.persona, slang: A.slang, name: A.name, swear: A.swear, humor: A.humor, modsAct: A.modsAct, banExtra: A.banExtra, banOff: A.banOff,
     mem: A.mem, wiki: A.wiki, tox: A.tox, host: A.host, warm: A.warm, ev: A.ev, evCd: A.evCd, memN: Object.keys(cfg.aiMem).length, minute: ai.minuteUsed(),
     banGroups: Object.entries(safe.groups || {}).map(([k, g]) => ({ k, label: g.label || k, n: (g.words || []).length, fileOff: g.on === false })), banFile: AI_SAFE_FILE,
-    ready: aiReady(), canKeys: aiCanKeys(u), modKeys: A.modKeys !== false, isOwner: isOwner(u), canChat: duelCanChat(), mascotOn: cfg.mascot.enabled, bot: botLogin(),
+    ready: aiReady(), canKeys: aiCanKeys(u), modKeys: A.modKeys !== false, modsClosed: isOwner(u) ? aiModsClosed() : [], isOwner: isOwner(u), canChat: duelCanChat(), mascotOn: cfg.mascot.enabled, bot: botLogin(),
     tools: aiTools(u).map(x => x.name),
     preset: A.preset, tone: A.tone, offline: A.offline, story: A.story, deathReplay: A.deathReplay, weekAuto: A.weekAuto, wizard: A.wizard, offlineN: aiOfflineN, topicN: cfg.aiTopics.length,
     presets: Object.entries(sonyah.PRESETS).map(([k, p]) => ({ k, name: p.name, icon: p.icon, humor: p.humor, swear: p.swear, persona: p.persona })),
@@ -7247,6 +7247,14 @@ app.post('/api/ai/preset', requireUser, needSec('ai'), (req, res) => {
   res.json({ ok: true, ai: aiPublicCfg(req.user) });
 });
 // 🧙 майстер першого запуску: позначка «пройдено»
+// 🔓 відкрити розділ «ШІ» усім модерам (стрімер і супер-модер)
+app.post('/api/ai/open-mods', requireUser, (req, res) => {
+  if (!isOwner(req.user)) return res.status(403).json({ error: '🔒 Лише стрімер і супер-модер' });
+  const who = aiModsClosed();
+  for (const l of who) { const U = cfg.users[l]; U.secOff = U.secOff.filter(k => k !== 'ai'); sendToUser(l, 'reload', {}); }
+  if (who.length) persistSoon();
+  res.json({ ok: true, opened: who.length, ai: aiPublicCfg(req.user) });
+});
 app.post('/api/ai/wizard', requireUser, needSec('ai'), (req, res) => { cfg.ai = normAi({ ...cfg.ai, wizard: (req.body || {}).done !== false }); persistSoon(); res.json({ ok: true, ai: aiPublicCfg(req.user) }); });
 // 🚫 бан-лист тем: додають і знімають модери
 app.get('/api/ai/topics', requireUser, needSec('ai'), (req, res) => res.json({ list: cfg.aiTopics }));
@@ -7315,6 +7323,8 @@ app.post('/api/ai/explain', requireUser, async (req, res) => {
 });
 // 🎙 розмова голосом: помічник слухає фразу й одразу віддає Соняху
 app.post('/api/ai/talk', requireUser, needSec('ai'), (req, res) => res.json(control('aitalk', 'панель')));
+// 🔒 модери, яким стрімер закрив розділ «ШІ» (вони його не бачать)
+const aiModsClosed = () => Object.entries(cfg.users || {}).filter(([l, U]) => U && U.status !== 'block' && Array.isArray(U.secOff) && U.secOff.includes('ai') && !isSuper(l)).map(([l]) => l);
 // 📶 зв'язок із моделями: швидкий пінг (1 токен). which — brain / fb / talk / x0…x3 або all
 async function aiPingAll(which) {
   const slots = which && which !== 'all' ? [which] : ['brain', 'fb', ...(cfg.ai.extra || []).map((_, i) => 'x' + i), ...(cfg.ai.talkOn ? ['talk'] : [])];
@@ -7352,6 +7362,7 @@ async function aiDiag(u, live) {
   const tools = aiTools(u).map(x => x.name), mods = !!A.modsAct;
   add('tools', tools.length > 3 ? 'ok' : 'warn', 'Що він може зробити для тебе', tools.length ? `${tools.length} дій: ${tools.join(', ')}` : 'Нічого', tools.length > 3 ? '' : 'Дій мало: перевір права модера й «Модери можуть просити дії»');
   add('mods', mods ? 'ok' : 'warn', 'Дії за проханням модерів', mods ? 'Модерам доступні дії за їхніми правами' : 'Модерам Сонях лише відповідає');
+  { const cl = aiModsClosed(); add('modsec', cl.length ? 'warn' : 'ok', 'Розділ «ШІ» у модерів', cl.length ? 'Закритий у: ' + cl.map(x => '@' + x).join(', ') + '. Вони його не бачать і ключ поставити не можуть' : 'Відкритий для всіх модерів', cl.length ? 'Відкрий кнопкою «🔓 Відкрити розділ ШІ всім модерам» або в «Модератори»' : ''); }
   add('keys', A.modKeys !== false ? 'ok' : 'warn', 'Ключі від модерів', A.modKeys !== false ? 'Модери можуть вписати свій ключ (бачити чужий не можуть)' : 'Лише стрімер вписує ключі');
   add('panel', 'ok', 'Доступ до панелі', `Бачить ${aiRouteList('', 500).length} дій панелі; виконується лише те, що дозволено тому, хто просить. Ключів і токенів не бачить`);
   add('safe', 'ok', 'Захист', `Заборонених слів Twitch: ${aiBanned().length}; заборонених тем: ${(cfg.aiTopics || []).length}; російське відсівається`);

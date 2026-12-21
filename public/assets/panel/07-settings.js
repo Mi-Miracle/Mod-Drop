@@ -425,7 +425,7 @@
     [/відпочиває ще (\d+) с/, 'resting for another $1 s'], [/успіхів (\d+), збоїв (\d+)/, 'successes $1, failures $2'], [/, остання помилка: /, ', last error: '], [/^Живих моделей: (\d+)$/, 'Working models: $1'],
     [/^Знає (\d+) глядачів$/, 'Knows $1 viewers'], [/^(\d+) дій: /, '$1 actions: '], [/^Онлайн, гра: /, 'Online, game: '], [/^Онлайн$/, 'Online'], [/^Може писати в чат \(бот @(.+)\)$/, 'Can write to chat (bot @$1)'], [/^Може писати в чат від імені стрімера$/, 'Can write to chat as the streamer'],
     [/^Бачить (\d+) дій панелі; виконується лише те, що дозволено тому, хто просить\. Ключів і токенів не бачить$/, 'Sees $1 panel actions; only what the requester is allowed to do gets run. Never sees keys or tokens'],
-    [/^Заборонених слів Twitch: (\d+); заборонених тем: (\d+); російське відсівається$/, 'Twitch-banned words: $1; banned topics: $2; Russian is filtered out'], [/^Бульбашка без голосу$/, 'Bubble without voice']];
+    [/^Заборонених слів Twitch: (\d+); заборонених тем: (\d+); російське відсівається$/, 'Twitch-banned words: $1; banned topics: $2; Russian is filtered out'], [/^Бульбашка без голосу$/, 'Bubble without voice'], [/^Закритий у: (.+)\. Вони його не бачать і ключ поставити не можуть$/, 'Closed for: $1. They can\'t see it and can\'t set a key']];
   const aiDx = x => { let v = tr(x); if (LANG === 'uk' || v !== x) return v; for (const [re, to] of AI_DX) v = v.replace(re, to); return v; };
   // 🚑 аварійні моделі: до 4, пробуються по черзі після запасної
   let aiExtraDraft = null;
@@ -457,6 +457,7 @@
     $('aiPersona').value = A.persona; $('aiSlang').value = A.slang; $('aiBanExtra').value = A.banExtra;
     $('aiModsAct').checked = A.modsAct; $('aiModsAct').disabled = !A.isOwner;
     $('aiModKeys').checked = A.modKeys !== false; $('aiModKeys').disabled = !A.isOwner;
+    { const mc = A.modsClosed || []; $('aiModsClosed').hidden = !mc.length; $('aiModsClosedTxt').textContent = '🔒 ' + tr('Розділ «ШІ» закритий у модерів') + ': ' + mc.map(x => '@' + x).join(', ') + '. ' + tr('Вони його не бачать і ключ поставити не можуть.'); }
     for (const w of ['brain', 'fb', 'talk']) aiTgtDraw(w, A[w], A.canKeys, A.providers);
     aiExtraDraw(A);
     $('aiSt').textContent = A.ready ? '🟢 ' + tr('працює') : A.on ? '🟡 ' + tr('потрібен ключ мозку') : '⚪ ' + tr('вимкнено');
@@ -519,6 +520,7 @@
     { const g = document.querySelector('#mTabs [data-g="ai"]'); if (g) g.addEventListener('click', () => { memLoad(); api('/api/ai').then(aiDraw).catch(() => {}); }); }
     memLoad();
     for (const [id, k] of [['aiHumor', 'humor'], ['aiSwear', 'swear']]) $(id).onchange = e => save({ [k]: +e.target.value });
+    $('aiOpenMods').onclick = () => api('/api/ai/open-mods', { method: 'POST' }).then(r => { aiDraw(r.ai); toast('🔓 ' + tr('Відкрито модерам') + ': ' + r.opened); }).catch(e => toast(e.message, true));
     $('aiDiagRun').onclick = async () => {
       const box = $('aiDiag'), b = $('aiDiagRun'); b.disabled = true; box.hidden = false; box.textContent = '⏳ ' + tr('Перевіряю моделі й усе решту…');
       try {

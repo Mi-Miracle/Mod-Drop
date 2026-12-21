@@ -2631,5 +2631,12 @@ window.MD_EN = {"Підключаюсь до чату Twitch…":"Connecting to 
 "🛡 увімкнув щит":"🛡 turned on shield mode",
 "🛡 вимкнув щит":"🛡 turned off shield mode",
 "🚨 захистив чат від рейду":"🚨 protected chat from a raid",
-"🌤 зняв захист від рейду":"🌤 lifted raid protection"
+"🌤 зняв захист від рейду":"🌤 lifted raid protection",
+"🔓 Відкрити розділ ШІ всім модерам":"🔓 Open the AI section to all mods",
+"Розділ «ШІ» закритий у модерів":"The AI section is closed for mods",
+"Вони його не бачать і ключ поставити не можуть.":"They can't see it and can't set a key.",
+"Відкрито модерам":"Opened for mods",
+"Розділ «ШІ» у модерів":"AI section for mods",
+"Відкритий для всіх модерів":"Open to all mods",
+"Відкрий кнопкою «🔓 Відкрити розділ ШІ всім модерам» або в «Модератори»":"Open it with the “🔓 Open the AI section to all mods” button or in “Moderators”"
 };
