@@ -28,6 +28,7 @@
 <script src="/assets/words.js"></script>
 <script src="/assets/pet.js"></script>
 <script src="/assets/croc.js"></script>
+<script src="/assets/challenge.js"></script>
 <script src="/assets/guess.js"></script>
 <script src="/assets/quiz.js"></script>
 <script src="/assets/games2.js"></script>
@@ -63,6 +64,7 @@
   const quizQ = MDQuiz.create(corner);
   const raceR = MDRace.create(document.getElementById('drawRoot')), geoM = MDGeo.create(corner), tttB = MDTtt.create(document.getElementById('drawRoot')), slots = MDSlots.create(corner), bingoB = MDBingo.create(corner);
   const croc = MDCroc.create(corner, { mascot: () => (mascotCfg.enabled ? mascot : null), cfg: () => mascotCfg });
+  const chal = MDChallenge.create(corner, { mascot: () => (mascotCfg.enabled ? mascot : null) });
   const pet = MDPet.create(document.getElementById('drawRoot'), { mascot: () => (mascotCfg.enabled ? mascot : null) });
   // 🎉 фоловери, підписки, рейди, бітси — тематичні анімації; маскот теж радіє
   const alerts = MDAlerts.layer(document.getElementById('drawRoot'), { mascot: a => { if (mascotCfg.enabled && a.mascot !== false) mascot.react(a.kind, a.kind === 'raid' ? 5000 : 2600); } });
@@ -166,6 +168,9 @@
       es.addEventListener('wordend', e => MDWords.end(JSON.parse(e.data), () => { if (mascotCfg.enabled) mascot.react('cheer', 2500); }));
       es.addEventListener('wordpos', e => MDWords.setPos(JSON.parse(e.data).pos));
       // 🐊 крокодил
+      // ⏱ челендж
+      es.addEventListener('challenge', e => chal.start(JSON.parse(e.data)));
+      es.addEventListener('challengeend', e => chal.end(JSON.parse(e.data)));
       es.addEventListener('crocstart', e => croc.start(JSON.parse(e.data)));
       es.addEventListener('crochint', e => croc.hint(JSON.parse(e.data)));
       es.addEventListener('crocend', e => croc.end(JSON.parse(e.data), () => { if (mascotCfg.enabled) mascot.react('cheer', 2500); }));

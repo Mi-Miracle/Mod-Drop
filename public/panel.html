@@ -863,6 +863,10 @@
         <div class="hint">У Stream Deck: дія <b>System → Website</b>, встав посилання й увімкни <b>«GET request in background»</b>, щоб не відкривався браузер. Посилання працюють лише на цьому ПК. <button class="link-reset" id="sdRegen" type="button">🔑 Новий ключ</button> (старі посилання перестануть працювати)</div>
       </div>
 
+      <div class="glass card" id="aiWizBox" data-group="ai" hidden>
+        <div class="card-title">🧙 Майстер першого запуску ШІ-Соняха <span class="sub" id="aiWizStep"></span></div>
+        <div id="aiWizBody"></div>
+      </div>
       <div class="glass card" id="aiBox" data-group="ai">
         <div class="card-title">🤖 ШІ-Сонях <span class="sub" id="aiSt"></span></div>
         <div class="hint" style="margin:0 0 12px">Маскот оживає: глядачі пишуть <b>«Сонях, …»</b> або <b>!сонях …</b> і він відповідає на будь-які питання в чат і голосом на стрімі. Тобі й модерам він ще й виконує дії: «Сонях, кинь вікторину», «Сонях, шо там у чаті?». Безкоштовно: ключ NVIDIA (Nemotron 3 Ultra) без картки.</div>
@@ -899,6 +903,17 @@
         <div class="hint" style="margin:0 0 8px">12 повідомлень зі сленгом («шо по білду», «кек, ти знову здох»…): чи розуміє, чи не з'їжджає в російську, чи не каже заборонене і як швидко відповідає.</div>
         <div class="btns"><button class="btn primary" type="button" data-aitest="brain">▶ Тест мозку</button><button class="btn ghost" type="button" data-aitest="talk">▶ Тест моделі відповідей</button><button class="btn ghost" type="button" data-aitest="fb">▶ Тест запасного</button></div>
         <div class="ai-test" id="aiTest" hidden></div>
+      </div>
+      <div class="glass card" id="aiPresetBox" data-group="ai">
+        <div class="card-title">🎭 Характер Соняха</div>
+        <div class="hint" style="margin:0 0 8px">Пресет задає жарти, лайку й манеру. Свої побажання нижче в «Характері» додаються зверху.</div>
+        <div class="sy-presets" id="aiPresets"></div>
+        <div class="row-switch"><div class="t"><b>🎚 Тон за ситуацією</b><span>Для підписки тепло, для смерті з підколкою, коли людині погано — без жартів, уночі сонніше</span></div><label class="switch"><input type="checkbox" id="aiTone"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>📴 Офлайн-режим</b><span>Ключа нема, ліміт вичерпано чи сервіс лежить — Сонях відповідає простими готовими відповідями, а стрімеру лишаються голосові команди («кліп», «мітка», «повтор»…)<br><small id="aiOfflineN"></small></span></div><label class="switch"><input type="checkbox" id="aiOffline"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>📖 Сюжетна лінія стріму</b><span>Пам'ятає, що було на стрімі, і вставляє callback-жарти до місця</span></div><label class="switch"><input type="checkbox" id="aiStory"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>⏪ Повтор смерті</b><span>Лічильник смертей +1 → миттєвий повтор на стрімі й підколка (потрібен буфер повтору OBS)</span></div><label class="switch"><input type="checkbox" id="aiDeathRep"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🏆 Оголошувати глядача тижня</b><span>На початку першого стріму нового тижня</span></div><label class="switch"><input type="checkbox" id="aiWeekAuto"><span></span></label></div>
+        <div class="btns" style="margin-top:8px"><button class="btn ghost" type="button" id="aiWizAgain">🧙 Запустити майстер ще раз</button></div>
       </div>
       <div class="glass card" id="aiCharBox" data-group="ai">
         <div class="card-title">😎 Характер і чат</div>
@@ -939,6 +954,35 @@
         <div class="row-switch" style="margin-top:8px"><div class="t"><b>🌍 Знає гру й факти</b><span>Підтягує з Вікіпедії, що за гра зараз на стрімі, і шукає факти, щоб не вигадувати</span></div><label class="switch"><input type="checkbox" id="aiWiki"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>🕵️ Підсвічує приховану токсичність</b><span>Раз на 20 с переглядає нові повідомлення й позначає модерам завуальовані образи, обхід фільтрів, погрози. Їсть квоту: ~3 запити за хвилину, поки чат активний</span></div><label class="switch"><input type="checkbox" id="aiTox"><span></span></label></div>
         <div class="hint" style="margin:6px 0 0">🤖 У вкладці «Стрім і чат» клікни на нік — там кнопка <b>«🤖 Поясни»</b>: Сонях пояснить сленг, сарказм чи образу й порадить, що робити.</div>
+      </div>
+      <div class="glass card" id="aiTopicBox" data-group="ai">
+        <div class="card-title">🚫 Заборонені теми</div>
+        <div class="hint" style="margin:0 0 8px">Модери додають теми, про які Сонях не говорить: він ввічливо відмовляє, а ШІ на це не витрачається. Можна й голосом чи в чаті: «Сонях, забороняю тему політика».</div>
+        <div class="copyline"><input class="input" id="aiTopicNew" maxlength="60" placeholder="напр.: політика, ім'я колишньої, спойлери"><button class="btn" type="button" id="aiTopicAdd">➕ Заборонити</button></div>
+        <div class="sy-chips" id="aiTopicList"></div>
+      </div>
+      <div class="glass card" id="aiViewerBox" data-group="ai">
+        <div class="card-title">🗂 Досьє на порушника й нотатки на глядача</div>
+        <div class="copyline"><input class="input" id="aiVwLogin" maxlength="25" placeholder="нік глядача"><button class="btn" type="button" id="aiVwDossier">🗂 Досьє</button><button class="btn ghost" type="button" id="aiVwNote">📝 Нотатка</button></div>
+        <div class="hint" id="aiVwOut" style="margin-top:8px;white-space:pre-line"></div>
+        <div id="aiVwNoteBox" hidden><textarea class="input" id="aiVwNoteText" maxlength="400" rows="2" placeholder="Нотатка модерів про глядача (бачать усі модери; Сонях її враховує, але не розкриває)"></textarea>
+          <div class="btns" style="margin-top:6px"><button class="btn primary" type="button" id="aiVwNoteSave">💾 Зберегти нотатку</button></div></div>
+        <div class="hint" style="margin:8px 0 0">Досьє збирає покарання, обхід бану, нотатки й останні повідомлення; з ШІ — ще й коротку оцінку. Покарання Сонях сам не видає, тільки на пряме прохання модератора («Сонях, дай тайм-аут Х на 10 хв за спам»).</div>
+      </div>
+      <div class="glass card" id="aiShowBox" data-group="ai">
+        <div class="card-title">🎬 Шоу на стрімі</div>
+        <div class="lbl">⏱ Таймер челенджу</div>
+        <div class="copyline"><input class="input" id="aiChTitle" maxlength="80" placeholder="напр.: пройти рівень без смертей"><input class="input" id="aiChMin" type="number" min="1" max="240" value="10" style="max-width:90px"><button class="btn primary" type="button" id="aiChStart">▶ Старт</button></div>
+        <div class="btns" id="aiChBtns" hidden style="margin-top:6px"><button class="btn" type="button" data-ch="done">✅ Виконано</button><button class="btn" type="button" data-ch="fail">❌ Провалено</button><button class="btn ghost" type="button" data-ch="stop">⏹ Скасувати</button></div>
+        <div class="hint" id="aiChSt" style="margin-top:6px"></div>
+        <div class="lbl" style="margin-top:12px">💀 Повтор смерті</div>
+        <div class="btns"><button class="btn" type="button" id="aiDeathBtn">💀 Помер: +1 і повтор</button></div>
+        <div class="lbl" style="margin-top:12px">🏆 Глядач тижня</div>
+        <div class="hint" id="aiWeekInfo"></div>
+        <div class="btns" style="margin-top:6px"><button class="btn" type="button" id="aiWeekBtn">📣 Оголосити</button></div>
+        <div class="lbl" style="margin-top:12px">📖 Сюжет стріму</div>
+        <div class="ai-mem" id="aiStoryList"></div>
+        <div class="copyline"><input class="input" id="aiStoryNew" maxlength="200" placeholder="додати подію в сюжет"><button class="btn ghost" type="button" id="aiStoryAdd">➕</button><button class="btn ghost" type="button" id="aiStoryClear">🧹</button></div>
       </div>
       <div class="glass card" id="aiSafeBox" data-group="ai">
         <div class="card-title">🛡 Що Сонях не каже (щоб Twitch не забанив)</div>

@@ -853,7 +853,7 @@ function live(url, headers = {}) {
     check(a.ok && a.reply === 'Йоу, я Сонях 🌻' && asked.length === 1 && Array.isArray(asked[0].tools), 'ШІ: стрімер питає з панелі — є відповідь і дії');
     check(asked[0].messages[0].content.includes('ТІЛЬКИ українською'), 'ШІ: промпт вимагає українську');
     say('viewer3', '!сонях шо по білду?'); await sleep(1500);
-    check(asked.length === 2 && (asked[1].tools || []).every(t => ['remember', 'wiki'].includes(t.function.name)) && asked[1].messages.some(m => m.content.includes('шо по білду')), 'ШІ: !сонях у чаті — лише пам\'ять і Вікіпедія, жодних дій на стрімі');
+    check(asked.length === 2 && (asked[1].tools || []).every(t => ['remember', 'wiki', 'viewer_command'].includes(t.function.name)) && asked[1].messages.some(m => m.content.includes('шо по білду')), 'ШІ: !сонях у чаті — глядачу лише пам\'ять, Вікіпедія й чат-команди глядачів, жодних дій на стрімі');
     say('viewer3', '!сонях ще раз'); await sleep(800);
     check(asked.length === 2, 'ШІ: кулдаун глядача');
     const v = await (await st.post('/api/voice/try', { text: 'Сонях, розкажи анекдот' })).json();
@@ -880,6 +880,56 @@ function live(url, headers = {}) {
       check(vr.ok && vr.ai && asked.length === n0 + 1, 'ШІ: у розмові навіть «пауза» йде до Соняха, а не в команди'); }
     { const n0 = asked.length; await st.post('/api/ai/settings', { evCd: 5, ev: { death: true } }); say('test_channel', '!смерть'); await sleep(200);
       const a2 = await (await st.get('/api/ai')).json(); check(a2.ev.death === true && a2.brain.today >= 1, 'ШІ: лічильник квоти видно в налаштуваннях'); }
+    // ═════ 🌻 Сонях 3.46: ролі, права, теми, пресети, челендж, досьє, глядач тижня ═════
+    {
+      await st.post('/api/ai/settings', { modsAct: true });
+      const bt = (await (await st.get('/api/ai')).json()).tools, mt = (await (await mod.get('/api/ai')).json()).tools;
+      check(['panel_call', 'chat_punish', 'dossier', 'challenge', 'death_replay', 'set_character'].every(x => bt.includes(x)), 'Сонях 3.46: стрімер отримує всю панель, бан, досьє, челендж, повтор смерті, пресети');
+      check(mt.includes('panel_call') && mt.includes('chat_punish') && !mt.includes('set_character'), 'Сонях 3.46: модер отримує панель і бан, але не міняє характер');
+      await st.post('/api/mods/test_mod/perms', { deny: ['ban', 'games'] });
+      { const mt2 = (await (await mod.get('/api/ai')).json()).tools; check(!mt2.includes('chat_punish') && !mt2.includes('challenge') && !mt2.includes('dossier') && mt2.includes('panel_call'), 'Сонях 3.46: модеру без права бану/ігор ці дії зникають'); }
+      const dn = await mod.post('/api/challenge', { action: 'start', title: 'тест', minutes: 5 });
+      check(dn.status === 403, 'Сонях 3.46: модеру без права на ігри челендж не запустити');
+      const dd = await mod.get('/api/ai/dossier?login=viewer8'); check(dd.status === 403, 'Сонях 3.46: досьє на порушника — лише з правом бану');
+      await st.post('/api/mods/test_mod/perms', { deny: [] });
+    }
+    {
+      const n0 = asked.length;
+      let t = await (await mod.post('/api/ai/topics', { add: 'політика' })).json(); check(t.ok && t.list.length === 1, 'Сонях 3.46: модер додає заборонену тему');
+      say('viewer9', '!сонях розкажи про політику'); await sleep(1500);
+      check(asked.length === n0, 'Сонях 3.46: питання на заборонену тему не доходить до ШІ');
+      say('viewer10', '!сонях шо по білду?'); await sleep(1500);
+      check(asked.length === n0 + 1 && asked[asked.length - 1].messages[0].content.includes('ЗАБОРОНЕНІ ТЕМИ') && asked[asked.length - 1].messages[0].content.includes('політика'), 'Сонях 3.46: заборонені теми додаються в промпт');
+      t = await (await mod.post('/api/ai/topics', { del: 'політика' })).json(); check(t.ok && t.list.length === 0, 'Сонях 3.46: тему можна зняти');
+    }
+    {
+      let p = await (await st.post('/api/ai/preset', { id: 'troll' })).json(); check(p.ok && p.ai.preset === 'troll' && p.ai.swear === 2 && p.ai.humor === 2, 'Сонях 3.46: пресет «Добрий троль» ставить жарти й лайку');
+      const n0 = asked.length; say('viewer11', '!сонях привіт'); await sleep(1500);
+      check(asked.length === n0 + 1 && asked[asked.length - 1].messages[0].content.includes('Добрий троль'), 'Сонях 3.46: характер пресета в промпті');
+      check(asked[asked.length - 1].messages[0].content.includes('«Кек» — лише коли справді смішно'), 'Сонях 3.46: промпт просить казати «кек» і «пофікси» до місця');
+      p = await (await st.post('/api/ai/preset', { id: 'нема' })); check(p.status === 400, 'Сонях 3.46: нема такого пресету');
+      await st.post('/api/ai/preset', { id: '' });
+    }
+    {
+      const c = await (await st.post('/api/challenge', { action: 'start', title: 'пройти рівень без смертей', minutes: 7 })).json();
+      let g = await (await st.get('/api/challenge')).json(); check(c.ok && g.challenge && g.challenge.state === 'run' && g.challenge.title.includes('без смертей'), 'Сонях 3.46: челендж запущено');
+      const d = await (await mod.post('/api/challenge', { action: 'done' })).json(); g = await (await st.get('/api/challenge')).json();
+      check(d.ok && g.challenge.state === 'done', 'Сонях 3.46: модер позначає челендж виконаним');
+      check((await st.post('/api/challenge', { action: 'start', title: '', minutes: 3 })).status === 400, 'Сонях 3.46: челендж без назви не стартує');
+      await st.post('/api/challenge', { action: 'stop' });
+    }
+    {
+      const nt = await st.post('/api/tchat/note', { login: 'viewer8', text: 'часто спамить смайлами' });
+      const vv = await (await st.get('/api/ai/viewer?login=viewer8')).json(); check(nt.ok !== false && vv.ok && vv.note && vv.note.text.includes('спамить'), 'Сонях 3.46: нотатка на глядача видна в його картці');
+      const n0 = asked.length; await sleep(5200); say('viewer8', '!сонях шо за гра?'); await sleep(1500);
+      check(asked.length === n0 + 1 && asked[asked.length - 1].messages.some(m => m.role === 'system' && m.content.includes('часто спамить') && m.content.includes('не розкривай')), 'Сонях 3.46: нотатку модерів Сонях бачить, але не розкриває');
+      const ds = await (await st.get('/api/ai/dossier?login=viewer8')).json(); check(ds.ok && ds.text.length > 5 && ds.facts.note.includes('спамить') && ds.facts.mem.includes('фанат Hades') && ds.facts.session.count >= 1, 'Сонях 3.46: досьє збирає нотатку й факти');
+      const wk = await (await st.get('/api/ai/week')).json(); check(/^\d{4}-W\d+$/.test(wk.wk) && Array.isArray(wk.now), 'Сонях 3.46: глядач тижня відповідає');
+      const dr = await (await st.post('/api/ai/death', {})).json(); check(dr.ok && dr.n >= 1, 'Сонях 3.46: ручний повтор смерті збільшує лічильник');
+      const sb = await (await st.get('/api/ai/story')).json(); check(sb.beats.some(b => /Смерть №/.test(b.t) || /Челендж/.test(b.t)), 'Сонях 3.46: сюжет стріму записує події');
+      check((await mod.post('/api/ai/settings', { offline: false })).ok, 'Сонях 3.46: модер міняє перемикач офлайн-режиму');
+      await st.post('/api/ai/settings', { offline: true });
+    }
     await st.post('/api/ai/settings', { on: false });
     fake.close();
   }

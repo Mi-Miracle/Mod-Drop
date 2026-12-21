@@ -1354,3 +1354,14 @@
 
 /* 🔑 ключі (токени, вебхуки, посилання з ключем) бачить і змінює лише стрімер */
 body.not-owner .own-only { display: none !important; }
+
+/* 🌻 Сонях 3.46: пресети характеру, теми, майстер */
+.sy-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.sy-preset { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--glass2); border: 2px solid transparent; cursor: pointer; text-align: left; color: inherit; font: inherit; }
+.sy-preset b { font-size: 14px; } .sy-preset small { opacity: .7; font-size: 11px; line-height: 1.3; }
+.sy-preset.on { border-color: #e7b416; background: rgba(231, 180, 22, .14); }
+.sy-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sy-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 11px; border-radius: 999px; background: var(--glass2); font-size: 13px; }
+.sy-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; opacity: .6; font-size: 13px; } .sy-chip button:hover { opacity: 1; }
+.sy-wiz-nav { display: flex; gap: 8px; margin-top: 12px; }
+.sy-wiz-dots { display: flex; gap: 6px; margin-bottom: 10px; } .sy-wiz-dots i { width: 28px; height: 5px; border-radius: 3px; background: var(--glass2); } .sy-wiz-dots i.on { background: #e7b416; }

@@ -328,7 +328,7 @@
   }
   // ═════ 🤖 ШІ-Сонях ═════
   let aiCfg = null;
-  const AI_TOOL_NAMES = { mascot_trick: '🎭 трюки маскота', pet_mascot: '🌱 тамагочі', make_clip: '✂️ кліп', add_marker: '🔖 мітка', screenshot: '📸 скрін', instant_replay: '⏪ повтор', start_game: '🎮 ігри чату', guess_game: '🎮 вгадай гру', twitch_poll: '🗳 голосування', chat_mode: '⚙️ режими чату', shoutout: '📣 шаутаут', announce: '📢 оголошення', chat_say: '💬 написати в чат', call_mods: '🙋 покликати модерів', show_text: '🪧 текст на екрані', drop_queue: '⏯ черга дропів', reminder: '⏰ нагадування', set_weather: '🌦 погода на сцені', quiz_custom: '❓ своя вікторина', remember_viewer: '🧠 запам\'ятати глядача', wiki: '🌍 Вікіпедія', read_chat: '👀 підсумок чату' };
+  const AI_TOOL_NAMES = { mascot_trick: '🎭 трюки маскота', pet_mascot: '🌱 тамагочі', make_clip: '✂️ кліп', add_marker: '🔖 мітка', screenshot: '📸 скрін', instant_replay: '⏪ повтор', start_game: '🎮 ігри чату', guess_game: '🎮 вгадай гру', twitch_poll: '🗳 голосування', chat_mode: '⚙️ режими чату', shoutout: '📣 шаутаут', announce: '📢 оголошення', chat_say: '💬 написати в чат', call_mods: '🙋 покликати модерів', show_text: '🪧 текст на екрані', drop_queue: '⏯ черга дропів', reminder: '⏰ нагадування', set_weather: '🌦 погода на сцені', quiz_custom: '❓ своя вікторина', remember_viewer: '🧠 запам\'ятати глядача', wiki: '🌍 Вікіпедія', read_chat: '👀 підсумок чату', panel_call: '🛠 уся панель', chat_punish: '⛔ бан і тайм-аут', dossier: '🗂 досьє', viewer_note: '📝 нотатки', ban_topic: '🚫 заборонені теми', challenge: '⏱ челендж', death_replay: '⏪ повтор смерті', story_beat: '📖 сюжет', viewer_of_week: '🏆 глядач тижня', set_character: '🎭 характер' };
   function aiTgtDraw(w, T, canKeys, providers) {
     const box = document.querySelector('.ai-tgt[data-ai="' + w + '"]'); if (!box) return;
     box.innerHTML = '';
@@ -408,10 +408,11 @@
       const t = document.createElement('span'); t.textContent = tr(g.label) + ' · ' + g.n + (g.fileOff ? ' — ' + tr('вимкнено у файлі') : g.k === 'heavy' && A.swear >= 2 ? ' — ' + tr('зараз пропускається: лайка «більше»') : '');
       l.append(c, t); gb.appendChild(l);
     }
+    try { sonyahDraw(A); } catch (e) { console.warn(e); }
   }
   function initAi() {
     if (!$('aiBox') || initAi.done) return; initAi.done = true;
-    const cards = ['aiBox', 'aiModelBox', 'aiCharBox', 'aiSafeBox'];
+    const cards = ['aiBox', 'aiModelBox', 'aiCharBox', 'aiSafeBox', 'aiWizBox', 'aiPresetBox', 'aiTopicBox', 'aiViewerBox', 'aiShowBox'];
     api('/api/ai').then(aiDraw).catch(() => cards.forEach(id => { $(id).hidden = true; }));
     const save = b => api('/api/ai/settings', { json: b }).then(r => { aiDraw(r.ai); toast(tr('💾 Збережено')); }).catch(e => toast(e.message, true));
     for (const [id, k] of [['aiOn', 'on'], ['aiChat', 'chat'], ['aiSpeak', 'speak'], ['aiVoice', 'voice'], ['aiReads', 'reads'], ['aiName', 'name'], ['aiModsAct', 'modsAct'], ['aiHost', 'host'], ['aiMem', 'mem'], ['aiWiki', 'wiki'], ['aiTox', 'tox']]) $(id).onchange = e => save({ [k]: e.target.checked });
@@ -469,6 +470,7 @@
       $('aiAskBtn').disabled = false;
     };
     $('aiAskBtn').onclick = ask; $('aiAsk').onkeydown = e => { if (e.key === 'Enter') ask(); };
+    try { initSonyah(); } catch (e) { console.warn(e); }
   }
   // хід встановлення whisper: опитуємо, поки йде
   let sttT = 0;
