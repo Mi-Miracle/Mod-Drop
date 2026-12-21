@@ -328,7 +328,7 @@
   }
   // ═════ 🤖 ШІ-Сонях ═════
   let aiCfg = null;
-  const AI_TOOL_NAMES = { mascot_trick: '🎭 трюки маскота', pet_mascot: '🌱 тамагочі', make_clip: '✂️ кліп', add_marker: '🔖 мітка', screenshot: '📸 скрін', instant_replay: '⏪ повтор', start_game: '🎮 ігри чату', guess_game: '🎮 вгадай гру', twitch_poll: '🗳 голосування', chat_mode: '⚙️ режими чату', shoutout: '📣 шаутаут', announce: '📢 оголошення', chat_say: '💬 написати в чат', call_mods: '🙋 покликати модерів', show_text: '🪧 текст на екрані', drop_queue: '⏯ черга дропів', reminder: '⏰ нагадування', set_weather: '🌦 погода на сцені', quiz_custom: '❓ своя вікторина', remember_viewer: '🧠 запам\'ятати глядача', wiki: '🌍 Вікіпедія', read_chat: '👀 підсумок чату', panel_call: '🛠 уся панель', chat_punish: '⛔ бан і тайм-аут', dossier: '🗂 досьє', viewer_note: '📝 нотатки', ban_topic: '🚫 заборонені теми', challenge: '⏱ челендж', death_replay: '⏪ повтор смерті', story_beat: '📖 сюжет', viewer_of_week: '🏆 глядач тижня', set_character: '🎭 характер' };
+  const AI_TOOL_NAMES = { self_diag: '🩺 самоперевірка', mascot_trick: '🎭 трюки маскота', pet_mascot: '🌱 тамагочі', make_clip: '✂️ кліп', add_marker: '🔖 мітка', screenshot: '📸 скрін', instant_replay: '⏪ повтор', start_game: '🎮 ігри чату', guess_game: '🎮 вгадай гру', twitch_poll: '🗳 голосування', chat_mode: '⚙️ режими чату', shoutout: '📣 шаутаут', announce: '📢 оголошення', chat_say: '💬 написати в чат', call_mods: '🙋 покликати модерів', show_text: '🪧 текст на екрані', drop_queue: '⏯ черга дропів', reminder: '⏰ нагадування', set_weather: '🌦 погода на сцені', quiz_custom: '❓ своя вікторина', remember_viewer: '🧠 запам\'ятати глядача', wiki: '🌍 Вікіпедія', read_chat: '👀 підсумок чату', panel_call: '🛠 уся панель', chat_punish: '⛔ бан і тайм-аут', dossier: '🗂 досьє', viewer_note: '📝 нотатки', ban_topic: '🚫 заборонені теми', challenge: '⏱ челендж', death_replay: '⏪ повтор смерті', story_beat: '📖 сюжет', viewer_of_week: '🏆 глядач тижня', set_character: '🎭 характер' };
   // рядок зв'язку з моделлю: з пінгу (r) чи зі статистики справжніх запитів (T.net)
   function aiNetDraw(el, T, r) {
     const n = T.net, ms = x => (x / 1000).toFixed(1) + ' ' + tr('с');
@@ -420,6 +420,13 @@
     const o = {}; for (const el of box.querySelectorAll('[data-k]')) { if (el.dataset.k === 'key') { if (el.value.trim()) o.key = el.value.trim(); } else if (el.dataset.k === 'dayLimit') o.dayLimit = +el.value || 0; else o[el.dataset.k] = el.value.trim(); }
     return o;
   }
+  // 🌐 рядки діагностики з числами й назвами приходять з сервера готовими: англійською їх переписують шаблони
+  const AI_DX = [[/^🧠 Мозок: /, '🧠 Brain: '], [/^🛟 Запасна: /, '🛟 Backup: '], [/^🚑 Аварійна №(\d+): /, '🚑 Emergency #$1: '], [/відповів за ([\d.]+) с/, 'replied in $1 s'], [/не відповів: /, 'no reply: '],
+    [/відпочиває ще (\d+) с/, 'resting for another $1 s'], [/успіхів (\d+), збоїв (\d+)/, 'successes $1, failures $2'], [/, остання помилка: /, ', last error: '], [/^Живих моделей: (\d+)$/, 'Working models: $1'],
+    [/^Знає (\d+) глядачів$/, 'Knows $1 viewers'], [/^(\d+) дій: /, '$1 actions: '], [/^Онлайн, гра: /, 'Online, game: '], [/^Онлайн$/, 'Online'], [/^Може писати в чат \(бот @(.+)\)$/, 'Can write to chat (bot @$1)'], [/^Може писати в чат від імені стрімера$/, 'Can write to chat as the streamer'],
+    [/^Бачить (\d+) дій панелі; виконується лише те, що дозволено тому, хто просить\. Ключів і токенів не бачить$/, 'Sees $1 panel actions; only what the requester is allowed to do gets run. Never sees keys or tokens'],
+    [/^Заборонених слів Twitch: (\d+); заборонених тем: (\d+); російське відсівається$/, 'Twitch-banned words: $1; banned topics: $2; Russian is filtered out'], [/^Бульбашка без голосу$/, 'Bubble without voice']];
+  const aiDx = x => { let v = tr(x); if (LANG === 'uk' || v !== x) return v; for (const [re, to] of AI_DX) v = v.replace(re, to); return v; };
   // 🚑 аварійні моделі: до 4, пробуються по черзі після запасної
   let aiExtraDraft = null;
   function aiExtraRead() { return [...document.querySelectorAll('#aiExtraList .ai-extra')].map(d => ({ idx: +d.dataset.idx, ...aiTgtRead(d.dataset.w) })); }
@@ -519,12 +526,12 @@
         const sum = document.createElement('div'); sum.className = 'ai-dsum'; sum.textContent = d.bad ? '❌ ' + tr('Проблем') + ': ' + d.bad + (d.warn ? ' · ⚠️ ' + d.warn : '') : d.warn ? '⚠️ ' + tr('Працює, але є зауваження') + ': ' + d.warn : '✅ ' + tr('Усе гаразд'); box.appendChild(sum);
         for (const c of d.checks) {
           const r = document.createElement('div'); r.className = 'ai-dr ' + c.st;
-          const h = document.createElement('b'); h.textContent = { ok: '✅ ', warn: '⚠️ ', fail: '❌ ' }[c.st] + tr(c.title); r.appendChild(h);
-          if (c.detail) { const x = document.createElement('div'); x.className = 'dim'; x.textContent = c.detail; r.appendChild(x); }
-          if (c.fix) { const x = document.createElement('div'); x.textContent = '→ ' + tr(c.fix); r.appendChild(x); }
+          const h = document.createElement('b'); h.textContent = { ok: '✅ ', warn: '⚠️ ', fail: '❌ ' }[c.st] + aiDx(c.title); r.appendChild(h);
+          if (c.detail) { const x = document.createElement('div'); x.className = 'dim'; x.textContent = c.detail.split(' · ').map(aiDx).join(' · '); r.appendChild(x); }
+          if (c.fix) { const x = document.createElement('div'); x.textContent = '→ ' + aiDx(c.fix); r.appendChild(x); }
           box.appendChild(r);
         }
-        const hw = document.createElement('div'); hw.className = 'hint'; hw.style.whiteSpace = 'pre-line'; hw.textContent = '🧭 ' + tr('Як це працює') + ':\n' + d.how.map(x => '• ' + x).join('\n'); box.appendChild(hw);
+        const hw = document.createElement('div'); hw.className = 'hint'; hw.style.whiteSpace = 'pre-line'; hw.textContent = '🧭 ' + tr('Як це працює') + ':\n' + d.how.map(x => '• ' + tr(x)).join('\n'); box.appendChild(hw);
         api('/api/ai').then(aiDraw).catch(() => {});
       } catch (e) { box.textContent = '❌ ' + e.message; }
       b.disabled = false;

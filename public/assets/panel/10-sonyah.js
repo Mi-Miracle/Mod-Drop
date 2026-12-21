@@ -29,7 +29,7 @@
     const go = () => (n === SY_STEPS.length - 1 ? done() : syWiz(n + 1));
     next.onclick = go; nav.appendChild(next);
     if (n === 0) {
-      body.appendChild(syEl('div', 'hint', tr('Сонях думає через безкоштовний ШІ-сервіс. Оберемо сервіс, вставимо ключ, перевіримо й обрати характер. Усе це можна змінити пізніше.')));
+      body.appendChild(syEl('div', 'hint', tr('Сонях думає через безкоштовний ШІ-сервіс. Оберемо сервіс, вставимо ключ, перевіримо й оберемо характер. Усе це можна змінити пізніше.')));
       const sel = syEl('select', 'input'); sel.id = 'syProv';
       for (const [k, p] of Object.entries(A.providers || {})) { const o = syEl('option', '', p.name); o.value = k; sel.appendChild(o); }
       sel.value = (A.brain && A.brain.provider) || 'nvidia'; body.appendChild(sel);
