@@ -845,9 +845,30 @@ function live(url, headers = {}) {
     await new Promise(r => fake.listen(PORT + 2000, r));
     let r = await (await st.post('/api/ai/settings', { on: true, cd: 5, perMin: 10, brain: { provider: 'custom', base: `http://localhost:${PORT + 2000}/v1`, model: 'fake', key: 'sk-secret-1234' } })).json();
     check(r.ok && r.ai.ready && r.ai.brain.hasKey && !JSON.stringify(r.ai).includes('sk-secret'), 'ШІ: збережено, ключ не віддається назад');
-    { const m = await (await mod.get('/api/ai')).json(); check(m.ready && m.brain.hasKey && !m.canKeys && !JSON.stringify(m).includes('sk-secret') && !('keyTail' in m.brain), 'ШІ: модер бачить налаштування, але не ключ'); }
+    { const m = await (await mod.get('/api/ai')).json(); check(m.ready && m.brain.hasKey && !JSON.stringify(m).includes('sk-secret') && !('keyTail' in m.brain), 'ШІ: модер бачить налаштування, але не ключ'); }
+    await st.post('/api/ai/settings', { modKeys: false });
     await mod.post('/api/ai/settings', { brain: { key: 'sk-hack' }, humor: 1, modsAct: false });
     { const m = await (await st.get('/api/ai')).json(); check(m.brain.keyTail === '…1234' && m.humor === 1 && m.modsAct === true, 'ШІ: модер міняє характер, але не ключ і не дозволи'); }
+    { // 🔑 модер ставить свій ключ, а стрімера не напружує
+      let mj = await (await mod.get('/api/ai')).json(); check(mj.canKeys === false && mj.modKeys === false, 'ШІ: стрімер заборонив — модер не може вписати ключ');
+      await st.post('/api/ai/settings', { modKeys: true });
+      mj = await (await mod.get('/api/ai')).json(); check(mj.canKeys === true && !('keyTail' in mj.brain), 'ШІ: модеру дозволено ключі, але ключ він не бачить');
+      const fb = `http://localhost:${PORT + 2000}/v1`;
+      let r2 = await (await mod.post('/api/ai/settings', { brain: { key: 'sk-from-mod-9999' }, on: true })).json();
+      check(r2.ok && r2.ai.ready && !JSON.stringify(r2.ai).includes('sk-from-mod') && (await (await st.get('/api/ai')).json()).brain.keyTail === '…9999', 'ШІ: модер вписав ключ, стрімер бачить хвіст, модер ні');
+      await mod.post('/api/ai/settings', { brain: { provider: 'custom', base: 'http://evil.example/v1' } });
+      check((await (await st.get('/api/ai')).json()).brain.hasKey === false, 'ШІ: модер змінив адресу без ключа — старий ключ скинуто');
+      await st.post('/api/ai/settings', { brain: { provider: 'custom', base: fb, model: 'fake', key: 'sk-secret-1234' } });
+      const lg = (await (await st.get('/api/tchat')).json().catch(() => ({}))).log;
+      check(Array.isArray(lg) && lg.some(e => e.action === 'ai-key'), 'ШІ: зміну ключа модером записано в журнал');
+      const bad = await mod.post('/api/ai/settings', { modKeys: false }); await bad.json().catch(() => 0);
+      check((await (await st.get('/api/ai')).json()).modKeys === true, 'ШІ: модер не може сам собі заборонити/дозволити ключі');
+      const pg = await (await st.post('/api/ai/ping', { which: 'brain' })).json();
+      check(pg.ok && pg.results[0].ok && pg.results[0].ms >= 0, 'ШІ: пінг моделі працює');
+      const pn = await (await st.post('/api/ai/ping', { which: 'fb' })).json(); check(pn.results[0].skip === true, 'ШІ: пінг без ключа — пропуск, а не помилка');
+      const dg = await (await mod.get('/api/ai/diag?live=1')).json();
+      check(dg.ok && dg.checks.some(c => c.id === 'm-brain' && c.st === 'ok') && dg.checks.some(c => c.id === 'tools') && dg.how.length >= 3 && !JSON.stringify(dg).includes('sk-'), 'ШІ: діагностика (модер): моделі, інструменти, як працює, без ключів');
+      check((await (await st.get('/api/ai')).json()).brain.net.ok >= 1, 'ШІ: статистика зв\'язку з моделлю накопичується'); asked.length = 0; }
     check((await (await st.post('/api/ai/models', { which: 'brain' })).json()).models.join() === 'fake,fake-2', 'ШІ: список моделей із сервісу');
     { const mi = await (await st.post('/api/ai/models', { which: 'brain' })).json(); check(Array.isArray(mi.info) && mi.info.length === 2 && mi.info[0].id === 'fake', 'ШІ: список моделей несе підписи');
       const fb = `http://localhost:${PORT + 2000}/v1`;
@@ -855,9 +876,11 @@ function live(url, headers = {}) {
       check(x.ok && x.ai.extra.length === 2 && x.ai.extra[0].hasKey && x.ai.extra[1].tag === 'free' && !JSON.stringify(x.ai).includes('sk-extra'), 'ШІ: аварійні моделі зберігаються, ключ не віддається назад');
       x = await (await st.post('/api/ai/settings', { extra: [{ idx: 1, model: 'x/z:free' }] })).json();
       check(x.ai.extra.length === 1 && x.ai.extra[0].model === 'x/z:free' && x.ai.extra[0].keyTail === '…bbbb', 'ШІ: порядок аварійних міняється, ключ лишається');
+      await st.post('/api/ai/settings', { modKeys: false });
       await mod.post('/api/ai/settings', { extra: [{ idx: 0, key: 'sk-hack' }] });
       check((await (await st.get('/api/ai')).json()).extra[0].keyTail === '…bbbb', 'ШІ: модер не міняє ключ аварійної');
-      x = await (await st.post('/api/ai/settings', { extra: [] })).json(); check(x.ai.extra.length === 0, 'ШІ: аварійні можна прибрати'); }
+      x = await (await st.post('/api/ai/settings', { extra: [] })).json(); check(x.ai.extra.length === 0, 'ШІ: аварійні можна прибрати');
+      await st.post('/api/ai/settings', { modKeys: true }); asked.length = 0; }
     const a = await (await st.post('/api/ai/ask', { text: 'привіт' })).json();
     check(a.ok && a.reply === 'Йоу, я Сонях 🌻' && asked.length === 1 && Array.isArray(asked[0].tools), 'ШІ: стрімер питає з панелі — є відповідь і дії');
     check(asked[0].messages[0].content.includes('ТІЛЬКИ українською'), 'ШІ: промпт вимагає українську');

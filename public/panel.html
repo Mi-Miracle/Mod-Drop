@@ -881,6 +881,7 @@
         <div class="section-h" style="margin-top:12px">⚡ Що Сонях уміє робити (для тебе й модерів)</div>
         <div class="ai-tools" id="aiTools"></div>
         <div class="hint" style="margin:6px 0 0">Кажи своїми словами: «зроби кліп і скинь модерам», «запусти голосування яку гру далі: Elden Ring чи Hades», «повільний режим на 10 секунд», «нагадай через 20 хв попити води», «шаутаут якомусь_стрімеру». Модер може лише те, що йому дозволено в «Модератори → права».</div>
+        <div class="row-switch own-only" style="margin-top:8px"><div class="t"><b>🔑 Модери можуть ставити ключ ШІ</b><span>Щоб тебе не напружувати: модер вписує свій ключ, але бачити його (і твій) не може. Зміна адреси сервісу скидає старий ключ, усе пишеться в журнал модерів</span></div><label class="switch"><input type="checkbox" id="aiModKeys"><span></span></label></div>
         <div class="row-switch own-only" style="margin-top:8px"><div class="t"><b>👥 Модери можуть просити дії</b><span>Вимкни — і модерам Сонях лише відповідає</span></div><label class="switch"><input type="checkbox" id="aiModsAct"><span></span></label></div>
         <label class="lbl" style="margin-top:12px">Спитати Соняха (з діями)</label>
         <div class="copyline"><input class="input" id="aiAsk" maxlength="300" placeholder="напр.: шо там у чаті? / кинь вікторину"><button class="btn" type="button" id="aiAskBtn">▶ Спитати</button></div>
@@ -907,6 +908,12 @@
         <div class="hint" style="margin:0 0 8px">12 повідомлень зі сленгом («шо по білду», «кек, ти знову здох»…): чи розуміє, чи не з'їжджає в російську, чи не каже заборонене і як швидко відповідає.</div>
         <div class="btns"><button class="btn primary" type="button" data-aitest="brain">▶ Тест мозку</button><button class="btn ghost" type="button" data-aitest="talk">▶ Тест моделі відповідей</button><button class="btn ghost" type="button" data-aitest="fb">▶ Тест запасного</button></div>
         <div class="ai-test" id="aiTest" hidden></div>
+      </div>
+      <div class="glass card" id="aiDiagBox" data-group="ai">
+        <div class="card-title">🩺 Діагностика ШІ</div>
+        <div class="hint" style="margin:0 0 8px">Перевіряє зв'язок з усіма моделями і все, до чого Сонях має доступ: чат, право банити, OBS, маскота, дії для тебе й модерів. Покаже, що не так і як виправити. Те саме можна спитати в нього: «Сонях, перевір себе».</div>
+        <div class="btns"><button class="btn primary" type="button" id="aiDiagRun">▶ Перевірити зв'язок і все решту</button></div>
+        <div class="ai-diag" id="aiDiag" hidden></div>
       </div>
       <div class="glass card" id="aiPresetBox" data-group="ai">
         <div class="card-title">🎭 Характер Соняха</div>

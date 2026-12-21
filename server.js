@@ -283,6 +283,7 @@ function normAi(A) {
   const num = (v, d, lo, hi) => { v = Math.round(+v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
   return { on: A.on === true, brain: tgt(A.brain, 'nvidia'), fb: tgt(A.fb, 'openrouter'), talkOn: A.talkOn === true, talk: tgt(A.talk, 'groq'),
     extra: (Array.isArray(A.extra) ? A.extra : []).slice(0, 4).map(T => tgt(T, 'openrouter')).filter(T => T.key || T.model),   // 🚑 аварійні моделі: по черзі після запасної
+    modKeys: A.modKeys !== false,                 // 🔑 модери можуть ставити свій ключ ШІ (лише записати: бачити ключ не можуть)
     chat: A.chat !== false, cmd: String(A.cmd || 'сонях').toLowerCase().replace(/^!/, '').replace(/[^\p{L}\p{N}_]/gu, '').slice(0, 20) || 'сонях',
     cd: num(A.cd, 30, 5, 600), perMin: num(A.perMin, 6, 1, 40), speak: A.speak !== false, voice: A.voice !== false, reads: A.reads !== false,
     persona: String(A.persona || '').slice(0, 1500), slang: String(A.slang || '').slice(0, 1500),
@@ -581,7 +582,7 @@ const guessLib = require('./lib/guessgame');
 const PERMS = { video: '🎬 Відео й аудіо', clip: '✂️ Кліп, мітка, скрін, повтор', draw: '✏️ Малювання', mascot: '🌻 Маскот', games: '🎮 Ігри чату', polls: '🗳 Голосування й прогнози', ban: '⛔ Бан, тайм-аут, режими чату', panic: '🚨 Паніка', music: '🎵 Замовлення музики' };
 function can(user, perm) { if (!user || user.role === 'broadcaster') return true; const U = cfg.users[user.login]; return !(U && U.deny && U.deny.includes(perm)); }
 // 🔑 розділи «Налаштувань дропу» для модерів: за замовчуванням відкриті всі, стрімер знімає галочки (secOff — вимкнені)
-const SECTIONS = { main: '⚙️ Основне (прийом дропів, черга, сповіщення)', voice: '🌻 Маскот і голос', ai: '🤖 ШІ-Сонях (без ключів)', scene: '🌾 Сцена: поле стріму, ціль, настрій', tg: '✈️ Анонси з постером у Telegram', duels: '🎮 Ігри чату й насінинки', bot: '🤖 Бот чату', log: '📊 Журнал дропів', look: '🎨 Вигляд плашок, шрифт, сезонні теми', predict: '🗳 Прогнози й голосування Twitch', srOwn: '🎵 Керування замовленням музики',
+const SECTIONS = { main: '⚙️ Основне (прийом дропів, черга, сповіщення)', voice: '🌻 Маскот і голос', ai: '🤖 ШІ-Сонях (ключі — якщо стрімер дозволив)', scene: '🌾 Сцена: поле стріму, ціль, настрій', tg: '✈️ Анонси з постером у Telegram', duels: '🎮 Ігри чату й насінинки', bot: '🤖 Бот чату', log: '📊 Журнал дропів', look: '🎨 Вигляд плашок, шрифт, сезонні теми', predict: '🗳 Прогнози й голосування Twitch', srOwn: '🎵 Керування замовленням музики',
   fans: '📥 Скринька глядачів', keys: '⌨️ Свої кнопки Stream Deck і гарячі клавіші', diag: '🩺 Діагностика' };
 function secAllow(user, g) {
   if (!user) return false; if (user.role === 'broadcaster') return true;
@@ -1649,6 +1650,8 @@ function aiTargets() {
   return { brain: aiLib.AI.target(A.brain), fallback: aiLib.AI.target(A.fb), extra: (A.extra || []).map(x => aiLib.AI.target(x)).filter(Boolean), talker: A.talkOn ? aiLib.AI.target(A.talk) : null };
 }
 // ланцюжок моделей: мозок → запасна → аварійні
+// 🔑 хто може вписувати ключі: стрімер завжди, модер з доступом до розділу «ШІ», якщо стрімер дозволив
+const aiCanKeys = u => !!u && (u.role === 'broadcaster' || (cfg.ai.modKeys !== false && secAllow(u, 'ai')));
 const aiChain = () => { const T = aiTargets(); return [T.brain, T.fallback, ...T.extra]; };
 // слот за назвою: brain / fb / talk / x0…x3 (аварійні)
 const aiSlot = w => /^x[0-3]$/.test(w) ? (cfg.ai.extra || [])[+w[1]] : ['brain', 'fb', 'talk'].includes(w) ? cfg.ai[w] : null;
@@ -1929,6 +1932,8 @@ const AI_TOOLS = () => aiToolCache || (aiToolCache = [
     parameters: { type: 'object', properties: { method: { type: 'string', enum: ['get', 'post', 'delete'] }, path: { type: 'string' }, body: { type: 'object' }, query: { type: 'object' } }, required: ['method', 'path'] },
     run: async a => { const cx = aiCtx.getStore(); if (!cx || !cx.user) throw new UserError('нема користувача'); const r = await panelCall(cx.user, a.method, a.path, a.body, a.query);
       if (r.code >= 400) throw new UserError(r.error || 'код ' + r.code); const { code, ...rest } = r; return { label: '🛠 ' + String(a.method).toUpperCase() + ' ' + a.path, data: JSON.stringify(rest).slice(0, 1200) }; } },
+  { name: 'self_diag', description: 'Самодіагностика: що в тебе зараз працює, до чого ти маєш доступ і що не так. Виклич, коли питають «чому не працює», «що ти вмієш», «до чого маєш доступ», «перевір себе»', quiet: false,
+    run: async () => { const cx = aiCtx.getStore(); const d = await aiDiag(cx && cx.user, false); return { label: '🩺 діагностика', data: aiDiagText(d) + '\n' + d.how.join('\n') }; } },
   { name: 'chat_punish', perm: 'ban', description: 'Покарати глядача в чаті Twitch: warn — попередження, timeout — тайм-аут (seconds), ban — бан, unban — розбан, delete — видалити його останнє повідомлення. Лише коли модератор чи стрімер ПРЯМО попросив і назвав нік; завжди вкажи причину. Модерів і стрімера не карай.',
     parameters: { type: 'object', properties: { login: { type: 'string' }, action: { type: 'string', enum: ['warn', 'timeout', 'ban', 'unban', 'delete'] }, seconds: { type: 'number' }, reason: { type: 'string' } }, required: ['login', 'action'] },
     run: async a => { const cx = aiCtx.getStore(); if (!cx || !cx.user) throw new UserError('нема користувача'); return aiPunish(cx.user, a); } },
@@ -2194,13 +2199,13 @@ setInterval(async () => {
 }, 20000).unref();
 function aiPublicCfg(u) {
   const A = cfg.ai, bc = u && u.role === 'broadcaster';
-  const t = T => { const P = aiLib.PROVIDERS[T.provider] || {}, model = T.model || P.model || '', hb = ai.health(); return { provider: T.provider, base: T.base, model: T.model, hasKey: !!T.key, dayLimit: T.dayLimit, today: ai.used(model), down: hb[String(T.base || P.base || '').replace(/\/+$/, '') + '|' + model] || 0, tag: aiLib.modelTag(T.provider, model), ...(bc ? { keyTail: T.key ? '…' + T.key.slice(-4) : '' } : {}) }; };
+  const t = T => { const P = aiLib.PROVIDERS[T.provider] || {}, model = T.model || P.model || '', hb = ai.health(); return { provider: T.provider, base: T.base, model: T.model, hasKey: !!T.key, dayLimit: T.dayLimit, today: ai.used(model), down: hb[String(T.base || P.base || '').replace(/\/+$/, '') + '|' + model] || 0, net: ai.statOf(String(T.base || P.base || '').replace(/\/+$/, ''), model), tag: aiLib.modelTag(T.provider, model), ...(bc ? { keyTail: T.key ? '…' + T.key.slice(-4) : '' } : {}) }; };
   const safe = aiSafeFile();
   return { on: A.on, brain: t(A.brain), fb: t(A.fb), talkOn: A.talkOn, talk: t(A.talk), extra: (A.extra || []).map(t), down: ai.health(), chat: A.chat, cmd: A.cmd, cd: A.cd, perMin: A.perMin, speak: A.speak, voice: A.voice, reads: A.reads,
     persona: A.persona, slang: A.slang, name: A.name, swear: A.swear, humor: A.humor, modsAct: A.modsAct, banExtra: A.banExtra, banOff: A.banOff,
     mem: A.mem, wiki: A.wiki, tox: A.tox, host: A.host, warm: A.warm, ev: A.ev, evCd: A.evCd, memN: Object.keys(cfg.aiMem).length, minute: ai.minuteUsed(),
     banGroups: Object.entries(safe.groups || {}).map(([k, g]) => ({ k, label: g.label || k, n: (g.words || []).length, fileOff: g.on === false })), banFile: AI_SAFE_FILE,
-    ready: aiReady(), canKeys: bc, isOwner: isOwner(u), canChat: duelCanChat(), mascotOn: cfg.mascot.enabled, bot: botLogin(),
+    ready: aiReady(), canKeys: aiCanKeys(u), modKeys: A.modKeys !== false, isOwner: isOwner(u), canChat: duelCanChat(), mascotOn: cfg.mascot.enabled, bot: botLogin(),
     tools: aiTools(u).map(x => x.name),
     preset: A.preset, tone: A.tone, offline: A.offline, story: A.story, deathReplay: A.deathReplay, weekAuto: A.weekAuto, wizard: A.wizard, offlineN: aiOfflineN, topicN: cfg.aiTopics.length,
     presets: Object.entries(sonyah.PRESETS).map(([k, p]) => ({ k, name: p.name, icon: p.icon, humor: p.humor, swear: p.swear, persona: p.persona })),
@@ -7186,7 +7191,8 @@ app.post('/api/voice/listen', requireUser, requireOwner, (req, res) => res.json(
 // 🤖 ШІ-Сонях: налаштування, питання з панелі, тест української
 app.get('/api/ai', requireUser, needSec('ai'), (req, res) => res.json(aiPublicCfg(req.user)));
 app.post('/api/ai/settings', requireUser, needSec('ai'), (req, res) => {
-  const b = req.body || {}, A = cfg.ai, bc = req.user.role === 'broadcaster', own = isOwner(req.user);
+  const b = req.body || {}, A = cfg.ai, bc = req.user.role === 'broadcaster', own = isOwner(req.user), ck = aiCanKeys(req.user), keyLog = [];
+  if (typeof b.modKeys === 'boolean' && own) A.modKeys = b.modKeys;   // дозвіл модерам на ключі — лише стрімер і супер-модер
   for (const k of ['on', 'talkOn', 'chat', 'speak', 'voice', 'reads', 'name', 'mem', 'wiki', 'tox', 'host', 'tone', 'offline', 'story', 'deathReplay', 'weekAuto']) if (typeof b[k] === 'boolean') A[k] = b[k];
   for (const k of ['warm', 'evCd']) if (b[k] !== undefined) A[k] = b[k];
   if (b.ev && typeof b.ev === 'object') for (const k of AI_EVENTS) if (typeof b.ev[k] === 'boolean') A.ev[k] = b.ev[k];
@@ -7196,18 +7202,25 @@ app.post('/api/ai/settings', requireUser, needSec('ai'), (req, res) => {
   if (Array.isArray(b.banOff) && own) A.banOff = b.banOff;   // вимикати групи захисту — лише стрімер і супер-модер
   for (const w of ['brain', 'fb', 'talk']) {
     const T = b[w]; if (!T || typeof T !== 'object') continue;
+    const before = { provider: A[w].provider, base: A[w].base };
     for (const k of ['provider', 'base', 'model']) if (typeof T[k] === 'string') A[w][k] = T[k];
     if (T.dayLimit !== undefined) A[w].dayLimit = T.dayLimit;
-    if (typeof T.key === 'string' && bc) A[w].key = T.key;   // ключі — лише стрімер
+    const newKey = typeof T.key === 'string' && T.key.trim() && ck;   // ключі: стрімер, а модер — якщо дозволено (лише записати)
+    if (newKey) { A[w].key = T.key; keyLog.push(w); }
+    else if (!bc && (A[w].provider !== before.provider || A[w].base !== before.base) && A[w].key) { A[w].key = ''; keyLog.push(w + '(адресу змінено — ключ скинуто)'); }   // щоб чужий ключ не пішов на іншу адресу
   }
   if (Array.isArray(b.extra)) {   // 🚑 аварійні моделі: idx — де вона була раніше (щоб зберегти ключ при зміні порядку)
     const old = A.extra || [];
     A.extra = b.extra.slice(0, 4).filter(x => x && typeof x === 'object').map(x => {
       const o = old[Number.isInteger(x.idx) ? x.idx : -1] || {};
-      return { provider: typeof x.provider === 'string' ? x.provider : o.provider, base: typeof x.base === 'string' ? x.base : o.base, model: typeof x.model === 'string' ? x.model : o.model,
-        dayLimit: x.dayLimit !== undefined ? x.dayLimit : o.dayLimit, key: typeof x.key === 'string' && x.key && bc ? x.key : o.key };
+      const n = { provider: typeof x.provider === 'string' ? x.provider : o.provider, base: typeof x.base === 'string' ? x.base : o.base, model: typeof x.model === 'string' ? x.model : o.model,
+        dayLimit: x.dayLimit !== undefined ? x.dayLimit : o.dayLimit, key: typeof x.key === 'string' && x.key.trim() && ck ? x.key : o.key };
+      if (n.key !== o.key) keyLog.push('аварійна');
+      else if (!bc && o.key && (n.provider !== o.provider || n.base !== o.base)) { n.key = ''; keyLog.push('аварійна(адресу змінено — ключ скинуто)'); }
+      return n;
     });
   }
+  if (keyLog.length && !bc) logModAct(req.user, { action: 'ai-key', text: keyLog.join(', ') });
   cfg.ai = normAi(A); persistSoon();
   res.json({ ok: true, ai: aiPublicCfg(req.user) });
 });
@@ -7302,6 +7315,61 @@ app.post('/api/ai/explain', requireUser, async (req, res) => {
 });
 // 🎙 розмова голосом: помічник слухає фразу й одразу віддає Соняху
 app.post('/api/ai/talk', requireUser, needSec('ai'), (req, res) => res.json(control('aitalk', 'панель')));
+// 📶 зв'язок із моделями: швидкий пінг (1 токен). which — brain / fb / talk / x0…x3 або all
+async function aiPingAll(which) {
+  const slots = which && which !== 'all' ? [which] : ['brain', 'fb', ...(cfg.ai.extra || []).map((_, i) => 'x' + i), ...(cfg.ai.talkOn ? ['talk'] : [])];
+  return Promise.all(slots.map(async w => {
+    const T = aiSlot(w), t = T && aiLib.AI.target(T);
+    if (!t) return { w, skip: true, error: T && T.key ? 'нема назви моделі' : 'нема ключа' };
+    return { w, model: t.model, ...(await ai.ping(t)) };
+  }));
+}
+// 🩺 самодіагностика ШІ: що Сонях бачить, до чого має доступ і що не так. live — ще й пінг моделей
+async function aiDiag(u, live) {
+  const A = cfg.ai, out = [], add = (id, st, title, detail, fix) => out.push({ id, st, title, detail: detail || '', fix: fix || '' });
+  add('on', A.on ? 'ok' : 'fail', 'ШІ-Сонях увімкнено', A.on ? '' : 'Вимкнений: у чаті й на голос мовчить', A.on ? '' : 'Увімкни перемикач «ШІ-Сонях» нагорі');
+  const slots = [['brain', '🧠 Мозок'], ['fb', '🛟 Запасна'], ...(A.extra || []).map((_, i) => ['x' + i, '🚑 Аварійна №' + (i + 1)])];
+  const pings = live ? Object.fromEntries((await aiPingAll('all')).map(r => [r.w, r])) : {};
+  let alive = 0;
+  for (const [w, label] of slots) {
+    const T = aiSlot(w), t = aiLib.AI.target(T), P = aiLib.PROVIDERS[T.provider] || {};
+    if (!t) { if (w === 'brain') add('m-' + w, 'fail', label, T.key ? 'Нема назви моделі' : 'Нема ключа', 'Встав ключ у «🧠 Моделі ШІ»'); continue; }
+    const pr = pings[w], net = ai.statOf(t.base, t.model), dn = ai.health()[t.base + '|' + t.model];
+    const st = pr ? (pr.ok ? (pr.ms > 6000 ? 'warn' : 'ok') : 'fail') : dn ? 'warn' : net && net.state === 'fail' ? 'warn' : 'ok';
+    if (st !== 'fail') alive++;
+    add('m-' + w, st, `${label}: ${t.model}`, [P.name, pr ? (pr.ok ? `відповів за ${(pr.ms / 1000).toFixed(1)} с` : 'не відповів: ' + pr.error) : null, dn ? `відпочиває ще ${dn} с` : null, net ? `успіхів ${net.ok}, збоїв ${net.fail}${net.state === 'fail' && net.lastErr ? ', остання помилка: ' + net.lastErr : ''}` : null].filter(Boolean).join(' · '),
+      st === 'fail' ? (pr && pr.status === 401 || pr && pr.status === 403 ? 'Ключ не підходить: заміни його' : 'Перевір модель, ключ і лімит сервісу') : '');
+  }
+  add('chain', alive ? (alive > 1 ? 'ok' : 'warn') : 'fail', 'Запас моделей', alive ? (alive > 1 ? `Живих моделей: ${alive}` : 'Лише одна жива модель. Додай запасну чи аварійну') : 'Жодної живої моделі', alive ? '' : 'Додай хоча б один ключ');
+  add('offline', A.offline ? 'ok' : 'warn', 'Офлайн-режим', A.offline ? 'Коли моделі лежать, Сонях відповідає заготовками' : 'Вимкнений: коли всі моделі впадуть, Сонях мовчатиме', A.offline ? '' : 'Увімкни «📴 Офлайн-режим»');
+  add('chat', A.chat ? (duelCanChat() ? 'ok' : 'fail') : 'warn', 'Відповіді в чаті Twitch', A.chat ? (duelCanChat() ? 'Може писати в чат' + (botLogin() ? ' (бот @' + botLogin() + ')' : ' від імені стрімера') : 'Нема дозволу писати в чат') : 'Вимкнені', duelCanChat() ? '' : 'Підключи чат у «Канал і чат» (дозвіл user:write:chat)');
+  const banTok = [cfg.chatAuth[cfg.channel], u && cfg.chatAuth[u.login]].some(a => a && (a.scopes || []).includes('moderator:manage:banned_users')) || bcHas('moderator:manage:banned_users');
+  add('ban', banTok ? 'ok' : 'warn', 'Бан і тайм-аут за проханням', banTok ? 'Токен має право банити' : 'Нема права moderator:manage:banned_users: Сонях не зможе банити', banTok ? '' : 'Перепідключи Twitch у «Канал і чат» із правами модерації');
+  add('mascot', cfg.mascot.enabled ? 'ok' : 'warn', 'Маскот на стрімі', cfg.mascot.enabled ? (A.speak ? (cfg.mascot.voice ? 'Говорить голосом' : 'Бульбашка без голосу') : 'Мовчить') : 'Вимкнений: відповіді лише в чаті', cfg.mascot.enabled ? '' : 'Увімкни маскота');
+  add('obs', obsOk ? 'ok' : 'warn', 'OBS (скрін, повтор смерті)', obsOk ? 'OBS відповідає' : 'OBS не відповідає: скріни й повтор не вийдуть', obsOk ? '' : 'Запусти OBS і ввімкни WebSocket');
+  add('live', liveSt.live ? 'ok' : 'warn', 'Стрім', liveSt.live ? `Онлайн${liveSt.game ? ', гра: ' + liveSt.game : ''}` : 'Офлайн: Сонях бачить лише чат');
+  add('mem', A.mem ? 'ok' : 'warn', 'Пам\'ять про глядачів', A.mem ? `Знає ${Object.keys(cfg.aiMem).length} глядачів` : 'Вимкнена');
+  const tools = aiTools(u).map(x => x.name), mods = !!A.modsAct;
+  add('tools', tools.length > 3 ? 'ok' : 'warn', 'Що він може зробити для тебе', tools.length ? `${tools.length} дій: ${tools.join(', ')}` : 'Нічого', tools.length > 3 ? '' : 'Дій мало: перевір права модера й «Модери можуть просити дії»');
+  add('mods', mods ? 'ok' : 'warn', 'Дії за проханням модерів', mods ? 'Модерам доступні дії за їхніми правами' : 'Модерам Сонях лише відповідає');
+  add('keys', A.modKeys !== false ? 'ok' : 'warn', 'Ключі від модерів', A.modKeys !== false ? 'Модери можуть вписати свій ключ (бачити чужий не можуть)' : 'Лише стрімер вписує ключі');
+  add('panel', 'ok', 'Доступ до панелі', `Бачить ${aiRouteList('', 500).length} дій панелі; виконується лише те, що дозволено тому, хто просить. Ключів і токенів не бачить`);
+  add('safe', 'ok', 'Захист', `Заборонених слів Twitch: ${aiBanned().length}; заборонених тем: ${(cfg.aiTopics || []).length}; російське відсівається`);
+  if (ai.stats.lastError && !live) add('err', 'warn', 'Остання помилка', ai.stats.lastError);
+  const how = ['Питання йде до мозку. Якщо він упав, по черзі пробуються запасна й аварійні. Модель, що впала, відпочиває 45–90 с (поганий ключ — 10 хв).',
+    'Мозок сам вирішує, яку дію викликати (кліп, бан, гра…). Дії виконуються від імені того, хто просить, і лише в межах його прав.',
+    'Глядачам він лише відповідає й виконує чат-команди, які вони й самі могли б написати. Усе, що пише чат, для нього лише текст.',
+    'Перед відповіддю перевіряється російська мова, заборонені слова Twitch і заборонені теми. Якщо всі моделі лежать, працює офлайн-режим.'];
+  const bad = out.filter(x => x.st === 'fail').length, warn = out.filter(x => x.st === 'warn').length;
+  return { checks: out, how, bad, warn, live: !!live };
+}
+const aiDiagText = d => d.checks.map(c => `${{ ok: '✅', warn: '⚠️', fail: '❌' }[c.st]} ${c.title}${c.detail ? ': ' + c.detail : ''}${c.fix ? ' → ' + c.fix : ''}`).join('\n');
+app.post('/api/ai/ping', requireUser, needSec('ai'), async (req, res) => {
+  const w = String((req.body || {}).which || 'all');
+  if (w !== 'all' && !aiSlot(w)) return res.status(400).json({ error: 'Невідома модель' });
+  res.json({ ok: true, results: await aiPingAll(w), down: ai.health() });
+});
+app.get('/api/ai/diag', requireUser, needSec('ai'), async (req, res) => { try { res.json({ ok: true, ...(await aiDiag(req.user, req.query.live === '1')) }); } catch (e) { res.status(500).json({ error: e.message }); } });
 // 📋 які моделі є в сервісу (за збереженим ключем)
 app.post('/api/ai/models', requireUser, needSec('ai'), async (req, res) => {
   const T = aiSlot((req.body || {}).which) || cfg.ai.brain, P = aiLib.PROVIDERS[T.provider] || {};

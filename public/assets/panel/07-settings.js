@@ -329,6 +329,14 @@
   // ═════ 🤖 ШІ-Сонях ═════
   let aiCfg = null;
   const AI_TOOL_NAMES = { mascot_trick: '🎭 трюки маскота', pet_mascot: '🌱 тамагочі', make_clip: '✂️ кліп', add_marker: '🔖 мітка', screenshot: '📸 скрін', instant_replay: '⏪ повтор', start_game: '🎮 ігри чату', guess_game: '🎮 вгадай гру', twitch_poll: '🗳 голосування', chat_mode: '⚙️ режими чату', shoutout: '📣 шаутаут', announce: '📢 оголошення', chat_say: '💬 написати в чат', call_mods: '🙋 покликати модерів', show_text: '🪧 текст на екрані', drop_queue: '⏯ черга дропів', reminder: '⏰ нагадування', set_weather: '🌦 погода на сцені', quiz_custom: '❓ своя вікторина', remember_viewer: '🧠 запам\'ятати глядача', wiki: '🌍 Вікіпедія', read_chat: '👀 підсумок чату', panel_call: '🛠 уся панель', chat_punish: '⛔ бан і тайм-аут', dossier: '🗂 досьє', viewer_note: '📝 нотатки', ban_topic: '🚫 заборонені теми', challenge: '⏱ челендж', death_replay: '⏪ повтор смерті', story_beat: '📖 сюжет', viewer_of_week: '🏆 глядач тижня', set_character: '🎭 характер' };
+  // рядок зв'язку з моделлю: з пінгу (r) чи зі статистики справжніх запитів (T.net)
+  function aiNetDraw(el, T, r) {
+    const n = T.net, ms = x => (x / 1000).toFixed(1) + ' ' + tr('с');
+    if (r) { el.textContent = r.skip ? '⚪ ' + tr(r.error) : r.ok ? (r.ms > 6000 ? '🟡 ' : '🟢 ') + tr('відповіла за') + ' ' + ms(r.ms) : '🔴 ' + r.error; return; }
+    if (T.down) { el.textContent = '🚧 ' + tr('відпочиває ще') + ' ' + T.down + ' ' + tr('с') + (n && n.lastErr ? ' · ' + n.lastErr : ''); return; }
+    if (!n) { el.textContent = '⚪ ' + tr('зв\'язок ще не перевіряли'); return; }
+    el.textContent = (n.state === 'ok' ? (n.avgMs > 6000 ? '🟡' : '🟢') : '🔴') + ' ' + (n.state === 'ok' ? tr('працює') + ' · ' + ms(n.avgMs) + ' ' + tr('в середньому') : tr('збій') + (n.lastErr ? ': ' + n.lastErr : '')) + ' · ' + tr('вдалих') + ' ' + n.ok + ', ' + tr('збоїв') + ' ' + n.fail;
+  }
   function aiTgtDraw(w, T, canKeys, providers) {
     const box = document.querySelector('.ai-tgt[data-ai="' + w + '"]'); if (!box) return;
     box.innerHTML = '';
@@ -344,7 +352,8 @@
     const base = document.createElement('input'); base.className = 'input wide'; base.dataset.k = 'base'; base.value = T.base || '';
     const key = document.createElement('input'); key.className = 'input wide'; key.dataset.k = 'key'; key.type = 'password'; key.autocomplete = 'off';
     key.placeholder = T.hasKey ? '🔒 ' + tr('ключ збережено') + ' ' + (T.keyTail || '') + ' — ' + tr('встав новий, щоб замінити') : tr('API-ключ');
-    key.disabled = !canKeys; if (!canKeys) key.placeholder = T.hasKey ? '🔒 ' + tr('ключ є (змінює лише стрімер)') : '⚠️ ' + tr('ключ додає стрімер');
+    key.disabled = !canKeys; if (!canKeys) key.placeholder = T.hasKey ? '🔒 ' + tr('ключ є (стрімер заборонив модерам його міняти)') : '⚠️ ' + tr('ключ додає стрімер');
+    else if (T.hasKey && !T.keyTail) key.placeholder = '🔒 ' + tr('ключ збережено') + ' — ' + tr('встав новий, щоб замінити (старий ти не бачиш)');
     const lim = document.createElement('label'); lim.className = 'ai-lim dim';
     const limIn = document.createElement('input'); limIn.className = 'input'; limIn.type = 'number'; limIn.min = 0; limIn.dataset.k = 'dayLimit'; limIn.value = T.dayLimit || ''; limIn.placeholder = '0'; limIn.style.maxWidth = '110px';
     lim.append('💸 ' + tr('Ліміт запитів на день (0 — без ліміту)') + ' ', limIn);
@@ -391,7 +400,20 @@
       pmore.disabled = false;
     };
     if (T._key) key.value = T._key;
-    box.append(sel, mrow, pick, base, key, lim, hint);
+    // 📶 зв'язок: 🟢 працює · 🟡 повільно чи відпочиває · 🔴 помилка · ⚪ ще не пробували
+    const net = document.createElement('div'); net.className = 'ai-net wide';
+    const pingBtn = document.createElement('button'); pingBtn.type = 'button'; pingBtn.className = 'btn ghost'; pingBtn.textContent = '📶 ' + tr('Перевірити зв\'язок'); pingBtn.disabled = !T.hasKey && !T._key;
+    const netTxt = document.createElement('span');
+    netTxt.textContent = '';
+    net.append(netTxt, pingBtn);
+    aiNetDraw(netTxt, T);
+    pingBtn.onclick = async () => {
+      pingBtn.disabled = true; netTxt.textContent = '⏳ ' + tr('пінгую…');
+      try { const r = (await api('/api/ai/ping', { json: { which: w } })).results[0]; aiNetDraw(netTxt, { ...T, net: null }, r); }
+      catch (e) { netTxt.textContent = '🔴 ' + e.message; }
+      pingBtn.disabled = false;
+    };
+    box.append(sel, mrow, pick, base, key, lim, net, hint);
   }
   function aiTgtRead(w) {
     const box = document.querySelector('.ai-tgt[data-ai="' + w + '"]'); if (!box) return null;
@@ -427,6 +449,7 @@
     $('aiHumor').value = String(A.humor); $('aiSwear').value = String(A.swear);
     $('aiPersona').value = A.persona; $('aiSlang').value = A.slang; $('aiBanExtra').value = A.banExtra;
     $('aiModsAct').checked = A.modsAct; $('aiModsAct').disabled = !A.isOwner;
+    $('aiModKeys').checked = A.modKeys !== false; $('aiModKeys').disabled = !A.isOwner;
     for (const w of ['brain', 'fb', 'talk']) aiTgtDraw(w, A[w], A.canKeys, A.providers);
     aiExtraDraw(A);
     $('aiSt').textContent = A.ready ? '🟢 ' + tr('працює') : A.on ? '🟡 ' + tr('потрібен ключ мозку') : '⚪ ' + tr('вимкнено');
@@ -461,10 +484,10 @@
   }
   function initAi() {
     if (!$('aiBox') || initAi.done) return; initAi.done = true;
-    const cards = ['aiBox', 'aiModelBox', 'aiCharBox', 'aiSafeBox', 'aiWizBox', 'aiPresetBox', 'aiTopicBox', 'aiViewerBox', 'aiShowBox'];
+    const cards = ['aiBox', 'aiModelBox', 'aiDiagBox', 'aiCharBox', 'aiSafeBox', 'aiWizBox', 'aiPresetBox', 'aiTopicBox', 'aiViewerBox', 'aiShowBox'];
     api('/api/ai').then(aiDraw).catch(() => cards.forEach(id => { $(id).hidden = true; }));
     const save = b => api('/api/ai/settings', { json: b }).then(r => { aiDraw(r.ai); toast(tr('💾 Збережено')); }).catch(e => toast(e.message, true));
-    for (const [id, k] of [['aiOn', 'on'], ['aiChat', 'chat'], ['aiSpeak', 'speak'], ['aiVoice', 'voice'], ['aiReads', 'reads'], ['aiName', 'name'], ['aiModsAct', 'modsAct'], ['aiHost', 'host'], ['aiMem', 'mem'], ['aiWiki', 'wiki'], ['aiTox', 'tox']]) $(id).onchange = e => save({ [k]: e.target.checked });
+    for (const [id, k] of [['aiOn', 'on'], ['aiChat', 'chat'], ['aiSpeak', 'speak'], ['aiVoice', 'voice'], ['aiReads', 'reads'], ['aiName', 'name'], ['aiModsAct', 'modsAct'], ['aiModKeys', 'modKeys'], ['aiHost', 'host'], ['aiMem', 'mem'], ['aiWiki', 'wiki'], ['aiTox', 'tox']]) $(id).onchange = e => save({ [k]: e.target.checked });
     $('aiWarm').onchange = e => save({ warm: +e.target.value });
     $('aiSaveLive').onclick = () => save({ evCd: +$('aiEvCd').value, ev: Object.fromEntries([...document.querySelectorAll('#aiEvs input')].map(c => [c.dataset.ev, c.checked])) });
     $('aiTalkBtn').onclick = () => api('/api/ai/talk', { method: 'POST' }).then(() => toast('🌻 ' + tr('Сонях слухає — говори'))).catch(e => toast(e.message, true));
@@ -489,6 +512,24 @@
     { const g = document.querySelector('#mTabs [data-g="ai"]'); if (g) g.addEventListener('click', () => { memLoad(); api('/api/ai').then(aiDraw).catch(() => {}); }); }
     memLoad();
     for (const [id, k] of [['aiHumor', 'humor'], ['aiSwear', 'swear']]) $(id).onchange = e => save({ [k]: +e.target.value });
+    $('aiDiagRun').onclick = async () => {
+      const box = $('aiDiag'), b = $('aiDiagRun'); b.disabled = true; box.hidden = false; box.textContent = '⏳ ' + tr('Перевіряю моделі й усе решту…');
+      try {
+        const d = await api('/api/ai/diag?live=1'); box.innerHTML = '';
+        const sum = document.createElement('div'); sum.className = 'ai-dsum'; sum.textContent = d.bad ? '❌ ' + tr('Проблем') + ': ' + d.bad + (d.warn ? ' · ⚠️ ' + d.warn : '') : d.warn ? '⚠️ ' + tr('Працює, але є зауваження') + ': ' + d.warn : '✅ ' + tr('Усе гаразд'); box.appendChild(sum);
+        for (const c of d.checks) {
+          const r = document.createElement('div'); r.className = 'ai-dr ' + c.st;
+          const h = document.createElement('b'); h.textContent = { ok: '✅ ', warn: '⚠️ ', fail: '❌ ' }[c.st] + tr(c.title); r.appendChild(h);
+          if (c.detail) { const x = document.createElement('div'); x.className = 'dim'; x.textContent = c.detail; r.appendChild(x); }
+          if (c.fix) { const x = document.createElement('div'); x.textContent = '→ ' + tr(c.fix); r.appendChild(x); }
+          box.appendChild(r);
+        }
+        const hw = document.createElement('div'); hw.className = 'hint'; hw.style.whiteSpace = 'pre-line'; hw.textContent = '🧭 ' + tr('Як це працює') + ':\n' + d.how.map(x => '• ' + x).join('\n'); box.appendChild(hw);
+        api('/api/ai').then(aiDraw).catch(() => {});
+      } catch (e) { box.textContent = '❌ ' + e.message; }
+      b.disabled = false;
+    };
+    $('aiModKeys').checked = aiCfg ? aiCfg.modKeys !== false : true;
     $('aiTalkOn').onchange = e => { $('aiTalkBox').hidden = !e.target.checked; save({ talkOn: e.target.checked }); };
     $('aiSaveModels').onclick = () => save({ brain: aiTgtRead('brain'), fb: aiTgtRead('fb'), talk: aiTgtRead('talk'), extra: aiExtraRead() });
     $('aiSave').onclick = () => save({ cmd: $('aiCmd').value, cd: +$('aiCd').value, perMin: +$('aiPerMin').value, persona: $('aiPersona').value, slang: $('aiSlang').value });

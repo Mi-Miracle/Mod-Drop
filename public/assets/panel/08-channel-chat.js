@@ -237,7 +237,7 @@
     try { await api('/api/tchat/send', { json: { text, reply: TC.reply && TC.reply.id } }); tcSetReply(null); tcScroll(); }
     catch (e) { toast(e.message, true); }
   }
-  const LOG_TXT = { field: '🌾 змінив поле стріму', 'tg-ann': '📣 опублікував анонс у Telegram', 'am-allow': '🤖 пропустив з AutoMod', 'am-deny': '🤖 відхилив з AutoMod', 'ur-approve': '📨 схвалив запит на розбан', 'ur-deny': '📨 відхилив запит на розбан', poll: '🗳 запустив голосування', delete: '🗑 видалив повідомлення', timeout: '⏱ тайм-аут', ban: '⛔ бан', unban: '✅ розбан', warn: '⚠️ попередження', mode: '💬 змінив режим чату', clear: '🧹 очистив чат', shoutout: '📢 шаут-аут', 'shield-on': '🛡 увімкнув щит', 'shield-off': '🛡 вимкнув щит', 'raid-on': '🚨 захистив чат від рейду', 'raid-off': '🌤 зняв захист від рейду' };
+  const LOG_TXT = { 'ai-key': '🔑 змінив ключ чи адресу ШІ', field: '🌾 змінив поле стріму', 'tg-ann': '📣 опублікував анонс у Telegram', 'am-allow': '🤖 пропустив з AutoMod', 'am-deny': '🤖 відхилив з AutoMod', 'ur-approve': '📨 схвалив запит на розбан', 'ur-deny': '📨 відхилив запит на розбан', poll: '🗳 запустив голосування', delete: '🗑 видалив повідомлення', timeout: '⏱ тайм-аут', ban: '⛔ бан', unban: '✅ розбан', warn: '⚠️ попередження', mode: '💬 змінив режим чату', clear: '🧹 очистив чат', shoutout: '📢 шаут-аут', 'shield-on': '🛡 увімкнув щит', 'shield-off': '🛡 вимкнув щит', 'raid-on': '🚨 захистив чат від рейду', 'raid-off': '🌤 зняв захист від рейду' };
   function tcLogAdd(e, live) {
     const box = $('tlLog'), d = document.createElement('div');
     const t = document.createElement('time'); t.textContent = tcTime(e.at);
