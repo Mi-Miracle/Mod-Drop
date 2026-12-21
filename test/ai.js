@@ -1,5 +1,5 @@
 // 🧪 ШІ-Сонях без мережі: фейковий сервіс перевіряє виклик функцій, запасний сервіс, відсів російської, прибирання <think>
-const { AI, stripThink, isRu } = require('../lib/ai');
+const { AI, stripThink, isRu, modelTag } = require('../lib/ai');
 let bad = 0; const check = (c, m) => { console.log((c ? '✅ ' : '❌ ') + m); if (!c) bad++; };
 const res = (status, body) => ({ ok: status < 400, status, json: async () => body });
 const msg = m => res(200, { choices: [{ message: m }] });
@@ -65,6 +65,21 @@ const msg = m => res(200, { choices: [{ message: m }] });
   const T1 = AI.target({ provider: 'nvidia', key: 'k', dayLimit: 1 }), F1 = AI.target({ provider: 'groq', key: 'g' });
   const q1 = await ai10.ask({ brain: T1, fallback: F1, system: 's', text: 'а' }), q2 = await ai10.ask({ brain: T1, fallback: F1, system: 's', text: 'б' });
   check(q1.reply === 'головний' && q2.reply === 'запасний' && ai10.used(T1.model) === 1 && ai10.left(T1) === 0, 'денний ліміт: рахує й перемикає на запасний');
+
+  // 🚑 аварійні моделі: мозок і запасна лежать → відповідає перша аварійна; впала модель відпочиває й не чекається знову
+  { let hits = [];
+    const ai11 = new AI({ fetchImpl: async (url, o) => { const m = JSON.parse(o.body).model; hits.push(m); return /llama-3.3-70b-versatile|nemotron-3-ultra-550b-a55b$/.test(m) && !url.includes('openrouter') ? res(429, { error: { message: 'rate' } }) : msg({ content: 'аварійна ' + m }); } });
+    const A1 = AI.target({ provider: 'nvidia', key: 'k' }), A2 = AI.target({ provider: 'groq', key: 'g' }), A3 = AI.target({ provider: 'custom', base: 'http://x/v1', model: 'e1', key: 'e' }), A4 = AI.target({ provider: 'custom', base: 'http://x/v1', model: 'e2', key: 'e' });
+    const r = await ai11.ask({ brain: A1, fallback: A2, extra: [A3, A4], system: 's', text: 'а' });
+    check(r.reply === 'аварійна e1' && hits.length === 3, 'аварійна: мозок і запасна впали — відповідає перша аварійна');
+    hits = []; const r2b = await ai11.ask({ brain: A1, fallback: A2, extra: [A3, A4], system: 's', text: 'б' });
+    check(r2b.reply === 'аварійна e1' && hits.length === 1 && ai11.isDown(A1) && ai11.health()[A1.base + '|' + A1.model] > 0, 'впала модель відпочиває: другий запит іде одразу на аварійну');
+    check(modelTag('openrouter', 'x/y:free') === 'free' && modelTag('openrouter', 'x/y') === 'paid' && modelTag('openrouter', 'x/y', true) === 'free' && modelTag('groq', 'a') === 'limit' && modelTag('custom', 'a') === '', 'підписи моделей: free / платна / ліміт');
+    const ai12 = new AI({ fetchImpl: async () => res(500, {}) }); let thrown = false;
+    try { await ai12.ask({ brain: A1, fallback: A2, system: 's', text: 'в' }); } catch { thrown = true; }
+    try { await ai12.ask({ brain: A1, fallback: A2, system: 's', text: 'в' }); } catch {}
+    check(thrown && ai12.stats.calls === 4, 'усі впали: помилка, а наступна спроба знову пробує всіх');
+  }
 
   console.log(bad ? `\n❌ ШІ: ${bad} помилок` : '\n✅ ШІ-Сонях: усе гаразд');
   process.exit(bad ? 1 : 0);

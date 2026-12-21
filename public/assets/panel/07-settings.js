@@ -337,9 +337,10 @@
     sel.value = T.provider;
     const mrow = document.createElement('div'); mrow.className = 'copyline'; mrow.style.margin = '0';
     const model = document.createElement('input'); model.className = 'input'; model.dataset.k = 'model'; model.value = T.model || ''; model.maxLength = 120;
-    const dl = document.createElement('datalist'); dl.id = 'aiDl_' + w; model.setAttribute('list', dl.id);
-    const load = document.createElement('button'); load.type = 'button'; load.className = 'btn ghost'; load.textContent = '📋'; load.title = tr('Завантажити всі моделі сервісу (за збереженим ключем)');
-    mrow.append(model, load, dl);
+    const badge = document.createElement('span'); badge.className = 'ai-badge';
+    const load = document.createElement('button'); load.type = 'button'; load.className = 'btn ghost'; load.textContent = '📋'; load.title = tr('Список моделей: безкоштовні й платні');
+    mrow.append(model, badge, load);
+    if (T._key !== undefined) model.dataset.keep = '1';
     const base = document.createElement('input'); base.className = 'input wide'; base.dataset.k = 'base'; base.value = T.base || '';
     const key = document.createElement('input'); key.className = 'input wide'; key.dataset.k = 'key'; key.type = 'password'; key.autocomplete = 'off';
     key.placeholder = T.hasKey ? '🔒 ' + tr('ключ збережено') + ' ' + (T.keyTail || '') + ' — ' + tr('встав новий, щоб замінити') : tr('API-ключ');
@@ -348,28 +349,75 @@
     const limIn = document.createElement('input'); limIn.className = 'input'; limIn.type = 'number'; limIn.min = 0; limIn.dataset.k = 'dayLimit'; limIn.value = T.dayLimit || ''; limIn.placeholder = '0'; limIn.style.maxWidth = '110px';
     lim.append('💸 ' + tr('Ліміт запитів на день (0 — без ліміту)') + ' ', limIn);
     const hint = document.createElement('div'); hint.className = 'dim wide';
-    const fillDl = list => { dl.innerHTML = ''; for (const m of list) { const o = document.createElement('option'); o.value = m; dl.appendChild(o); } };
+    // 🏷 список моделей з підписами: 🆓 безкоштовна · ⚡ безкоштовна з лімітами · 💳 платна
+    const BADGE = { free: ['🆓 ' + tr('безкоштовна'), 'free'], limit: ['⚡ ' + tr('free з лімітами'), 'limit'], paid: ['💳 ' + tr('платна'), 'paid'] };
+    const known = new Map();
+    const setBadge = (el, tag) => { const b = BADGE[tag]; el.textContent = b ? b[0] : ''; el.className = 'ai-badge' + (b ? ' ' + b[1] : ''); };
+    const showTag = () => { const m = known.get(model.value.trim()); setBadge(badge, m ? m.tag : (/:free$/i.test(model.value) ? 'free' : '')); };
+    const pick = document.createElement('div'); pick.className = 'ai-pick wide'; pick.hidden = true;
+    const psearch = document.createElement('input'); psearch.className = 'input'; psearch.placeholder = '🔎 ' + tr('знайти модель');
+    const plist = document.createElement('div'); plist.className = 'ai-plist';
+    const pmore = document.createElement('button'); pmore.type = 'button'; pmore.className = 'btn ghost'; pmore.textContent = '⬇ ' + tr('Підтягнути всі моделі сервісу (потрібен ключ)');
+    pick.append(psearch, plist, pmore);
+    const drawPick = () => {
+      const q = psearch.value.trim().toLowerCase(), rank = { free: 0, limit: 1, '': 2, paid: 3 };
+      const items = [...known.values()].filter(m => !q || m.id.toLowerCase().includes(q)).sort((a, b) => (rank[a.tag] - rank[b.tag]) || (a.id < b.id ? -1 : 1)).slice(0, 250);
+      plist.innerHTML = '';
+      for (const m of items) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ai-pi' + (m.id === model.value ? ' on' : '');
+        const n = document.createElement('span'); n.textContent = m.id; const t = document.createElement('span'); setBadge(t, m.tag);
+        b.append(n, t); b.onclick = () => { model.value = m.id; pick.hidden = true; showTag(); }; plist.appendChild(b);
+      }
+      if (!items.length) { const d = document.createElement('div'); d.className = 'dim'; d.textContent = tr('Нічого не знайдено — впиши назву вручну'); plist.appendChild(d); }
+    };
+    const fillDl = list => { for (const m of list) { const o = typeof m === 'string' ? { id: m, tag: '' } : m; if (o && o.id) known.set(o.id, o); } showTag(); drawPick(); };
+    psearch.oninput = drawPick; model.oninput = showTag;
     const drawHint = () => {
       const p = providers[sel.value] || {}; hint.innerHTML = '';
       if (p.keyUrl) { const a = document.createElement('a'); a.href = p.keyUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '🔑 ' + tr('Отримати безкоштовний ключ') + ' — ' + p.name; hint.appendChild(a); }
       model.placeholder = p.model || tr('назва моделі'); base.placeholder = p.base || 'https://…/v1'; base.hidden = sel.value !== 'custom' && !base.value;
       limIn.placeholder = { openrouter: '50', groq: '1000' }[sel.value] || '0';
       if (p.limHint) { const d = document.createElement('div'); d.textContent = 'ℹ️ ' + tr(p.limHint); hint.appendChild(d); }
-      fillDl(p.models || []);
+      known.clear(); fillDl(p.models || []);
     };
     sel.onchange = drawHint; drawHint();
     load.onclick = async () => {
-      load.disabled = true; load.textContent = '⏳';
-      try { const r = await api('/api/ai/models', { json: { which: w } }); fillDl(r.models); toast(tr('Моделей') + ': ' + r.models.length + ' — ' + tr('клікни в поле моделі, щоб обрати')); model.focus(); }
-      catch (e) { toast(e.message, true); }
-      load.disabled = false; load.textContent = '📋';
+      pick.hidden = !pick.hidden; if (!pick.hidden) { drawPick(); psearch.focus(); }
     };
-    box.append(sel, mrow, base, key, lim, hint);
+    pmore.onclick = async () => {
+      pmore.disabled = true;
+      try { const r = await api('/api/ai/models', { json: { which: w } }); fillDl(r.info || r.models); toast(tr('Моделей') + ': ' + r.models.length); }
+      catch (e) { toast(e.message, true); }
+      pmore.disabled = false;
+    };
+    if (T._key) key.value = T._key;
+    box.append(sel, mrow, pick, base, key, lim, hint);
   }
   function aiTgtRead(w) {
     const box = document.querySelector('.ai-tgt[data-ai="' + w + '"]'); if (!box) return null;
     const o = {}; for (const el of box.querySelectorAll('[data-k]')) { if (el.dataset.k === 'key') { if (el.value.trim()) o.key = el.value.trim(); } else if (el.dataset.k === 'dayLimit') o.dayLimit = +el.value || 0; else o[el.dataset.k] = el.value.trim(); }
     return o;
+  }
+  // 🚑 аварійні моделі: до 4, пробуються по черзі після запасної
+  let aiExtraDraft = null;
+  function aiExtraRead() { return [...document.querySelectorAll('#aiExtraList .ai-extra')].map(d => ({ idx: +d.dataset.idx, ...aiTgtRead(d.dataset.w) })); }
+  function aiExtraDraw(A, draft) {
+    const list = $('aiExtraList'); if (!list) return; list.innerHTML = '';
+    const items = draft || (A.extra || []).map((T, i) => ({ idx: i, T }));
+    items.forEach((it, i) => {
+      const w = 'x' + i, d = document.createElement('div'); d.className = 'ai-extra'; d.dataset.idx = it.idx; d.dataset.w = w;
+      const h = document.createElement('div'); h.className = 'ai-xh';
+      const t = document.createElement('b'); t.textContent = '🚑 ' + tr('Аварійна') + ' №' + (i + 1);
+      const st = document.createElement('span'); st.className = 'dim'; st.textContent = it.T.down ? '🚧 ' + tr('відпочиває') + ' ' + it.T.down + ' ' + tr('с') : '';
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'btn ghost'; x.textContent = '✕'; x.title = tr('Прибрати');
+      x.onclick = () => { const cur = aiExtraRead(); cur.splice(i, 1); aiExtraDraw(A, cur.map(c => ({ idx: c.idx, T: { ...c, hasKey: c.idx >= 0 && !!((A.extra || [])[c.idx] || {}).hasKey, keyTail: c.idx >= 0 ? ((A.extra || [])[c.idx] || {}).keyTail : '', _key: c.key } }))); };
+      h.append(t, st, x);
+      const box = document.createElement('div'); box.className = 'ai-tgt'; box.dataset.ai = w;
+      d.append(h, box); list.appendChild(d);
+      aiTgtDraw(w, { provider: 'openrouter', ...it.T }, A.canKeys, A.providers);
+    });
+    $('aiExtraAdd').hidden = items.length >= 4;
+    $('aiExtraAdd').onclick = () => { const cur = aiExtraRead(); cur.push({ idx: -1, provider: 'openrouter', model: '' }); aiExtraDraw(A, cur.map(c => ({ idx: c.idx, T: { ...c, hasKey: c.idx >= 0 && !!((A.extra || [])[c.idx] || {}).hasKey, keyTail: c.idx >= 0 ? ((A.extra || [])[c.idx] || {}).keyTail : '', _key: c.key } }))); };
   }
   function aiDraw(A) {
     aiCfg = A;
@@ -380,6 +428,7 @@
     $('aiPersona').value = A.persona; $('aiSlang').value = A.slang; $('aiBanExtra').value = A.banExtra;
     $('aiModsAct').checked = A.modsAct; $('aiModsAct').disabled = !A.isOwner;
     for (const w of ['brain', 'fb', 'talk']) aiTgtDraw(w, A[w], A.canKeys, A.providers);
+    aiExtraDraw(A);
     $('aiSt').textContent = A.ready ? '🟢 ' + tr('працює') : A.on ? '🟡 ' + tr('потрібен ключ мозку') : '⚪ ' + tr('вимкнено');
     $('aiOnSt').textContent = A.on ? (A.ready ? tr('працює') : tr('потрібен ключ')) : tr('вимкнено');
     $('aiChatSt').textContent = !A.canChat ? '⚠️ ' + tr('нема доступу до чату') : A.chat ? '!' + A.cmd + (A.name ? ' · «' + tr('Сонях') + ', …»' : '') : tr('мовчить у чаті');
@@ -390,7 +439,7 @@
     // 💸 квота: скільки запитів сьогодні на кожну модель і за останню хвилину
     const qb = $('aiQuota'); qb.innerHTML = '';
     const qrow = (label, used, lim) => { const d = document.createElement('div'); d.textContent = `${label}: ${used}${lim ? ' / ' + lim : ''} ${tr('сьогодні')}${lim ? ' · ' + tr('лишилось') + ' ' + Math.max(0, lim - used) : ''}`; if (lim) { const b = document.createElement('div'); b.className = 'bar'; const i = document.createElement('i'); const pc = Math.min(100, Math.round(used / lim * 100)); i.style.width = pc + '%'; if (pc >= 85) i.className = 'hot'; b.appendChild(i); d.appendChild(b); } qb.appendChild(d); };
-    for (const [w, l] of [['brain', '🧠'], ['fb', '🛟'], ['talk', '✍️']]) { const T = A[w]; if (!T.hasKey || (w === 'talk' && !A.talkOn)) continue; qrow(l + ' ' + (T.model || A.providers[T.provider].model), T.today, T.dayLimit); }
+    for (const [T, l, on] of [[A.brain, '🧠', 1], [A.fb, '🛟', 1], [A.talk, '✍️', A.talkOn], ...(A.extra || []).map(x => [x, '🚑', 1])]) { if (!T.hasKey || !on) continue; qrow(l + ' ' + (T.model || A.providers[T.provider].model) + (T.down ? ' 🚧 ' + tr('відпочиває') + ' ' + T.down + ' ' + tr('с') : ''), T.today, T.dayLimit); }
     if (A.ready) { const d = document.createElement('div'); d.textContent = `⏱ ${tr('За останню хвилину')}: ${A.minute} / ${A.perMin}`; qb.appendChild(d); }
     // 🎉 події
     const EVN = { follow: '💛 Фолови', sub: '💙 Підписки', gift: '🎁 Подарунки', raid: '🚀 Рейди', bits: '💎 Бітси', donate: '🍩 Донати', death: '💀 Смерті (лічильник «смерті»)', newbie: '👋 Новачки в чаті' };
@@ -441,7 +490,7 @@
     memLoad();
     for (const [id, k] of [['aiHumor', 'humor'], ['aiSwear', 'swear']]) $(id).onchange = e => save({ [k]: +e.target.value });
     $('aiTalkOn').onchange = e => { $('aiTalkBox').hidden = !e.target.checked; save({ talkOn: e.target.checked }); };
-    $('aiSaveModels').onclick = () => save({ brain: aiTgtRead('brain'), fb: aiTgtRead('fb'), talk: aiTgtRead('talk') });
+    $('aiSaveModels').onclick = () => save({ brain: aiTgtRead('brain'), fb: aiTgtRead('fb'), talk: aiTgtRead('talk'), extra: aiExtraRead() });
     $('aiSave').onclick = () => save({ cmd: $('aiCmd').value, cd: +$('aiCd').value, perMin: +$('aiPerMin').value, persona: $('aiPersona').value, slang: $('aiSlang').value });
     $('aiSaveBan').onclick = () => save({ banExtra: $('aiBanExtra').value, ...(aiCfg && aiCfg.isOwner ? { banOff: [...document.querySelectorAll('#aiBanGroups input')].filter(c => !c.checked && !c.disabled).map(c => c.dataset.g) } : {}) });
     for (const b of document.querySelectorAll('[data-aitest]')) b.onclick = async () => {

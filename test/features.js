@@ -849,6 +849,15 @@ function live(url, headers = {}) {
     await mod.post('/api/ai/settings', { brain: { key: 'sk-hack' }, humor: 1, modsAct: false });
     { const m = await (await st.get('/api/ai')).json(); check(m.brain.keyTail === '…1234' && m.humor === 1 && m.modsAct === true, 'ШІ: модер міняє характер, але не ключ і не дозволи'); }
     check((await (await st.post('/api/ai/models', { which: 'brain' })).json()).models.join() === 'fake,fake-2', 'ШІ: список моделей із сервісу');
+    { const mi = await (await st.post('/api/ai/models', { which: 'brain' })).json(); check(Array.isArray(mi.info) && mi.info.length === 2 && mi.info[0].id === 'fake', 'ШІ: список моделей несе підписи');
+      const fb = `http://localhost:${PORT + 2000}/v1`;
+      let x = await (await st.post('/api/ai/settings', { extra: [{ idx: -1, provider: 'custom', base: fb, model: 'fake', key: 'sk-extra-aaaa' }, { idx: -1, provider: 'openrouter', model: 'x/y:free', key: 'sk-extra-bbbb' }] })).json();
+      check(x.ok && x.ai.extra.length === 2 && x.ai.extra[0].hasKey && x.ai.extra[1].tag === 'free' && !JSON.stringify(x.ai).includes('sk-extra'), 'ШІ: аварійні моделі зберігаються, ключ не віддається назад');
+      x = await (await st.post('/api/ai/settings', { extra: [{ idx: 1, model: 'x/z:free' }] })).json();
+      check(x.ai.extra.length === 1 && x.ai.extra[0].model === 'x/z:free' && x.ai.extra[0].keyTail === '…bbbb', 'ШІ: порядок аварійних міняється, ключ лишається');
+      await mod.post('/api/ai/settings', { extra: [{ idx: 0, key: 'sk-hack' }] });
+      check((await (await st.get('/api/ai')).json()).extra[0].keyTail === '…bbbb', 'ШІ: модер не міняє ключ аварійної');
+      x = await (await st.post('/api/ai/settings', { extra: [] })).json(); check(x.ai.extra.length === 0, 'ШІ: аварійні можна прибрати'); }
     const a = await (await st.post('/api/ai/ask', { text: 'привіт' })).json();
     check(a.ok && a.reply === 'Йоу, я Сонях 🌻' && asked.length === 1 && Array.isArray(asked[0].tools), 'ШІ: стрімер питає з панелі — є відповідь і дії');
     check(asked[0].messages[0].content.includes('ТІЛЬКИ українською'), 'ШІ: промпт вимагає українську');
