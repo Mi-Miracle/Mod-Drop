@@ -160,7 +160,7 @@
     $('secRecNew').disabled = !on;
     // пристрої
     $('secNotify').checked = S.notifyNew;
-    $('secNotifyHint').textContent = tr(S.tgReady ? 'Місто, браузер і кнопка «Це не я → вийти скрізь». Приходить у твій чат з ботом (той, що для автобекапу)' : '⚠️ Спершу підключи бота в «✈️ Telegram» → «Автобекап» і натисни «Знайти мій чат»: сповіщення приходять туди');
+    $('secNotifyHint').textContent = tr(S.tgReady ? 'Місто, браузер і кнопка «Це не я → вийти скрізь». Приходить у твій чат з ботом (той, що для автобекапу)' : '⚠️ Спершу підключи бота в «📣 Анонси» → «Автобекап» і натисни «Знайти мій чат»: сповіщення приходять туди');
     const dl = $('secDevList'); dl.innerHTML = '';
     for (const d of S.devices) {
       const li = document.createElement('li');

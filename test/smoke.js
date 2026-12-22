@@ -197,13 +197,27 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
     for (const g of gs) { await pg.evaluate(g => document.querySelector(`#mTabs [data-g="${g}"]`).click(), g); await pg.waitForTimeout(400); if (process.env.SHOTS) await pg.screenshot({ path: `${process.env.SHOTS}/${pg.md}-${g}.png`, fullPage: true }); }
     return gs;
   };
+  // 📣 анонси в Telegram — окрема верхня вкладка
+  const annTab = async pg => {
+    const r = await pg.evaluate(() => { const b = document.getElementById('vtAnn'); if (!b || b.hidden) return false; b.click(); const vis = id => document.getElementById(id).offsetParent !== null; return vis('tgBox') && vis('tgAnnBox') && !vis('mTabs'); });
+    await pg.waitForTimeout(400); if (process.env.SHOTS) await pg.screenshot({ path: `${process.env.SHOTS}/${pg.md}-ann.png` });
+    return r;
+  };
+  // 🌻 картки Соняха мають малюватися (пресети, перемикачі)
+  const sonyahOk = async pg => {
+    await pg.evaluate(() => document.querySelector('#mTabs [data-g=ai]').click()); await pg.waitForTimeout(1200);
+    const r = await pg.evaluate(() => ({ pre: document.querySelectorAll('#aiPresets button').length, polite: document.getElementById('aiPolite').checked }));
+    if (process.env.SHOTS) await pg.locator('#aiExtraBox').screenshot({ path: `${process.env.SHOTS}/extra.png` });
+    r.pre >= 8 && r.polite ? ok('картки Соняха намальовані') : fail('картки Соняха порожні: ' + JSON.stringify(r));
+  };
   const md = await open('панель модера', '/auth/dev?login=test_mod'); md.md = 'mod';
   const mg = await allTabs(md);
-  ['fans', 'tg', 'keys', 'diag'].every(g => mg.includes(g)) && !mg.includes('mods') ? ok('модер бачить свої вкладки: ' + mg.join(', ')) : fail('вкладки модера: ' + mg.join(', '));
+  await sonyahOk(md);
+  ['fans', 'keys', 'diag'].every(g => mg.includes(g)) && !mg.includes('mods') && !mg.includes('tg') && await annTab(md) ? ok('модер бачить свої вкладки: ' + mg.join(', ')) : fail('вкладки модера: ' + mg.join(', '));
   await post('/api/mods/test_mod', { super: true }, ck);
   const spg = await open('панель супер-модера', '/auth/dev?login=test_mod'); spg.md = 'super';
   const sg = await allTabs(spg);
-  ['mods', 'zones', 'voice', 'coop', 'mono', 'keys', 'diag', 'tg'].every(g => sg.includes(g)) && !sg.includes('sec') && !sg.includes('links') ? ok('супер-модер бачить усе, крім ключів: ' + sg.join(', ')) : fail('вкладки супер-модера: ' + sg.join(', '));
+  ['mods', 'zones', 'voice', 'coop', 'mono', 'keys', 'diag'].every(g => sg.includes(g)) && await annTab(spg) && !sg.includes('sec') && !sg.includes('links') ? ok('супер-модер бачить усе, крім ключів: ' + sg.join(', ')) : fail('вкладки супер-модера: ' + sg.join(', '));
   await post('/api/mods/test_mod', { super: false }, ck);
   await open('оверлей', `/overlay?key=${encodeURIComponent(KEY)}`, { viewport: { width: 1920, height: 1080 } });
   await open('Тільки для тебе', `/private?key=${encodeURIComponent(KEY)}`);

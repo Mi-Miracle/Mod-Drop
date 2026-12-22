@@ -197,6 +197,7 @@
     es.addEventListener('inbox', e => onInbox(JSON.parse(e.data)));
     es.addEventListener('sub', e => onSub(JSON.parse(e.data)));
     es.addEventListener('voicecmd', e => onVoiceCmd(JSON.parse(e.data)));
+    es.addEventListener('whisper', e => { const d = JSON.parse(e.data); toast('🎧 ' + d.text); });
     es.addEventListener('draw', e => { const d = JSON.parse(e.data); dSent.set(d.id, d); drawSentLayer(); });
     es.addEventListener('drawremove', e => { dSent.delete(JSON.parse(e.data).id); drawSentLayer(); });
     es.addEventListener('drawclear', e => { const l = JSON.parse(e.data).login; for (const [id, d] of dSent) if (!l || d.by.login === l) dSent.delete(id); drawSentLayer(); });

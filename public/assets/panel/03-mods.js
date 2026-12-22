@@ -22,16 +22,17 @@
   let view = 'drops';
   function setView(v, save = true) {
     if ($('viewTabs').hidden) v = 'drops';
-    view = v === 'manage' && !$('viewTabs').querySelector('[data-v=manage]').hidden ? 'manage' : v === 'stream' ? 'stream' : v === 'music' && !$('vtMusic').hidden ? 'music' : 'drops';
+    view = v === 'manage' && !$('viewTabs').querySelector('[data-v=manage]').hidden ? 'manage' : v === 'stream' ? 'stream' : v === 'ann' && !$('vtAnn').hidden ? 'ann' : v === 'music' && !$('vtMusic').hidden ? 'music' : 'drops';
     document.querySelector('.main').hidden = view !== 'drops';
     $('musicView').hidden = view !== 'music'; if (view === 'music') srOpen();
     $('streamView').hidden = view !== 'stream';
     if (view === 'stream') openStreamView(); else closeStreamView();
-    $('manage').hidden = view !== 'manage';
+    $('manage').hidden = view !== 'manage' && view !== 'ann';
+    $('manage').classList.toggle('ann', view === 'ann');
     $('mTabs').hidden = view !== 'manage';
-    if (view === 'manage') setGroup(group, false);
+    if (view === 'manage' || view === 'ann') setGroup(group, false);
     setTimeout(refreshFrame);
-    document.body.classList.toggle('view-manage', view === 'manage');
+    document.body.classList.toggle('view-manage', view === 'manage' || view === 'ann');
     document.body.classList.toggle('view-stream', view === 'stream');
     document.body.classList.toggle('view-music', view === 'music');
     for (const b of $$('#viewTabs button')) b.classList.toggle('on', b.dataset.v === view);
@@ -43,6 +44,7 @@
     $('viewTabs').querySelector('[data-v=manage]').hidden = !!modOnly;
     for (const b of $$('#viewTabs button')) b.onclick = () => { setView(b.dataset.v); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     let v = 'drops'; try { v = localStorage.getItem('md_view') || 'drops'; } catch {}
+    initViews.want = v;
     setView(v, false);
   }
   const toDrops = () => { if (view !== 'drops') setView('drops'); };
@@ -52,6 +54,16 @@
   function setGroup(g, save = true) {
     const cards = $$('#manage > .card[data-group]');
     const avail = new Set(cards.filter(c => !c.hidden && !c.dataset.off).map(c => c.dataset.group));
+    // 📣 анонси (група tg) живуть в окремій верхній вкладці, а не в налаштуваннях
+    const ann = avail.delete('tg');
+    $('vtAnn').hidden = !ann || $('viewTabs').hidden;
+    if (ann && initViews.want === 'ann') { initViews.want = ''; setView('ann', false); return; }
+    if (view === 'ann') {
+      if (!ann) return setView('drops', false);
+      for (const c of cards) c.classList.toggle('g-off', c.dataset.group !== 'tg');
+      $('manage').classList.toggle('one', cards.filter(c => c.dataset.group === 'tg' && !c.hidden).length < 2);
+      return;
+    }
     for (const b of $$('#mTabs button')) b.hidden = !avail.has(b.dataset.g);
     if (!avail.has(g)) g = [...$$('#mTabs button')].map(b => b.dataset.g).find(x => avail.has(x)) || 'main';
     group = g;

@@ -11,6 +11,7 @@
     for (const b of $$('#tabs button')) add('📤', tr('Надіслати') + ': ' + lbl(b), () => { goView('drops'); b.click(); setTimeout(() => { const i = document.querySelector('.pane.on input, .pane.on textarea'); i && i.focus(); }, 80); }, '', 'дроп send');
     // вкладки й розділи налаштувань
     for (const b of $$('#viewTabs button')) if (!b.hidden) add('🗂', lbl(b), () => b.click(), tr('вкладка'));
+    if ($('vtAnn') && !$('vtAnn').hidden) add('📣', tr('Анонси в Telegram'), () => goView('ann'), '', 'telegram tg анонси');
     for (const b of $$('#mTabs button')) if (!b.hidden) add('⚙️', lbl(b), () => { goView('manage'); b.click(); }, tr('Налаштування дропу'), 'settings');
     // дії з параметром
     if ($('duelBtn') && visible($('duelBtn'))) add('⚔️', tr('Дуель @нік'), q => { const m = /@?([a-z0-9_]{3,25})/i.exec(q.replace(/^.*?дуел\S*|^.*?duel\S*/i, '')); $('duelBtn').click(); if (m) setTimeout(() => { const i = document.querySelector('#duelBox input'); if (i) { i.value = m[1]; i.dispatchEvent(new Event('input')); } }, 60); }, tr('напиши «дуель @нік»'), 'duel');

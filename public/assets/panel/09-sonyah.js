@@ -1,11 +1,14 @@
-// Панель Mod Drop — частина «10-sonyah». Усі частини склеюються по порядку в /assets/panel.js (одна спільна область видимості).
+// Панель Mod Drop — частина «09-sonyah» (має йти перед 10-send, який закриває спільну область). Усі частини склеюються по порядку в /assets/panel.js (одна спільна область видимості).
   // ═════ 🌻 Сонях 3.46: майстер, пресети, заборонені теми, досьє й нотатки, челендж, сюжет, глядач тижня ═════
   let syCfg = null;
+  const SY_EXTRA = [['aiPolite', 'polite'], ['aiWhisper', 'whisper'], ['aiWhisperVoice', 'whisperVoice'], ['aiGuests', 'guests'], ['aiCourt', 'court']];
   function syEl(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function syHm(t) { return new Date(t).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'uk-UA', { hour: '2-digit', minute: '2-digit' }); }
   function sonyahDraw(A) {
     syCfg = A;
     $('aiTone').checked = A.tone; $('aiOffline').checked = A.offline; $('aiStory').checked = A.story; $('aiDeathRep').checked = A.deathReplay; $('aiWeekAuto').checked = A.weekAuto;
+    for (const [id, k] of SY_EXTRA) $(id).checked = A[k];
+    $('aiPoliteSt').textContent = !A.polite ? '' : A.voiceOpen ? '✅ ' + tr('Помічник відкритий') : '⚠️ ' + tr('Голосовий помічник не відкритий');
     $('aiOfflineN').textContent = A.offlineN ? `${tr('Відповідав без ШІ')}: ${A.offlineN}` : '';
     const box = $('aiPresets'); box.innerHTML = '';
     for (const p of A.presets || []) {
@@ -124,7 +127,23 @@
     const storyAdd = () => { const v = $('aiStoryNew').value.trim(); if (v) api('/api/ai/story', { json: { add: v } }).then(() => { $('aiStoryNew').value = ''; storyLoad(); }).catch(e => toast(e.message, true)); };
     $('aiStoryAdd').onclick = storyAdd; $('aiStoryNew').onkeydown = e => { if (e.key === 'Enter') storyAdd(); };
     $('aiStoryClear').onclick = () => confirm(tr('Очистити сюжет стріму?')) && api('/api/ai/story', { json: { clear: true } }).then(storyLoad).catch(e => toast(e.message, true));
-    const all = () => { topicsLoad(); chLoad(); weekLoad(); storyLoad(); };
+    for (const [id, k] of SY_EXTRA) $(id).onchange = e => save({ [k]: e.target.checked });
+    $('aiWhisperSend').onclick = () => api('/api/ai/whisper', { json: { text: $('aiWhisperText').value } }).then(() => { $('aiWhisperText').value = ''; toast('🎧 ' + tr('Шепнув')); }).catch(e => toast(e.message, true));
+    // 👎 і ⚖️
+    const fixLoad = () => api('/api/ai/replies').then(r => {
+      $('aiCourtSt').textContent = r.court ? `${r.court.a} vs ${r.court.b}` : '';
+      const fill = (box, list, empty, make) => { box.innerHTML = ''; if (!list.length) box.textContent = tr(empty); for (const x of list) box.appendChild(make(x)); };
+      const row = (title, text, btn, hint, on) => { const d = syEl('div', 'row'), b = syEl('button', '', btn); b.type = 'button'; b.title = tr(hint); b.onclick = on; d.append(syEl('b', '', title), syEl('span', 'nt', text), b); return d; };
+      fill($('aiReplies'), r.list, 'Сонях ще нічого не казав', x => row(syHm(x.at), `«${x.q}» → ${x.a}`, '👎', 'Так не кажи', () => {
+        const good = prompt(tr('Як треба було відповісти? Можна лишити порожнім'), '');
+        if (good !== null) api('/api/ai/fix', { json: { id: x.id, good } }).then(() => { toast('👎 ' + tr('Запамʼятав')); fixLoad(); }).catch(e => toast(e.message, true));
+      }));
+      fill($('aiFixList'), r.fixes, 'Поки нічого', f => row('✕ ' + f.bad.slice(0, 80), f.good ? '✓ ' + f.good : '', '🗑', 'Забути', () => api('/api/ai/fix', { json: { del: f.at } }).then(fixLoad).catch(e => toast(e.message, true))));
+    }).catch(() => {});
+    $('aiFixReload').onclick = fixLoad;
+    $('aiCourtGo').onclick = () => api('/api/ai/court', { json: { a: $('aiCourtA').value, b: $('aiCourtB').value, topic: $('aiCourtTopic').value } }).then(() => { toast('⚖️ ' + tr('Суд іде')); fixLoad(); }).catch(e => toast(e.message, true));
+    $('aiCourtStop').onclick = () => api('/api/ai/court', { json: { stop: true } }).then(fixLoad).catch(e => toast(e.message, true));
+    const all = () => { topicsLoad(); chLoad(); weekLoad(); storyLoad(); fixLoad(); };
     { const g = document.querySelector('#mTabs [data-g="ai"]'); if (g) g.addEventListener('click', all); }
     all();
   }

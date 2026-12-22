@@ -293,6 +293,13 @@
         setTimeout(done, 30000);
       }));
     });
+    // 🎧 шепіт Соняха: видно й чутно тільки тут
+    es.addEventListener('whisper', e => {
+      const d = JSON.parse(e.data);
+      $('remindTxt').textContent = d.text; $('remindBy').textContent = d.from || '';
+      $('remindBan').hidden = false;
+      if (d.src) sayQ = sayQ.then(() => new Promise(done => { const a = new Audio(d.src); if (a.setSinkId && $('sink').value) a.setSinkId($('sink').value).catch(() => {}); a.onended = a.onerror = () => done(); a.play().catch(er => { askGate(er); done(); }); setTimeout(done, 30000); }));
+    });
     es.addEventListener('item', e => {
       const it = JSON.parse(e.data);
       feed = [it, ...feed.filter(f => f.id !== it.id)].slice(0, 20);

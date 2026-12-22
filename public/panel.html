@@ -276,7 +276,7 @@
       </form>
     </div>
 
-    <nav class="glass viewtabs" id="viewTabs" hidden><button type="button" data-v="drops" class="on">📤 <span>Дропи</span></button><button type="button" data-v="stream">📺 <span>Стрім і чат</span></button><button type="button" data-v="music" id="vtMusic">🎵 <span>Музика</span></button><button type="button" data-v="manage">🎛 <span>Налаштування дропу</span><i class="vt-dot" id="vtDot" hidden></i></button></nav>
+    <nav class="glass viewtabs" id="viewTabs" hidden><button type="button" data-v="drops" class="on">📤 <span>Дропи</span></button><button type="button" data-v="stream">📺 <span>Стрім і чат</span></button><button type="button" data-v="music" id="vtMusic">🎵 <span>Музика</span></button><button type="button" data-v="ann" id="vtAnn" hidden>📣 <span>Анонси</span></button><button type="button" data-v="manage">🎛 <span>Налаштування дропу</span><i class="vt-dot" id="vtDot" hidden></i></button></nav>
 
     <div class="glass reh-ban" id="rehearseBan" hidden>🎭 Режим репетиції — усе, що ти надсилаєш, іде у тренувальне вікно, на стрім нічого не потрапляє</div>
 
@@ -915,6 +915,28 @@
         <div class="hint" style="margin:0 0 8px">Перевіряє зв'язок з усіма моделями і все, до чого Сонях має доступ: чат, право банити, OBS, маскота, дії для тебе й модерів. Покаже, що не так і як виправити. Те саме можна спитати в нього: «Сонях, перевір себе».</div>
         <div class="btns"><button class="btn primary" type="button" id="aiDiagRun">▶ Перевірити зв'язок і все решту</button></div>
         <div class="ai-diag" id="aiDiag" hidden></div>
+      </div>
+      <div class="glass card" id="aiExtraBox" data-group="ai">
+        <div class="card-title">🤫 Манери Соняха</div>
+        <div class="row-switch"><div class="t"><b>🤫 Не перебиває</b><span>Голос на стрімі чекає паузи, поки ти говориш (до 20 с). Треба відкритий 🎙 голосовий помічник<br><small id="aiPoliteSt"></small></span></div><label class="switch"><input type="checkbox" id="aiPolite"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🎧 Шепіт стрімеру</b><span>Підказки (хто рейдить і що стрімив) тільки у вікні «Тільки для тебе» й панелі, не на стрім</span></div><label class="switch"><input type="checkbox" id="aiWhisper"><span></span></label></div>
+        <div class="row-switch"><div class="t"><b>🔊 Шепіт голосом</b><span>Звучить у вікні «Тільки для тебе». Перевір, щоб цей звук не йшов на стрім</span></div><label class="switch"><input type="checkbox" id="aiWhisperVoice"><span></span></label></div>
+        <div class="copyline"><input class="input" id="aiWhisperText" maxlength="300" placeholder="шепнути стрімеру…"><button class="btn" type="button" id="aiWhisperSend">🎧 Шепнути</button></div>
+        <div class="row-switch" style="margin-top:8px"><div class="t"><b>🌍 Гості з-за кордону</b><span>Вітає іноземний рейд їхньою мовою, а переклад шепоче тобі. Російської нема й не буде</span></div><label class="switch"><input type="checkbox" id="aiGuests"><span></span></label></div>
+      </div>
+      <div class="glass card" id="aiCourtBox" data-group="ai">
+        <div class="card-title">⚖️ Суд Соняха <span class="sub" id="aiCourtSt"></span></div>
+        <div class="row-switch"><div class="t"><b>⚖️ Увімкнено</b><span>Сторони пишуть захист, чат голосує 1 або 2, Сонях виносить вирок. У чаті модерам: <code>!суд @перший @другий тема</code></span></div><label class="switch"><input type="checkbox" id="aiCourt"><span></span></label></div>
+        <div class="grid2"><input class="input" id="aiCourtA" maxlength="26" placeholder="нік першого"><input class="input" id="aiCourtB" maxlength="26" placeholder="нік другого"></div>
+        <input class="input" id="aiCourtTopic" maxlength="120" placeholder="про що сперечаються" style="margin-top:8px">
+        <div class="btns" style="margin-top:8px"><button class="btn primary" type="button" id="aiCourtGo">⚖️ Почати суд</button><button class="btn ghost" type="button" id="aiCourtStop">⏹ Скасувати</button></div>
+      </div>
+      <div class="glass card" id="aiFixBox" data-group="ai">
+        <div class="card-title">👎 Навчання на косяках <button class="btn ghost icon" type="button" id="aiFixReload" title="Оновити">↻</button></div>
+        <div class="hint" style="margin:0 0 8px">Натисни 👎 біля кринжової відповіді й напиши, як треба було. У чаті модерам: <code>!сонях фу як треба</code></div>
+        <div class="ai-mem" id="aiReplies"></div>
+        <div class="section-h" style="margin-top:10px">Що вже запамʼятав</div>
+        <div class="ai-mem" id="aiFixList"></div>
       </div>
       <div class="glass card" id="aiPresetBox" data-group="ai">
         <div class="card-title">🎭 Характер Соняха</div>

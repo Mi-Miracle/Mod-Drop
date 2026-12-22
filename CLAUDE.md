@@ -5,7 +5,7 @@
 ## Структура
 - `server.js`: увесь сервер (Express). Налаштування в `cfg`, нормалізуються в `sanitizeConfig`; новий розділ налаштувань додавай у `DEFAULTS()`, інакше він не переживе перезапуск.
 - `lib/`: модулі (`ai.js` ШІ-Сонях + `ai-twitch-safe.json` заборонені на Twitch слова (копія для правки — `data/`), `tts.js` голос, `stt.js` whisper, `chat.js` Twitch IRC, `rufilter.js` відсів російського…).
-- `public/panel.html` + `public/assets/panel/*.js`: панель; частини склеюються в один `panel.js` зі спільною областю видимості.
+- `public/panel.html` + `public/assets/panel/*.js`: панель; частини склеюються в один `panel.js` зі спільною областю видимості. `10-send.js` закриває цю область, тож нові частини мають сортуватися перед ним.
 - `public/overlay.html`: оверлей для OBS. `public/voice.html`: голосовий помічник.
 - `test/`: `check.js` (синтаксис), `ai.js` (ШІ без мережі), `smoke.js` (браузер), `security.js` і `features.js` (запускати з `TEST_FRESH=1`, у чистій копії).
 

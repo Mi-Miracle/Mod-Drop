@@ -74,7 +74,7 @@ function live(url, headers = {}) {
   // бот може писати в чат від імені стрімера (відповіді видно в журналі заглушки як SAY)
   c0.chatAuth = { mi_miracle: { id: '123', refresh: 'r1', scopes: ['user:write:chat', 'moderator:read:chatters', 'moderator:read:followers', 'moderator:manage:shoutouts', 'moderator:manage:announcements'] } };
   await new Store(path.join(DATA, 'config.enc')).save(c0, PW);
-  await start({ MASTER_PASSWORD: PW });
+  await start({ MASTER_PASSWORD: PW, MODDROP_COURT_PLEA: '2500', MODDROP_COURT_VOTE: '3000' });
   for (let i = 0; i < 40 && !ircSock; i++) await sleep(200);
   await sleep(500);
   check(!!ircSock, 'фейковий чат Twitch підключився');
@@ -969,6 +969,43 @@ function live(url, headers = {}) {
       await st.post('/api/ai/settings', { offline: true });
     }
     await st.post('/api/ai/settings', { on: false });
+    // ═════ 🤫 🎧 👎 ⚖️ манери Соняха ═════
+    {
+      const said = () => calls().split('\n').filter(l => l.startsWith('SAY ')).join('\n');
+      await st.post('/api/ai/settings', { on: true, offline: false, warm: 0, ev: { death: false }, brain: { provider: 'custom', base: `http://localhost:${PORT + 2000}/v1`, model: 'fake', key: 'sk-secret-1234' } });
+      let o = await (await st.get('/api/ai')).json();
+      check(o.ready && o.polite && o.whisper && o.court && o.guests, 'Сонях: нові манери ввімкнені за замовчуванням');
+      const pv = live('/private/events?key=' + KEY); await sleep(700);
+      let r = await st.post('/api/ai/whisper', { text: 'тільки тобі' });
+      const w = await pv.wait('whisper', 6000);
+      check(r.ok && w && w.text === 'тільки тобі', 'шепіт: доходить до вікна стрімера');
+      await st.post('/api/ai/settings', { whisper: false });
+      check((await st.post('/api/ai/whisper', { text: 'x' })).status === 400, 'шепіт: вимкнений не шле');
+      await st.post('/api/ai/settings', { whisper: true }); pv.ws.close();
+      await st.post('/api/ai/ask', { text: 'скажи щось' });
+      let l = await (await st.get('/api/ai/replies')).json();
+      check(l.list.length && l.list[0].q === 'скажи щось', '👎: остання відповідь є в списку');
+      r = await (await st.post('/api/ai/fix', { id: l.list[0].id, good: 'кажи коротше' })).json();
+      l = await (await st.get('/api/ai/replies')).json();
+      check(r.ok && l.fixes[0].good === 'кажи коротше', '👎: виправлення збережено');
+      asked.length = 0; await st.post('/api/ai/ask', { text: 'ще раз' });
+      check(asked[0].messages[0].content.includes('кажи коротше'), '👎: виправлення потрапляє в промпт');
+      await st.post('/api/ai/fix', { del: l.fixes[0].at });
+      check((await (await st.get('/api/ai/replies')).json()).fixes.length === 0, '👎: можна забути');
+      r = await (await st.post('/api/ai/court', { a: 'viewer3', b: 'viewer3' })).json();
+      check(!!r.error, 'суд: однакові ніки не приймає');
+      say('viewer7', '!суд @viewer3 @viewer4 піца'); await sleep(600);
+      check(!(await (await st.get('/api/ai/replies')).json()).court, 'суд: глядач не може його почати');
+      r = await (await st.post('/api/ai/court', { a: 'viewer3', b: 'viewer4', topic: 'ананас на піці' })).json();
+      check(r.ok && r.court.phase === 'plea', 'суд: почався');
+      await sleep(300); say('viewer3', 'ананас це база'); await sleep(2800);
+      say('viewer8', '2'); say('viewer9', '2'); say('viewer3', '1'); await sleep(600);
+      const c = (await (await st.get('/api/ai/replies')).json()).court;
+      check(c && c.phase === 'vote' && c.votes[2] === 2 && c.votes[1] === 0, 'суд: голосують присяжні, а не сторони', JSON.stringify(c));
+      await sleep(3200);
+      check(!(await (await st.get('/api/ai/replies')).json()).court && /Суд Соняха/.test(said()) && /Голосуємо/.test(said()) && /\(0:2\)/.test(said()), 'суд: вирок у чаті', said().slice(-400));
+      check((await fetch(BASE + '/voice/talking?key=nope', { method: 'POST', headers: { Origin: BASE } })).status >= 400 && (await fetch(BASE + '/voice/talking?key=' + KEY, { method: 'POST', headers: { Origin: BASE } })).ok, 'не перебиває: сигнал мови лише з ключем');
+    }
     fake.close();
   }
 
