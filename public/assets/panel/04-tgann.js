@@ -115,7 +115,7 @@
       const bl = new Set(r.blocked.map(x => x.name));
       const ls = r.links.filter(l => bl.has(l.name) || /Google/.test(l.name));
       if (ls.length) {
-        ex.append((r.blocked.length ? `⚠️ ${[...bl].join(', ')} ${tr('не пустили програму (перевірка «чи ти людина»). Відкрий і перетягни постер сюди:')} ` : tr('Немає потрібного? Пошукай сам і перетягни постер сюди:') + ' '));
+        ex.append((r.blocked.length ? `⚠️ ${[...bl].join(', ')} ${tr('не пустили програму (перевірка «чи ти людина»). Відкрий сторінку фільму, натисни закладку «📌 В анонс» і встав сюди (Ctrl+V):')} ` : tr('Немає потрібного? Пошукай сам і перетягни постер сюди:') + ' '));
         ls.forEach((l, i) => { const a = document.createElement('a'); a.href = l.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = l.name + ' ↗'; if (i) ex.append(' · '); ex.append(a); });
       }
       if (!an.picked && !an.own && an.results[0]) anPick(an.results[0], true);
@@ -133,8 +133,62 @@
     u = String(u || '').trim(); if (!/^https?:\/\//i.test(u)) return false;
     an.own = { src: u, url: u }; an.noImg = false; anRender(); toast(tr('🖼 Постер поставлено')); return true;
   }
+  // 📌 кнопка-закладка: працює на відкритій сторінці фільму у твоєму браузері (перевірку «чи ти людина» проходиш сам),
+  // забирає назву, опис, постер і кадри та дає скопіювати для вставки сюди. Функція самодостатня: її текст і є закладкою.
+  async function anGrab() {
+    const q = s => document.querySelector(s), meta = n => { const m = q('meta[property="' + n + '"],meta[name="' + n + '"]'); return m ? m.content : ''; };
+    const clean = t => String(t || '').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim();
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483647;background:#14213d;color:#fff;padding:14px 16px;border:2px solid #ffc300;border-radius:12px;font:14px sans-serif;max-width:300px';
+    box.textContent = '🌻 Збираю для анонсу…'; document.body.appendChild(box);
+    const pic = async (url, max) => {
+      try {
+        const r = await fetch(url); if (!r.ok) return '';
+        const bm = await createImageBitmap(await r.blob()), k = Math.min(1, max / Math.max(bm.width, bm.height));
+        const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+        c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85);
+      } catch (e) { return ''; }
+    };
+    const h1 = q('h1'), title = clean((h1 && h1.textContent) || meta('og:title') || document.title).split(/\s+(?:дивитися|дивитись|онлайн|смотреть)/i)[0];
+    const body = q('.my-text,.full-text,.fdesc,.film-desc,[itemprop="description"],.description');
+    const about = clean((body && body.textContent) || meta('og:description') || meta('description')).slice(0, 1500);
+    const yr = document.body.innerText.match(/(?:Рік|Year)[^\d\n]{0,40}\n?\s*((?:18|19|20)\d\d)/i);
+    const im = q('.film-poster img,.fposter img,.fimg img,.story_c_left img,[itemprop="image"]');
+    const posterUrl = (im && (im.getAttribute('data-src') || im.src)) || meta('og:image');
+    const poster = posterUrl ? await pic(new URL(posterUrl, location.href).href, 1200) : '';
+    const links = [...document.querySelectorAll('.story_screens a,.screens a,.screenshots a,.scrins a,.frames a')].map(a => a.href).filter(u => /\.(jpe?g|png|webp)(\?|$)/i.test(u)).slice(0, 6);
+    const shots = (await Promise.all(links.map(u => pic(u, 1280)))).filter(Boolean);
+    const data = 'MODDROP1:' + JSON.stringify({ title, about, year: yr ? yr[1] : '', poster, shots, site: location.hostname });
+    box.textContent = (poster ? '✅ ' : '⚠️ без постера: ') + title + ' · кадрів: ' + shots.length;
+    const btn = document.createElement('button');
+    btn.textContent = '📋 Скопіювати'; btn.style.cssText = 'display:block;margin-top:10px;padding:8px 14px;cursor:pointer;background:#ffc300;color:#000;border:0;border-radius:8px';
+    btn.onclick = async () => {
+      try { await navigator.clipboard.writeText(data); }
+      catch (e) { const t = document.createElement('textarea'); t.value = data; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+      box.textContent = '📋 Є! Тепер у Mod Drop: Анонси → Ctrl+V'; setTimeout(() => box.remove(), 4000);
+    };
+    box.appendChild(btn);
+  }
+  const anBookmark = () => 'javascript:' + encodeURIComponent('(' + anGrab.toString() + ')()');
+  // вставлене з закладки — чужі дані: беремо лише текст і вбудовані картинки
+  function anFromSite(text) {
+    let d; try { d = JSON.parse(String(text).trim().slice(9)); } catch { d = null; }
+    if (!d || typeof d !== 'object') return toast(tr('Не вдалося прочитати — натисни закладку ще раз'), true);
+    const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+    const img = v => (typeof v === 'string' && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '');
+    const poster = img(d.poster), about = str(d.about, 1500), cut = about.length > 350 ? about.slice(0, 349).replace(/\s+\S*$/, '') + '…' : about;
+    an.run++; $('anFind').disabled = false;
+    an.picked = { src: str(d.site, 60), title: str(d.title, 150), year: anYear(str(d.year, 4)), about: cut, img: '' };
+    an.own = poster ? { src: poster, data: poster } : null; an.noImg = false; an.capEdited = false;
+    anSetShots((Array.isArray(d.shots) ? d.shots : []).map(img).filter(Boolean));
+    if (an.picked.title) $('anTitle').value = an.picked.title;
+    an.results = []; anResults(''); toast(tr('📥 Забрав із сайту') + (poster ? '' : ' · ' + tr('постера немає, постав свій')), !poster);
+  }
   function initAnn() {
     if (!$('tgAnnBox')) return;
+    $('anBm').href = anBookmark();
+    $('anBm').onclick = e => { e.preventDefault(); toast(tr('Не клацай тут — перетягни на панель закладок')); };
+    $('anBmCopy').onclick = () => navigator.clipboard.writeText(anBookmark()).then(() => toast(tr('Код закладки скопійовано')), () => toast(tr('Не вдалося скопіювати — перетягни кнопку мишкою'), true));
     $('anDate').value = anToday();
     const P0 = { game: '🎮 Гра', movie: '🎬 Фільм', series: '📺 Серіал', anime: '🌸 Аніме', other: '✨ Інше' };
     $('anType').innerHTML = Object.entries(P0).map(([k, n]) => `<button type="button" data-v="${k}">${tr(n)}</button>`).join('');
@@ -154,7 +208,9 @@
     const box = $('tgAnnBox');
     box.addEventListener('paste', e => {
       const f = [...((e.clipboardData && e.clipboardData.files) || [])].find(x => /^image\//.test(x.type));
-      if (f) { e.preventDefault(); anOwnFile(f); }
+      if (f) { e.preventDefault(); return anOwnFile(f); }
+      const t = (e.clipboardData && e.clipboardData.getData('text/plain')) || '';
+      if (t.startsWith('MODDROP1:')) { e.preventDefault(); anFromSite(t); }
     });
     box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('dropping'); });
     box.addEventListener('dragleave', () => box.classList.remove('dropping'));
@@ -208,6 +264,6 @@
     $('anSend').title = t.ready ? '' : tr('Спершу налаштуй публікацію в картці вище');
     if (document.activeElement !== $('anCap')) anRender();
   }
-  Object.assign(I18N.en, {"сьогодні": "today", "завтра": "tomorrow", "у неділю": "on Sunday", "у понеділок": "on Monday", "у вівторок": "on Tuesday", "у середу": "on Wednesday", "у четвер": "on Thursday", "у пʼятницю": "on Friday", "у суботу": "on Saturday", "символів": "characters", "задовго, скороти текст": "too long, shorten the text", "Шукаю постери…": "Looking for posters…", "не пустили програму (перевірка «чи ти людина»). Відкрий і перетягни постер сюди:": "blocked the app (an “are you human” check). Open it and drag the poster here:", "Немає потрібного? Пошукай сам і перетягни постер сюди:": "Not what you need? Search yourself and drag the poster here:", "Нічого не знайшлось. ": "Nothing found. ", "Потрібна картинка PNG, JPG чи WEBP": "A PNG, JPG or WEBP image is needed", "Картинка завелика — до 10 МБ": "Image is too big — up to 10 MB", "🖼 Постер поставлено": "🖼 Poster set", "Це не посилання на картинку": "That's not an image link", "Тут немає картинки — перетягни файл або саму картинку з сайту": "There's no image here — drag a file or the image itself from a site", "💾 Шаблон збережено": "💾 Template saved", "↺ Стандартний шаблон": "↺ Default template", "🔑 Ключ TMDB збережено": "🔑 TMDB key saved", "Ключ TMDB прибрано": "TMDB key removed", "Шаблон": "Template", "Спершу увійди у свій акаунт Telegram і вибери канал (картка вище)": "First sign in to your Telegram account and pick a channel (card above)", "Спершу вкажи токен бота й канал (картка вище)": "First enter the bot token and channel (card above)", "Опублікувати анонс у": "Publish the announcement to", "Анонс опубліковано": "Announcement published", "збережено — встав новий, щоб замінити, або залиш порожнім і збережи, щоб прибрати": "saved — paste a new one to replace, or save empty to remove", "ключ API або Read Access Token": "API key or Read Access Token", "Спершу налаштуй публікацію в картці вище": "Set up publishing in the card above first", "🎮 Гра": "🎮 Game", "🎬 Фільм": "🎬 Movie", "📺 Серіал": "📺 Series", "🌸 Аніме": "🌸 Anime", "✨ Інше": "✨ Other",
+  Object.assign(I18N.en, {"📌 Забрати прямо з UAKino, AniTube чи Кіно-Театру": "📌 Grab straight from UAKino, AniTube or Kino-Teatr", "📌 В анонс": "📌 To announcement", "📋 Код закладки": "📋 Bookmarklet code", "Встав сюди (Ctrl+V)": "Paste here (Ctrl+V)", "Не клацай тут — перетягни на панель закладок": "Don't click here: drag it to your bookmarks bar", "Код закладки скопійовано": "Bookmarklet code copied", "Не вдалося скопіювати — перетягни кнопку мишкою": "Couldn't copy, drag the button instead", "Не вдалося прочитати — натисни закладку ще раз": "Couldn't read it, click the bookmark again", "📥 Забрав із сайту": "📥 Grabbed from the site", "постера немає, постав свій": "no poster, add your own", "сьогодні": "today", "завтра": "tomorrow", "у неділю": "on Sunday", "у понеділок": "on Monday", "у вівторок": "on Tuesday", "у середу": "on Wednesday", "у четвер": "on Thursday", "у пʼятницю": "on Friday", "у суботу": "on Saturday", "символів": "characters", "задовго, скороти текст": "too long, shorten the text", "Шукаю постери…": "Looking for posters…", "не пустили програму (перевірка «чи ти людина»). Відкрий і перетягни постер сюди:": "blocked the app (an “are you human” check). Open it and drag the poster here:", "Немає потрібного? Пошукай сам і перетягни постер сюди:": "Not what you need? Search yourself and drag the poster here:", "Нічого не знайшлось. ": "Nothing found. ", "Потрібна картинка PNG, JPG чи WEBP": "A PNG, JPG or WEBP image is needed", "Картинка завелика — до 10 МБ": "Image is too big — up to 10 MB", "🖼 Постер поставлено": "🖼 Poster set", "Це не посилання на картинку": "That's not an image link", "Тут немає картинки — перетягни файл або саму картинку з сайту": "There's no image here — drag a file or the image itself from a site", "💾 Шаблон збережено": "💾 Template saved", "↺ Стандартний шаблон": "↺ Default template", "🔑 Ключ TMDB збережено": "🔑 TMDB key saved", "Ключ TMDB прибрано": "TMDB key removed", "Шаблон": "Template", "Спершу увійди у свій акаунт Telegram і вибери канал (картка вище)": "First sign in to your Telegram account and pick a channel (card above)", "Спершу вкажи токен бота й канал (картка вище)": "First enter the bot token and channel (card above)", "Опублікувати анонс у": "Publish the announcement to", "Анонс опубліковано": "Announcement published", "збережено — встав новий, щоб замінити, або залиш порожнім і збережи, щоб прибрати": "saved — paste a new one to replace, or save empty to remove", "ключ API або Read Access Token": "API key or Read Access Token", "Спершу налаштуй публікацію в картці вище": "Set up publishing in the card above first", "🎮 Гра": "🎮 Game", "🎬 Фільм": "🎬 Movie", "📺 Серіал": "📺 Series", "🌸 Аніме": "🌸 Anime", "✨ Інше": "✨ Other",
     "👤 Публікуватиму від твого акаунту": "👤 I'll post from your account", "🤖 Публікуватиму через бота": "🤖 I'll post via the bot", "✉️ Код надіслано в Telegram (чат «Telegram»)": "✉️ Code sent in Telegram (the “Telegram” chat)", "✉️ Код надіслано SMS": "✉️ Code sent by SMS", "Увійшов як": "Signed in as", "🔐 Потрібен хмарний пароль": "🔐 Cloud password needed", "Вийти з акаунту Telegram у Mod Drop? Анонси від твого імені перестануть публікуватись.": "Sign out of Telegram in Mod Drop? Announcements from your name will stop.", "Вийшов з Telegram": "Signed out of Telegram", "Публікуватиму в": "I'll post to", "— вибери канал чи групу —": "— pick a channel or group —", "Знайдено": "Found", "Немає каналів, де ти можеш публікувати": "No channels where you can post", "Код з Telegram (прийшов у чат «Telegram» на": "Code from Telegram (sent to the “Telegram” chat on", "Код з SMS (на": "Code from SMS (to", "Хмарний пароль (двоетапна перевірка)": "Cloud password (two-step verification)", "підказка": "hint", "Твій акаунт": "Your account", "публікую в": "posting to", "вибери канал нижче": "pick a channel below", "Посилання під постом (текст)": "Link under the post (text)", "Кнопка під постом": "Button under the post", "Увійди у свій акаунт вище": "Sign in to your account above", "Вибери канал, куди публікувати": "Pick a channel to post to",
     "👤 Від мого акаунту": "👤 From my account", "🤖 Через бота": "🤖 Via bot", "Як увійти (один раз)": "How to sign in (once)", "Номер телефону": "Phone number", "✉️ Надіслати код": "✉️ Send code", "Код з Telegram": "Code from Telegram", "Увійти": "Sign in", "Скасувати": "Cancel", "Вийти": "Sign out", "Куди публікувати": "Where to post", "🎬 Анонс з постером": "🎬 Announcement with a poster", "не всі скріншоти вдалося завантажити": "not all screenshots could be downloaded", "📸 Скріншоти": "📸 Screenshots", "клацни, щоб додати чи прибрати — підуть картинками одним альбомом із постером": "click to add or remove — they go as images in one album with the poster", "гра, фільм, серіал чи аніме заздалегідь": "a game, movie, series or anime in advance", "Назва": "Title", "🔎 Знайти постер": "🔎 Find a poster", "Дата": "Date", "Час": "Time", "Примітка": "Note", "необовʼязково": "optional", "Посилання": "Link", "Свій постер:": "Own poster:", "📁 Файл": "📁 File", "🚫 Без картинки": "🚫 No image", "Як виглядатиме": "How it will look", "Текст поста": "Post text", "✏️ Шаблон": "✏️ Template", "💾 Зберегти шаблон": "💾 Save template", "↺ Стандартний": "↺ Default", "📌 Закріпити анонс": "📌 Pin the announcement", "Пост повисить угорі каналу": "The post will stay at the top of the channel", "✈️ Опублікувати анонс": "✈️ Publish announcement", "↗ Відкрити пост": "↗ Open post", "🔑 Ключ TMDB (необовʼязково)": "🔑 TMDB key (optional)"});

@@ -5357,16 +5357,20 @@ app.post('/api/tg/announce', requireUser, needSec('tg'), (req, res, next) => { i
   html = posters.safeHtml(html);
   let photo = null;
   try {
+    const dataImg = s => {
+      const m = String(s).match(/^data:(image\/(?:png|jpe?g|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+      return m && { buf: Buffer.from(m[2], 'base64'), type: m[1], name: 'poster.' + m[1].split('/')[1].replace('jpeg', 'jpg') };
+    };
     if (typeof b.upload === 'string' && b.upload.startsWith('data:image/')) {
-      const m = b.upload.match(/^data:(image\/(?:png|jpe?g|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
-      if (!m) throw new UserError('Свій постер: потрібна картинка PNG, JPG чи WEBP');
-      photo = { buf: Buffer.from(m[2], 'base64'), type: m[1], name: 'poster.' + m[1].split('/')[1].replace('jpeg', 'jpg') };
+      photo = dataImg(b.upload);
+      if (!photo) throw new UserError('Свій постер: потрібна картинка PNG, JPG чи WEBP');
       if (photo.buf.length > 10 * 1024 * 1024) throw new UserError('Картинка завелика — до 10 МБ');
     } else if (b.img) photo = await posterImage(String(b.img));
     // 📸 скріншоти: завантажуємо самі картинки й шлемо альбомом разом із постером (а не посиланнями)
-    const shotUrls = (Array.isArray(b.shots) ? b.shots : []).map(x => safeHttpUrl(String(x))).filter(Boolean).slice(0, photo ? 9 : 10);
+    // кадри бувають посиланнями або вже картинками (забрані закладкою з сайту)
+    const shotUrls = (Array.isArray(b.shots) ? b.shots : []).map(x => (String(x).startsWith('data:image/') ? String(x) : safeHttpUrl(String(x)))).filter(Boolean).slice(0, photo ? 9 : 10);
     const shots = [];
-    for (const u of shotUrls) { try { shots.push(await posterImage(u)); } catch {} }
+    for (const u of shotUrls) { try { const s = u.startsWith('data:') ? dataImg(u) : await posterImage(u); if (s && s.buf.length <= 10 * 1024 * 1024) shots.push(s); } catch {} }
     const album = shots.length ? [...(photo ? [photo] : []), ...shots] : null;
     if (album && album.length > 1) photo = album[0];
     if (posters.textLen(html) > (photo ? 1024 : 4096)) throw new UserError(`Текст задовгий для Telegram: ${posters.textLen(html)} з ${photo ? 1024 : 4096} символів${photo ? ' (з картинкою)' : ''}`);

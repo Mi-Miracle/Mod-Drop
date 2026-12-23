@@ -203,7 +203,26 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
     await pg.waitForTimeout(400); if (process.env.SHOTS) await pg.screenshot({ path: `${process.env.SHOTS}/${pg.md}-ann.png` });
     return r;
   };
-  // 🌻 картки Соняха мають малюватися (пресети, перемикачі)
+  // 📌 закладка: забирає зі сторінки фільму назву, опис, постер і кадри, панель приймає вставку
+  const grabOk = async pg => {
+    const href = await pg.evaluate(() => document.getElementById('anBm').getAttribute('href'));
+    const film = await pg.context().newPage();
+    const png = fs.readFileSync(path.join(__dirname, '..', 'public/assets/icons/apple-touch-icon.png'));
+    await film.route('https://uakino.best/**', r => (/png$/.test(r.request().url()) ? r.fulfill({ contentType: 'image/png', body: png })
+      : r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<h1>Дюна дивитися онлайн</h1><div class="fposter"><img src="/p.png"></div><div>Рік виходу: <a>2021</a></div><div class="full-text">Пустельна планета. https://x.example/a.jpg</div><div class="screens"><a href="/s1.png">1</a></div>' })));
+    await film.goto('https://uakino.best/1-diuna.html');
+    await film.evaluate(() => { navigator.clipboard.writeText = async t => { window.__copied = t; }; });
+    await film.evaluate(decodeURIComponent(href.slice('javascript:'.length)));
+    await film.locator('button', { hasText: 'Скопіювати' }).click();
+    const data = await film.evaluate(() => window.__copied); await film.close();
+    const r = await pg.evaluate(t => {
+      const dt = new DataTransfer(); dt.setData('text/plain', t);
+      document.getElementById('anPaste').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      return { title: document.getElementById('anTitle').value, cap: document.getElementById('anCap').value, imgs: document.querySelectorAll('#anPv img').length, shots: document.querySelectorAll('#anShots .sh').length };
+    }, data);
+    r.title === 'Дюна' && r.shots === 1 && r.imgs === 2 && /2021/.test(r.cap) && /Пустельна планета\./.test(r.cap) && !/x\.example/.test(r.cap)
+      ? ok('закладка «В анонс» забирає фільм, панель показує постер і кадр') : fail('закладка: ' + JSON.stringify(r) + ' ' + String(data).slice(0, 200));
+  };
   const sonyahOk = async pg => {
     await pg.evaluate(() => document.querySelector('#mTabs [data-g=ai]').click()); await pg.waitForTimeout(1200);
     const r = await pg.evaluate(() => ({ pre: document.querySelectorAll('#aiPresets button').length, polite: document.getElementById('aiPolite').checked }));
@@ -218,6 +237,7 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
   const spg = await open('панель супер-модера', '/auth/dev?login=test_mod'); spg.md = 'super';
   const sg = await allTabs(spg);
   ['mods', 'zones', 'voice', 'coop', 'mono', 'keys', 'diag'].every(g => sg.includes(g)) && await annTab(spg) && !sg.includes('sec') && !sg.includes('links') ? ok('супер-модер бачить усе, крім ключів: ' + sg.join(', ')) : fail('вкладки супер-модера: ' + sg.join(', '));
+  await grabOk(spg);
   await post('/api/mods/test_mod', { super: false }, ck);
   await open('оверлей', `/overlay?key=${encodeURIComponent(KEY)}`, { viewport: { width: 1920, height: 1080 } });
   await open('Тільки для тебе', `/private?key=${encodeURIComponent(KEY)}`);
