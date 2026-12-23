@@ -1044,6 +1044,9 @@ function live(url, headers = {}) {
       check(!(await (await st.get('/api/ai/replies')).json()).court && /Суд Соняха/.test(said()) && /Голосуємо/.test(said()) && /\(0:2\)/.test(said()), 'суд: вирок у чаті', said().slice(-400));
       check((await fetch(BASE + '/voice/talking?key=nope', { method: 'POST', headers: { Origin: BASE } })).status >= 400 && (await fetch(BASE + '/voice/talking?key=' + KEY, { method: 'POST', headers: { Origin: BASE } })).ok, 'не перебиває: сигнал мови лише з ключем');
     }
+    { await st.post('/api/ai/settings', { on: true, perMin: 60 }); const t = await (await st.post('/api/tg/poster-info', { about: 'Forge your own path beyond the Underworld.' })).json();
+      check(t.about === 'Йоу, я Сонях 🌻' && !asked[asked.length - 1].tools && asked[asked.length - 1].messages[0].content.includes('перекладач'), 'ШІ: опис в анонсі перекладає модель, без дій', JSON.stringify(t));
+      await st.post('/api/ai/settings', { perMin: 10 }); }
     fake.close();
   }
 
