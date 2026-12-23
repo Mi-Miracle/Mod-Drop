@@ -29,6 +29,7 @@ globalThis.fetch = async (url, opt = {}) => {
     return J({ ok: true, result: true });
   }
   // 🎬 пошук постерів: Steam, AniTube (сторінка результатів як на справжньому сайті), Вікіпедія, сам постер
+  if (u.includes('translate.googleapis.com') && decodeURIComponent(u).includes('Forge your own path')) return J([[['Прокладай власний шлях у підземному світі.', '']], null, 'en']);
   if (u.includes('store.steampowered.com/api/storesearch')) return J({ items: [{ id: 1145350, name: 'Hades II' }, { id: 1145360, name: 'Hades' }, { id: 9, name: 'Hades Soundtrack' }] });
   if (u.includes('store.steampowered.com/api/appdetails') && u.includes('filters=screenshots')) { const id = (u.match(/appids=(\d+)/) || [])[1]; return J({ [id]: { data: { screenshots: [1, 2, 3].map(i => ({ path_full: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/ss_${i}.jpg` })) } } }); }
   // 🎮 Discord-вебхук: тексти й файли пишемо в журнал викликів

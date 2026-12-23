@@ -5342,7 +5342,13 @@ app.get('/api/tg/posters', requireUser, needSec('tg'), async (req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/tg/poster-info', requireUser, needSec('tg'), async (req, res) => {
-  try { res.json({ ok: true, ...(await posters.info((req.body || {}).info)) }); } catch { res.json({ ok: true }); }
+  const b = req.body || {};
+  let r = {};
+  try { r = await posters.info(b.info); } catch {}
+  // 🌍 опис чужою мовою перекладаємо; не вийшло — лишаємо як є
+  let about = r.about || String(b.about || '').slice(0, 500);
+  if (posters.foreign(about)) { try { about = posters.summary((await translateUk(about)).text) || about; } catch (e) { console.warn('🌍 опис:', e.message); } }
+  res.json({ ok: true, ...r, about });
 });
 const posterCache = new Map();   // url → { buf, type } (для передпоказу й публікації без повторного завантаження)
 async function posterImage(url) {

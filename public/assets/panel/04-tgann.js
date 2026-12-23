@@ -76,13 +76,15 @@
     box.querySelector('.n').textContent = `${anShotsSel().length} / ${an.shots.length}`;
   }
   function anSetShots(list) { an.shots = (list || []).slice(0, 9); an.sel = new Set(an.shots.slice(0, 3)); }
+  // опис не українською (сервер перекладе)
+  const anForeign = s => { s = String(s || ''); const lat = (s.match(/[a-z]/gi) || []).length; return /[ыэъё]/i.test(s) || (lat >= 15 && lat > (s.match(/[а-яіїєґ]/gi) || []).length); };
   async function anPick(it, auto) {
     an.picked = it; an.own = null; an.noImg = false; anSetShots(it.shots);
     if (!auto && it.title) $('anTitle').value = it.title.replace(/\s*\((?:\d+\s*сезон|season \d+)\)\s*$/i, '').trim() || it.title;
     anRender();
-    if (it.info && !it.loaded) {
+    if ((it.info || anForeign(it.about)) && !it.loaded) {
       it.loaded = true;
-      try { const r = await api('/api/tg/poster-info', { json: { info: it.info } }); if (r.year && !it.year) it.year = r.year; if (r.about) it.about = r.about; if (r.shots && r.shots.length) it.shots = r.shots; } catch {}
+      try { const r = await api('/api/tg/poster-info', { json: { info: it.info, about: it.about } }); if (r.year && !it.year) it.year = r.year; if (r.about) it.about = r.about; if (r.shots && r.shots.length) it.shots = r.shots; } catch {}
       if (an.picked === it) { if (it.shots) anSetShots(it.shots); anRender(); }
     }
   }
@@ -182,7 +184,10 @@
     an.own = poster ? { src: poster, data: poster } : null; an.noImg = false; an.capEdited = false;
     anSetShots((Array.isArray(d.shots) ? d.shots : []).map(img).filter(Boolean));
     if (an.picked.title) $('anTitle').value = an.picked.title;
-    an.results = []; anResults(''); toast(tr('📥 Забрав із сайту') + (poster ? '' : ' · ' + tr('постера немає, постав свій')), !poster);
+    an.results = []; anResults('');
+    const it = an.picked;
+    if (anForeign(it.about)) api('/api/tg/poster-info', { json: { about: it.about } }).then(r => { if (r.about && an.picked === it) { it.about = r.about; anRender(); } }).catch(() => {});
+    toast(tr('📥 Забрав із сайту') + (poster ? '' : ' · ' + tr('постера немає, постав свій')), !poster);
   }
   function initAnn() {
     if (!$('tgAnnBox')) return;
