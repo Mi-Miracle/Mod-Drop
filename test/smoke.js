@@ -69,6 +69,8 @@ const post = (url, body, cookie) => fetch(BASE + url, { method: 'POST', headers:
   const an1 = (pa.results || []).find(x => x.src === 'AniTube');
   an1 && an1.title === 'Наруто: Ураганні хроніки' && /naruto\.jpg$/.test(an1.img) && pa.blocked.some(b => b.name === 'UAKino') && pa.links.some(l => /uakino/.test(l.url))
     ? ok('аніме-постери з AniTube; сайт за перевіркою — посиланням, без обходу') : fail('постери аніме: ' + JSON.stringify(pa).slice(0, 400));
+  const uaq = await get(`/api/tg/posters?type=game&q=${encodeURIComponent('Гадес')}`);
+  uaq.results.some(x => x.src === 'Steam' && x.title === 'Hades II') ? ok('гра знаходиться за українською назвою') : fail('пошук українською: ' + JSON.stringify(uaq).slice(0, 300));
   const pinf = await (await post('/api/tg/poster-info', { info: { steam: 1145350 } }, ck)).json();
   pinf.year === '2025' && /rogue-like\. Друге речення\.$/.test(pinf.about) ? ok('рік і опис гри підтягуються') : fail('інфо постера: ' + JSON.stringify(pinf));
   const ann = await (await post('/api/tg/announce', { type: 'game', title: 'Hades II', year: '2025', date: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' }), time: '20:00', link: 'https://twitch.tv/test_channel', img: ps.results[0].img }, ck)).json();

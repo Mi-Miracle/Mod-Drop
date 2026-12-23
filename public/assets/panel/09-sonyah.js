@@ -65,13 +65,30 @@
       }
       body.appendChild(g);
     } else {
-      for (const [k, t, d] of [['chat', '💬 ' + tr('Відповідає в чаті'), tr('!сонях питання і «Сонях, …»')], ['speak', '🗣 ' + tr('Говорить голосом на стрімі'), tr('бульбашка й голос маскота')], ['offline', '📴 ' + tr('Офлайн-режим'), tr('якщо ШІ недоступний — прості готові відповіді')]]) {
+      for (const [k, t, d] of [['chat', '💬 ' + tr('Відповідає в чаті'), tr('!сонях питання і «Сонях, …»')], ['speak', '🗣 ' + tr('Говорить голосом на стрімі'), tr('бульбашка й голос на стрімі')], ['offline', '📴 ' + tr('Офлайн-режим'), tr('якщо ШІ недоступний — прості готові відповіді')]]) {
         const row = syEl('div', 'row-switch'), tt = syEl('div', 't'), lab = syEl('label', 'switch'), inp = syEl('input'); inp.type = 'checkbox'; inp.checked = !!A[k];
         tt.append(syEl('b', '', t), syEl('span', '', d)); lab.append(inp, syEl('span')); row.append(tt, lab); body.appendChild(row);
         inp.onchange = () => api('/api/ai/settings', { json: { [k]: inp.checked } }).then(r => { aiDraw(r.ai); }).catch(e => toast(e.message, true));
       }
     }
     body.appendChild(nav);
+  }
+  // 🌻 власний акаунт Twitch: Сонях пише в чат під своїм ніком
+  function syAccDraw(A) {
+    const box = $('aiAcc'); if (!box) return;
+    const C = A.acc, isBc = me && me.role === 'broadcaster';
+    const t = syEl('div', 't');
+    t.append(syEl('b', '', C ? '🌻 ' + tr('Сонях пише від') + ' @' + (C.name || C.login) : '🌻 ' + tr('Акаунт Twitch для Соняха')),
+      syEl('span', '', !C ? tr('Створи акаунт, натисни «Підключити» й у вікні Twitch увійди саме ним («Не ви?»)') : !C.ok ? '⚠️ ' + tr('дозвіл Twitch закінчився — перепідключи') : C.use ? tr('його відповіді в чаті йдуть під цим ніком') : tr('вимкнено — пише як раніше')));
+    box.replaceChildren(t);
+    if (!isBc) return;
+    const send = (b, ok) => api('/api/ai/acc', { json: b }).then(r => { aiDraw(r.ai); toast(tr(ok)); }).catch(e => toast(e.message, true));
+    const btn = (text, fn) => { const b = syEl('button', 'btn ghost sm', text); b.type = 'button'; b.onclick = fn; box.appendChild(b); };
+    if (C) {
+      const sw = syEl('label', 'switch'), inp = syEl('input'); inp.type = 'checkbox'; inp.checked = C.use; inp.onchange = () => send({ use: inp.checked }, 'Збережено'); sw.append(inp, syEl('span')); box.appendChild(sw);
+      btn('🔄', () => { location.href = '/auth/login?bot=sonyah'; });
+      btn('✕ ' + tr('Відв\'язати'), () => confirm(tr('Відв\'язати акаунт Соняха?')) && send({ forget: true }, 'Відв\'язано'));
+    } else btn('🔗 ' + tr('Підключити'), () => { location.href = '/auth/login?bot=sonyah'; });
   }
   function initSonyah() {
     if (!$('aiPresetBox') || initSonyah.done) return; initSonyah.done = true;

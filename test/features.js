@@ -961,6 +961,27 @@ function live(url, headers = {}) {
       const vv = await (await st.get('/api/ai/viewer?login=viewer8')).json(); check(nt.ok !== false && vv.ok && vv.note && vv.note.text.includes('спамить'), 'Сонях 3.46: нотатка на глядача видна в його картці');
       const n0 = asked.length; await sleep(5200); say('viewer8', '!сонях шо за гра?'); await sleep(1500);
       check(asked.length === n0 + 1 && asked[asked.length - 1].messages.some(m => m.role === 'system' && m.content.includes('часто спамить') && m.content.includes('не розкривай')), 'Сонях 3.46: нотатку модерів Сонях бачить, але не розкриває');
+    { // 🌻 власний акаунт Соняха і голос без маскота
+      await sleep(5200); const n1 = asked.length;
+      const TW = path.join(os.tmpdir(), 'md-test-twlogin.txt'), SCF = path.join(os.tmpdir(), 'md-test-scopes.txt');
+      const loc = (await st.get('/auth/login?bot=sonyah')).headers.get('location') || '';
+      fs.writeFileSync(TW, 'mimibot'); fs.writeFileSync(SCF, 'user:write:chat user:manage:whispers moderator:manage:announcements');
+      await st.get('/auth/callback?code=c2&state=' + new URL(loc).searchParams.get('state'));
+      fs.unlinkSync(TW); fs.unlinkSync(SCF);
+      const g = await (await st.get('/api/ai')).json(), s4 = await (await st.get('/api/state')).json();
+      check(g.acc && g.acc.login === 'mimibot' && !s4.bot.acc, 'ШІ: власний акаунт Соняха підключено окремо від бота', JSON.stringify(g.acc));
+      await st.post('/api/mascot/toggle', { enabled: false }); await st.post('/api/ai/settings', { speak: true, perMin: 60 });
+      const ov = live('/overlay/events?key=' + KEY); await sleep(800);
+      say('viewer9', 'Сонях, ти тут?'); await sleep(2500);
+      const d = await ov.wait('mascotsay', 8000);
+      check(/SAY 456 @viewer9 /.test(calls()), 'ШІ: відповідає з акаунта Соняха', calls().slice(-300));
+      check(d && d.solo === true && /Сонях/.test(d.text), 'ШІ: говорить і з вимкненим маскотом', JSON.stringify(d));
+      ov.ws.close();
+      await st.post('/api/mascot/toggle', { enabled: true });
+      await st.post('/api/ai/acc', { forget: true });
+      check(!(await (await st.get('/api/ai')).json()).acc, 'ШІ: акаунт Соняха відв\'язано');
+      asked.length = n1; await st.post('/api/ai/settings', { perMin: 10 });
+    }
       const ds = await (await st.get('/api/ai/dossier?login=viewer8')).json(); check(ds.ok && ds.text.length > 5 && ds.facts.note.includes('спамить') && ds.facts.mem.includes('фанат Hades') && ds.facts.session.count >= 1, 'Сонях 3.46: досьє збирає нотатку й факти');
       const wk = await (await st.get('/api/ai/week')).json(); check(/^\d{4}-W\d+$/.test(wk.wk) && Array.isArray(wk.now), 'Сонях 3.46: глядач тижня відповідає');
       const dr = await (await st.post('/api/ai/death', {})).json(); check(dr.ok && dr.n >= 1, 'Сонях 3.46: ручний повтор смерті збільшує лічильник');

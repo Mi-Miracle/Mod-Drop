@@ -463,7 +463,8 @@
     $('aiSt').textContent = A.ready ? '🟢 ' + tr('працює') : A.on ? '🟡 ' + tr('потрібен ключ мозку') : '⚪ ' + tr('вимкнено');
     $('aiOnSt').textContent = A.on ? (A.ready ? tr('працює') : tr('потрібен ключ')) : tr('вимкнено');
     $('aiChatSt').textContent = !A.canChat ? '⚠️ ' + tr('нема доступу до чату') : A.chat ? '!' + A.cmd + (A.name ? ' · «' + tr('Сонях') + ', …»' : '') : tr('мовчить у чаті');
-    $('aiSpeakSt').textContent = !A.mascotOn ? '⚠️ ' + tr('увімкни маскота') : A.speak ? tr('бульбашка й голос маскота') : tr('без голосу');
+    $('aiSpeakSt').textContent = A.speak ? tr('бульбашка й голос на стрімі') : tr('без голосу');
+    syAccDraw(A);
     $('aiNameSt').textContent = tr('Без знаку оклику. Посеред фрази — лише коли це питання') + (A.bot ? '. ' + tr('Також на') + ' @' + A.bot : '');
     const S = A.stats || {};
     $('aiStats').textContent = S.calls ? `${tr('Запитів')}: ${S.calls} · ${tr('помилок')}: ${S.errors} · ${tr('відсіяно русні')}: ${S.ruBlocked} · ${tr('заборонених слів')}: ${S.banBlocked || 0}${S.lastMs ? ' · ' + (S.lastMs / 1000).toFixed(1) + ' ' + tr('с') : ''}${S.lastError ? ' · ⚠️ ' + S.lastError : ''}` : tr('Ще не питали');
