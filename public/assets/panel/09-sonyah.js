@@ -76,12 +76,11 @@
   // 🌻 власний акаунт Twitch: Сонях пише в чат під своїм ніком
   function syAccDraw(A) {
     const box = $('aiAcc'); if (!box) return;
-    const C = A.acc, isBc = me && me.role === 'broadcaster';
+    const C = A.acc;
     const t = syEl('div', 't');
     t.append(syEl('b', '', C ? '🌻 ' + tr('Сонях пише від') + ' @' + (C.name || C.login) : '🌻 ' + tr('Акаунт Twitch для Соняха')),
       syEl('span', '', !C ? tr('Створи акаунт, натисни «Підключити» й у вікні Twitch увійди саме ним («Не ви?»)') : !C.ok ? '⚠️ ' + tr('дозвіл Twitch закінчився — перепідключи') : C.use ? tr('його відповіді в чаті йдуть під цим ніком') : tr('вимкнено — пише як раніше')));
     box.replaceChildren(t);
-    if (!isBc) return;
     const send = (b, ok) => api('/api/ai/acc', { json: b }).then(r => { aiDraw(r.ai); toast(tr(ok)); }).catch(e => toast(e.message, true));
     const btn = (text, fn) => { const b = syEl('button', 'btn ghost sm', text); b.type = 'button'; b.onclick = fn; box.appendChild(b); };
     if (C) {

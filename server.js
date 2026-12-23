@@ -3586,7 +3586,9 @@ setInterval(checkUpdates, 6 * 60 * 60 * 1000);
 // ═════════════════════ Twitch OAuth ═════════════════════
 const ready = (req, res, next) => (cfg ? next() : res.status(503).json({ error: 'Сервіс ще не запущено' }));
 
-app.get('/auth/login', (req, res) => {
+// акаунт Соняха можуть підключати й модери з доступом до «ШІ»: тоді перевіряємо їхню сесію так само, як у панелі
+const sonyahGate = is => (req, res, next) => (is(req) ? requireUser(req, res, () => needSec('ai')(req, res, next)) : next());
+app.get('/auth/login', sonyahGate(req => req.query.bot === 'sonyah'), (req, res) => {
   if (!cfg) return res.redirect('/');
   if (!cfg.twitchClientId) return res.redirect('/?err=' + encodeURIComponent('Twitch ще не налаштовано (/setup)'));
   const st = rand(16);
@@ -3598,19 +3600,19 @@ app.get('/auth/login', (req, res) => {
   // ?chat=1 — модер/стрімер дозволяє писати в чат і модерувати з вкладки «Стрім і чат» від свого імені
   req.session.oauthChat = req.query.chat === '1';
   // ?bot=1 — стрімер підключає окремий акаунт, від якого писатиме бот (входити в Twitch треба саме тим акаунтом)
-  req.session.oauthBot = ['1', 'sonyah'].includes(req.query.bot) && !!(req.session.user && req.session.user.role === 'broadcaster') && req.query.bot;
+  req.session.oauthBot = (req.query.bot === 'sonyah' || (req.query.bot === '1' && !!(req.session.user && req.session.user.role === 'broadcaster'))) && req.query.bot;
   if (req.session.oauthBot) { req.session.oauthSync = req.session.oauthConnect = req.session.oauthChat = false; }
   const u = new URL('https://id.twitch.tv/oauth2/authorize');
   u.searchParams.set('client_id', cfg.twitchClientId);
   u.searchParams.set('redirect_uri', redirectUri());
   u.searchParams.set('response_type', 'code');
-  u.searchParams.set('scope', req.session.oauthBot ? 'user:write:chat user:manage:whispers moderator:manage:announcements' : 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast channel:manage:predictions clips:edit ' + ALERT_SCOPES.join(' ') + ' ' + BC_MOD_SCOPES.join(' ') : '') + (req.session.oauthChat ? ' ' + MOD_SCOPES.join(' ') : ''));
+  u.searchParams.set('scope', req.session.oauthBot === 'sonyah' ? 'user:write:chat' : req.session.oauthBot ? 'user:write:chat user:manage:whispers moderator:manage:announcements' : 'user:read:moderated_channels' + (req.session.oauthSync ? ' moderation:read' : '') + (req.session.oauthConnect ? ' channel:manage:broadcast channel:manage:predictions clips:edit ' + ALERT_SCOPES.join(' ') + ' ' + BC_MOD_SCOPES.join(' ') : '') + (req.session.oauthChat ? ' ' + MOD_SCOPES.join(' ') : ''));
   if (req.session.oauthSync || req.session.oauthConnect || req.session.oauthChat || req.session.oauthBot) u.searchParams.set('force_verify', 'true');
   u.searchParams.set('state', st);
   res.redirect(u.toString());
 });
 
-app.get('/auth/callback', async (req, res) => {
+app.get('/auth/callback', sonyahGate(req => !!(req.session && req.session.oauthBot === 'sonyah')), async (req, res) => {
   if (!cfg) return res.redirect('/');
   try {
     const { code, state: st, error } = req.query;
@@ -3635,7 +3637,10 @@ app.get('/auth/callback', async (req, res) => {
     const botLink = req.session.oauthBot; req.session.oauthBot = null;
     if (botLink) {
       const su = req.session.user;
-      if (!su || su.role !== 'broadcaster') return res.redirect('/?err=' + encodeURIComponent('Підключити бота може лише стрімер'));
+      const sy = botLink === 'sonyah';
+      if (!su || (su.role !== 'broadcaster' && !(sy && secAllow(su, 'ai')))) return res.redirect('/?err=' + encodeURIComponent('Підключити бота може лише стрімер'));
+      // модер не може зробити «ботом» свій чи чужий модерський акаунт: його повідомлення тоді перестали б рахуватись
+      if (su.role !== 'broadcaster' && (me.login === su.login || cfg.users[me.login])) return res.redirect('/?err=' + encodeURIComponent('Це акаунт модератора. У вікні Twitch натисни «Не ви?» і увійди окремим акаунтом Соняха'));
       if (me.login === cfg.channel) return res.redirect('/?err=' + encodeURIComponent('Це твій основний акаунт. У вікні Twitch натисни «Не ви?» і увійди акаунтом бота'));
       if (!refresh_token) return res.redirect('/?err=' + encodeURIComponent('Twitch не дав постійного дозволу — спробуй ще раз'));
       cfg.chatAuth[me.login] = { id: me.id, refresh: refresh_token, scopes: Array.isArray(grantedScopes) ? grantedScopes : [] };
@@ -3643,9 +3648,10 @@ app.get('/auth/callback', async (req, res) => {
       const slot = botLink === 'sonyah' ? 'aiAcc' : 'botAcc', old = cfg[slot];
       cfg[slot] = { login: me.login, id: me.id, name: me.display_name || me.login, use: true };
       if (old && old.login !== me.login) dropAccAuth(old.login);
+      if (slot === 'aiAcc' && su.role !== 'broadcaster') logModAct(su, { action: 'ai-acc', text: '@' + me.login });
       persistSoon(); broadcastPanels();
       console.log(`🤖 ${slot === 'aiAcc' ? 'ШІ-Сонях' : 'Бот чату'} тепер пише від @${me.login}`);
-      if (slot === 'aiAcc') return res.redirect('/?msg=' + encodeURIComponent(`🌻 Сонях тепер пише від @${me.login}. Дай йому модерку: /mod ${me.login}`));
+      if (slot === 'aiAcc') return res.redirect('/?msg=' + encodeURIComponent(`🌻 Сонях тепер пише від @${me.login}. Модерка йому не потрібна`));
       return res.redirect('/?msg=' + encodeURIComponent(`🤖 Бот @${me.login} підключено: команди відповідають від нього. Щоб він міг писати оголошення, дай йому модерку: /mod ${me.login}`));
     }
 
@@ -8598,7 +8604,11 @@ async function botSay(text, o = {}) {
   if (via) {
     try {
       if (o.out === 'announce') await helixMod(via, 'POST', 'chat/announcements?broadcaster_id={b}&moderator_id={m}', { message, color: 'primary' });
-      else { const { id, h } = await modAuth(via); await helixMod(via, 'POST', 'chat/messages', { broadcaster_id: await channelId(h), sender_id: id, message, ...(o.out === 'reply' && o.reply ? { reply_parent_message_id: o.reply } : {}) }); }
+      else {
+        const { id, h } = await modAuth(via), r = await helixMod(via, 'POST', 'chat/messages', { broadcaster_id: await channelId(h), sender_id: id, message, ...(o.out === 'reply' && o.reply ? { reply_parent_message_id: o.reply } : {}) });
+        const d = (r.data || [])[0];
+        if (d && d.is_sent === false) throw new Error((d.drop_reason && d.drop_reason.message) || 'Twitch не пропустив повідомлення');
+      }
       return;
     } catch (e) { console.warn('🤖 бот @' + via + ':', e.message); if (!(cfg.chatAuth[cfg.channel] && cfg.chatAuth[cfg.channel].scopes.includes('user:write:chat'))) return; }
   }
@@ -8779,12 +8789,12 @@ app.post('/api/bot/acc', requireUser, (req, res) => {
   persistSoon(); broadcastPanels(); res.json({ ok: true, bot: botPublic(req.user) });
 });
 // 🌻 акаунт Соняха: вмикнути/вимкнути або відв'язати
-app.post('/api/ai/acc', requireUser, (req, res) => {
-  if (req.user.role !== 'broadcaster') return res.status(403).json({ error: 'Тільки для стрімера' });
+app.post('/api/ai/acc', requireUser, needSec('ai'), (req, res) => {
   const b = req.body || {};
   if (!cfg.aiAcc) return res.status(400).json({ error: 'Акаунт Соняха ще не підключено' });
   if (b.forget === true) { const l = cfg.aiAcc.login; cfg.aiAcc = null; dropAccAuth(l); }
   else if (typeof b.use === 'boolean') cfg.aiAcc.use = b.use;
+  if (req.user.role !== 'broadcaster') logModAct(req.user, { action: 'ai-acc', text: b.forget === true ? 'відв\'язав' : b.use ? 'увімкнув' : 'вимкнув' });
   persistSoon(); broadcastPanels(); res.json({ ok: true, ai: aiPublicCfg(req.user) });
 });
 // 📜 журнал бота

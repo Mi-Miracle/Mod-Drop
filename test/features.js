@@ -980,6 +980,23 @@ function live(url, headers = {}) {
       await st.post('/api/mascot/toggle', { enabled: true });
       await st.post('/api/ai/acc', { forget: true });
       check(!(await (await st.get('/api/ai')).json()).acc, 'ШІ: акаунт Соняха відв\'язано');
+      { // модер із доступом до «ШІ» підключає акаунт сам
+        const hop = async (who, code) => {
+          const loc = (await mod.get('/auth/login?bot=sonyah')).headers.get('location') || '';
+          fs.writeFileSync(TW, who); fs.writeFileSync(SCF, 'user:write:chat');
+          const cb = await mod.get(`/auth/callback?code=${code}&state=` + new URL(loc).searchParams.get('state'));
+          fs.unlinkSync(TW); fs.unlinkSync(SCF);
+          return { scope: new URL(loc).searchParams.get('scope'), to: cb.headers.get('location') || '' };
+        };
+        const own = await hop('test_mod', 'c3');
+        check(/err=/.test(own.to) && !(await (await st.get('/api/ai')).json()).acc, 'ШІ: модер не зробить ботом модерський акаунт');
+        const m1 = await hop('sonyahbot', 'c4'), g1 = await (await mod.get('/api/ai')).json();
+        check(m1.scope === 'user:write:chat' && /msg=/.test(m1.to) && g1.acc && g1.acc.login === 'sonyahbot', 'ШІ: модер підключив акаунт Соняха лише з дозволом писати', JSON.stringify([m1, g1.acc]));
+        check((await mod.post('/api/ai/acc', { forget: true })).status === 200, 'ШІ: модер відв\'язує акаунт Соняха');
+        await st.post('/api/mods/test_mod/perms', { sections: ALLSEC.filter(x => x !== 'ai') });
+        check((await mod.get('/auth/login?bot=sonyah')).status === 403 && (await mod.post('/api/ai/acc', { use: true })).status === 403, 'ШІ: без доступу до розділу модер акаунт не чіпає');
+        await st.post('/api/mods/test_mod/perms', { sections: ALLSEC });
+      }
       asked.length = n1; await st.post('/api/ai/settings', { perMin: 10 });
     }
       const ds = await (await st.get('/api/ai/dossier?login=viewer8')).json(); check(ds.ok && ds.text.length > 5 && ds.facts.note.includes('спамить') && ds.facts.mem.includes('фанат Hades') && ds.facts.session.count >= 1, 'Сонях 3.46: досьє збирає нотатку й факти');
