@@ -556,6 +556,12 @@
           <div class="row-switch"><div class="t"><b>🚨 Тривоги чату</b><span>Підозрілі слова, чат вибухнув, рейд, AutoMod затримав повідомлення</span></div><label class="switch"><input type="checkbox" id="pAlarm"><span></span></label></div>
           <div class="pstat" id="pStat"></div>
           <button class="btn ghost" type="button" id="pTest" hidden style="margin-top:8px;padding:7px 12px;font-size:12.5px">🔔 Надіслати тестове</button>
+          <div class="nlog" id="nlog">
+            <div class="nlog-head"><b>🗒 Журнал сповіщень</b><span class="badge2 nlog-new" id="nlogNew" hidden></span><button class="link-reset" type="button" id="nlogClear" hidden>Очистити</button></div>
+            <div class="seg nlog-f" id="nlogF"><button type="button" data-v="" class="on">Усе</button><button type="button" data-v="chat">💬 Чат</button><button type="button" data-v="other">🔔 Інше</button><button type="button" data-v="alarm">🚨 Тривоги</button></div>
+            <ul class="nlog-list" id="nlogList"></ul>
+            <div class="nlog-empty" id="nlogEmpty">Поки тихо. Тут з'являтиметься все, що прилітає сповіщеннями, навіть якщо на цьому пристрої їх вимкнено.</div>
+          </div>
         </div>
 
         <div class="glass card">
@@ -788,7 +794,7 @@
     </div>
 
     <div class="manage" id="manage" hidden>
-      <div class="glass card" id="appBox" data-group="main" hidden>
+      <div class="glass card" id="appRunBox" data-group="main" hidden>
         <div class="card-title">🖥 Запуск програми</div>
         <div class="row-switch"><div class="t"><b>Запускати разом з Windows</b><span>Ярлик у «Автозавантаженні»</span></div><label class="switch"><input type="checkbox" id="appAuto"><span></span></label></div>
         <div class="row-switch"><div class="t"><b>Відкривати окремим вікном-застосунком</b><span>Без вкладок і адресного рядка (Edge / Chrome), а не звичайною вкладкою браузера</span></div><label class="switch"><input type="checkbox" id="appWin"><span></span></label></div>

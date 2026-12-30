@@ -220,10 +220,10 @@
 
   // ── 🖥 запуск програми ──
   async function initAppBox() {
-    if (!$('appBox')) return;
+    if (!$('appRunBox')) return;
     let a; try { a = await api('/api/app'); } catch { return; }
     if (!a.win) return;
-    $('appBox').hidden = false;
+    $('appRunBox').hidden = false;
     const draw = x => { $('appAuto').checked = x.autostart; $('appWin').checked = x.appWindow; $('appTray').checked = x.tray; };
     draw(a);
     for (const id of ['appAuto', 'appWin', 'appTray']) $(id).disabled = !a.local;

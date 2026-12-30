@@ -189,6 +189,7 @@
       toast(d.text ? `${who}: ${d.text}` : `${who}: ${d.label}${d.queued ? ` · у черзі №${d.queued}` : ''}`);
     });
     es.addEventListener('modchat', e => onModChat(JSON.parse(e.data)));
+    es.addEventListener('notelog', e => onNoteLog(JSON.parse(e.data)));
     es.addEventListener('tchat', e => onTchat(JSON.parse(e.data)));
     es.addEventListener('open', () => { if (TC.loaded) tcLoad(); });   // після перезапуску програми — підтягнути пропущене
     es.addEventListener('tchatme', e => { TC.me = JSON.parse(e.data); if (TC.loaded) tcDrawMe(); });

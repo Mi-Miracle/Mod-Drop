@@ -90,7 +90,7 @@
     document.body.classList.add('not-owner');
     // супер-модеру ховаємо лише ключі: посилання оверлею з ключем, особисте вікно стрімера й безпеку його акаунта
     const HIDE = full ? ['linkBox', 'ownerLinks', 'privBox', 'secWatch']
-      : ['modsBox', 'sdBox', 'hkBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox', 'coopBox', 'discordBox', 'secWatch', 'dntBox', 'appBox'];
+      : ['modsBox', 'sdBox', 'hkBox', 'linkBox', 'ownerLinks', 'privBox', 'diagBox', 'zonesBox', 'lookBox', 'alertsBox', 'fieldBox', 'goalBox', 'moodBox', 'inboxBox', 'tgBox', 'voiceBox', 'coopBox', 'discordBox', 'secWatch', 'dntBox', 'appRunBox'];
     for (const id of HIDE) { const el = $(id); if (el) el.hidden = true; }
     if (full) for (const c of $$('#manage > .card[data-group="sec"]')) c.hidden = true;
     setGroup(group, false);

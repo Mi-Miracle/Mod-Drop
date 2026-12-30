@@ -24,6 +24,7 @@
       try { swReg = await navigator.serviceWorker.register('/sw.js', { scope: '/' }); } catch (e) { console.warn('sw', e); }
     }
     consumeShare();
+    initNoteLog();
     await drawPush();
     $('pChat').onchange = () => setPush();
     $('pOther').onchange = () => setPush();
@@ -33,6 +34,50 @@
       if (!sub) return toast('Спершу увімкни сповіщення', true);
       api('/api/push/test', { json: { endpoint: sub.endpoint } }).then(() => toast('🔔 Надіслано. Якщо панель відкрита на цьому пристрої, згорни її, щоб побачити')).catch(e => toast(e.message, true));
     };
+  }
+  // ═════ 🗒 журнал сповіщень: усе, що летить пушем, видно й тут (і на ПК без пушів) ═════
+  const NL = { items: [], f: '', seen: 0, loaded: false };
+  try { NL.seen = Number(localStorage.getItem('md-nlog-seen')) || 0; } catch {}
+  const nlTime = t => { const d = new Date(t), z = n => String(n).padStart(2, '0'); return new Date().toDateString() === d.toDateString() ? `${z(d.getHours())}:${z(d.getMinutes())}` : `${z(d.getDate())}.${z(d.getMonth() + 1)}`; };
+  function initNoteLog() {
+    if (!$('nlog')) return;
+    for (const b of $('nlogF').querySelectorAll('button')) b.onclick = () => { NL.f = b.dataset.v; for (const x of $('nlogF').querySelectorAll('button')) x.classList.toggle('on', x === b); drawNoteLog(); };
+    $('nlogClear').onclick = () => { if (confirm(tr('Очистити журнал сповіщень?'))) api('/api/notelog/clear', { json: {} }).catch(e => toast(e.message, true)); };
+    // прочитане: коли журнал реально перед очима
+    if ('IntersectionObserver' in window) new IntersectionObserver(es => { NL.inView = es.some(x => x.isIntersecting); nlSeenSoon(); }, { threshold: 0.4 }).observe($('nlogList'));
+    document.addEventListener('visibilitychange', nlSeenSoon);
+    api('/api/notelog').then(r => { NL.items = r.items || []; NL.loaded = true; drawNoteLog(); }).catch(() => {});
+  }
+  let nlSeenT = null;
+  function nlSeenSoon() {
+    clearTimeout(nlSeenT);
+    if (!NL.inView || document.visibilityState !== 'visible' || !NL.items.length) return;
+    nlSeenT = setTimeout(() => { const last = NL.items[NL.items.length - 1].at; if (last <= NL.seen) return; NL.seen = last; try { localStorage.setItem('md-nlog-seen', String(last)); } catch {} drawNoteLog(); }, 2500);
+  }
+  function onNoteLog(d) {
+    if (d.clear) NL.items = [];
+    if (d.add) { NL.items.push(d.add); if (NL.items.length > 500) NL.items.splice(0, NL.items.length - 500); }
+    drawNoteLog(); nlSeenSoon();
+  }
+  function drawNoteLog() {
+    const L = $('nlogList'); if (!L) return;
+    const unread = NL.items.filter(x => x.at > NL.seen).length;
+    $('nlogNew').hidden = !unread; $('nlogNew').textContent = unread > 99 ? '99+' : unread + ' ' + tr('нових');
+    $('nlogClear').hidden = !NL.items.length;
+    const list = NL.items.filter(x => !NL.f || x.cat === NL.f).slice(-200).reverse();
+    $('nlogEmpty').hidden = list.length > 0;
+    L.textContent = '';
+    for (const x of list) {
+      const li = document.createElement('li');
+      li.className = x.cat + (x.at > NL.seen ? ' unread' : '') + (x.url && x.url.includes('#chat') ? ' go' : '');
+      const tm = document.createElement('div'); tm.className = 'tm'; tm.textContent = nlTime(x.at); tm.title = new Date(x.at).toLocaleString();
+      const tx = document.createElement('div'); tx.className = 'tx';
+      const b = document.createElement('b'); b.textContent = x.title; tx.appendChild(b);
+      if (x.body) { const s = document.createElement('span'); s.textContent = x.body; tx.appendChild(s); }
+      li.append(tm, tx);
+      if (x.url && x.url.includes('#chat')) li.onclick = () => $('chatTop').click();
+      L.appendChild(li);
+    }
   }
   const pushSupported = () => !!(swReg && 'PushManager' in window && 'Notification' in window);
   const currentSub = async () => (swReg ? swReg.pushManager.getSubscription() : null);

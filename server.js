@@ -29,6 +29,7 @@ const { Hotkeys } = require('./lib/hotkeys');
 const { TwitchChat } = require('./lib/chat');
 const { EventSub } = require('./lib/eventsub');
 const { ModChat } = require('./lib/modchat');
+const { NoteLog } = require('./lib/notelog');
 const push = require('./lib/push');
 const { TTS, VOICES: TTS_VOICES } = require('./lib/tts');
 const obs = require('./lib/obs');
@@ -211,6 +212,7 @@ const { EncDB } = require('./lib/encdb');
 const edb = EncDB.available() ? new EncDB(path.join(DATA_DIR, 'moddrop.db')) : null;
 const dropLog = new DropLog(path.join(DATA_DIR, 'log.enc'), edb);
 const modChat = new ModChat(path.join(DATA_DIR, 'modchat.enc'), edb);
+const noteLog = new NoteLog(path.join(DATA_DIR, 'notelog.enc'));   // 🔔 журнал сповіщень у панелі
 const privateClients = new Set();
 const tts = new TTS({ dataDir: DATA_DIR, outDir: UPLOAD_DIR });
 const { STT, isWav16k } = require('./lib/stt');
@@ -659,11 +661,16 @@ const byOf = user => ({ login: user.login, name: user.name, avatar: user.avatar 
 
 // ── пуш-сповіщення ──
 function notify(logins, cat, payload) {
-  if (!cfg || !push.available()) return;
-  const list = [...new Set(logins)].filter(l => cfg.pushSubs[l]);
+  if (!cfg) return;
+  const all = [...new Set(logins)].filter(Boolean);
+  // 🔔 журнал у панелі — кожному адресату, навіть без підписки на пуші (на ПК пуші часто не приходять)
+  for (const l of all) { const e = noteLog.add(l, cat, payload); if (e) sendToUser(l, 'notelog', { add: e }); }
+  if (!push.available()) return;
+  const list = all.filter(l => cfg.pushSubs[l]);
   if (list.length) push.send(cfg, list, cat, payload, persistSoon).catch(e => console.warn('push:', e.message));
 }
-const subLogins = () => (cfg ? Object.keys(cfg.pushSubs) : []);
+// усі, кому можна слати: стрімер, модери й підписані пристрої (доступ перевіряє hasAccessNow у кожному виклику)
+const subLogins = () => (cfg ? [...new Set([cfg.channel, ...Object.keys(cfg.users), ...Object.keys(cfg.pushSubs)].filter(Boolean))] : []);
 const hasAccessNow = l => l === cfg.channel || !!accessRole(l, false);
 const absUrl = src => (/^https?:\/\//.test(src || '') ? src : src && src.startsWith('/media/') ? publicUrl() + src : '');
 
@@ -743,8 +750,8 @@ async function applyConfig(next, prev) {
     sameSite: 'lax', httpOnly: true,
   });
   vault.setKey(cfg.sec.fileKey);   // 🗄 сейф файлів
-  if (!prev) { await dropLog.open(masterPassword); await modChat.open(masterPassword); }
-  else if (dropLog.pw !== masterPassword) { dropLog.setPassword(masterPassword); modChat.setPassword(masterPassword); }
+  if (!prev) { await dropLog.open(masterPassword); await modChat.open(masterPassword); await noteLog.open(masterPassword); }
+  else if (dropLog.pw !== masterPassword) { dropLog.setPassword(masterPassword); modChat.setPassword(masterPassword); noteLog.setPassword(masterPassword); }
   if (push.ensureKeys(cfg) === 'new') persistSoon();
   applyExtras(prev);
   const tunnelChanged = !prev || prev.ngrokEnabled !== cfg.ngrokEnabled || prev.ngrokAuthtoken !== cfg.ngrokAuthtoken || prev.ngrokDomain !== cfg.ngrokDomain || prev.tunnelKind !== cfg.tunnelKind || prev.cfToken !== cfg.cfToken || prev.cfHost !== cfg.cfHost;
@@ -860,7 +867,7 @@ function humanNgrokError(e) {
 
 function lockService() {
   clearTimeout(hideTimer); clearTimeout(advanceTimer);
-  hotkeys.stop(); chat.stop(); evs.stop(); stt.stopServer(); dropLog.close(); modChat.close(); if (edb) edb.close();
+  hotkeys.stop(); chat.stop(); evs.stop(); stt.stopServer(); dropLog.close(); modChat.close(); noteLog.close(); if (edb) edb.close();
   for (const c of privateClients) { try { c.end(); } catch {} } privateClients.clear();
   for (const c of voiceClients) { try { c.end(); } catch {} } voiceClients.clear();
   cfg = null; masterPassword = null; adminToken = null; sessionMw = null; vault.setKey(null);
@@ -3333,7 +3340,7 @@ async function rotateKeys(newPw, { base = cfg, logoutAll = false } = {}) {
     if (edb && edb.db) await edb.rekey(newPw);
     masterPassword = newPw;
     await applyConfig(next, prev);
-    await Promise.all([dropLog.exportEnc(), modChat.exportEnc()]);
+    await Promise.all([dropLog.exportEnc(), modChat.exportEnc(), noteLog.flush()]);
     // 4) прибираємо все, що лишилося під старим паролем
     for (const f of fs.readdirSync(DATA_DIR)) {
       if (/\.old$|^restore-check|\.tmp$/.test(f)) { try { fs.rmSync(path.join(DATA_DIR, f), { recursive: true, force: true }); out.removed.push(f); } catch {} }
@@ -4709,6 +4716,10 @@ app.post('/api/push/test', requireUser, async (req, res) => {
   }
   catch (e) { res.status(502).json({ error: 'Не вдалося надіслати: ' + e.message }); }
 });
+
+// 🔔 журнал сповіщень: лише свої
+app.get('/api/notelog', requireUser, (req, res) => res.json({ items: noteLog.list(req.user.login) }));
+app.post('/api/notelog/clear', requireUser, (req, res) => { noteLog.clear(req.user.login); sendToUser(req.user.login, 'notelog', { clear: true }); res.json({ ok: true }); });
 
 // ═════ Свій колір плашки «від кого» (кожен модер і стрімер) ═════
 app.post('/api/me/color', requireUser, (req, res) => {

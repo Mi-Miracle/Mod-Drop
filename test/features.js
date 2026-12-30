@@ -300,6 +300,17 @@ function live(url, headers = {}) {
     check((await (await st.post('/api/reminders', { del: r.list[0].id })).json()).list.length === 1, 'стрімер може прибрати будь-яке');
     pv.ws.close();
   }
+  // 🗒 журнал сповіщень: пише й без підписки на пуші, кожен бачить лише свої
+  {
+    await mod.post('/api/modchat', { text: 'журнал перевірка' }); await sleep(300);
+    const sl = (await (await st.get('/api/notelog')).json()).items || [];
+    const ml = (await (await mod.get('/api/notelog')).json()).items || [];
+    check(sl.some(x => x.cat === 'chat' && x.body === 'журнал перевірка'), '🗒 стрімер бачить у журналі повідомлення модера без підписки на пуші', JSON.stringify(sl).slice(0, 300));
+    check(!ml.some(x => x.body === 'журнал перевірка'), '🗒 автору своє повідомлення в журнал не пишеться');
+    await st.post('/api/notelog/clear', {});
+    check(!((await (await st.get('/api/notelog')).json()).items || []).length, '🗒 «Очистити» стирає журнал');
+    await sleep(700);   // чат модерів: не частіше ніж раз на 0,6 с
+  }
   // 🎮 Discord
   {
     check((await st.post('/api/discord', { hook: 'https://example.com/hook' })).status === 400, 'не-Discord посилання не приймається');
