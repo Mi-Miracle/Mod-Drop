@@ -853,6 +853,8 @@ function live(url, headers = {}) {
     const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => { try { asked.push(JSON.parse(b)); } catch {} res.setHeader('Content-Type', 'application/json'); let j = {}; try { j = JSON.parse(b); } catch {}
       const last = (j.messages || [])[j.messages ? j.messages.length - 1 : 0] || {}, toolDone = (j.messages || []).some(m => m.role === 'tool');
       const out = req.url.endsWith('/models') ? { data: [{ id: 'fake' }, { id: 'fake-2' }] }
+        : !toolDone && (j.tools || []).some(t => t.function.name === 'punish_replied_user') && String(last.content || '').includes('тайм-аут') ? { choices: [{ message: { content: '', tool_calls: [{ id: 'p1', function: { name: 'punish_replied_user', arguments: '{"action":"timeout","seconds":600}' } }] } }] }
+        : !toolDone && (j.tools || []).some(t => t.function.name === 'missed_questions') && String(last.content || '').includes('пропустив') ? { choices: [{ message: { content: '', tool_calls: [{ id: 'q1', function: { name: 'missed_questions', arguments: '{}' } }] } }] }
         : !toolDone && (j.tools || []).some(t => t.function.name === 'delete_replied_message') && String(last.content || '').includes('видали') ? { choices: [{ message: { content: '', tool_calls: [{ id: 'd1', function: { name: 'delete_replied_message', arguments: '{}' } }] } }] }
         : !toolDone && j.tools && String(last.content || '').includes('запам') ? { choices: [{ message: { content: '', tool_calls: [{ id: 't1', function: { name: 'remember', arguments: JSON.stringify({ note: 'фанат Hades' }) } }] } }] }
         : { choices: [{ message: { content: 'Йоу, я Сонях 🌻' } }] };
@@ -1102,6 +1104,30 @@ function live(url, headers = {}) {
       check(asked.length === n0 + 1 && !(asked[n0].tools || []).some(t => t.function.name === 'delete_replied_message') && !fs.readFileSync(logF, 'utf8').slice(callsBefore).includes('DELMSG ' + sp2), 'ШІ: глядач так видалити не може');
       n0 = asked.length; sayReply('viewer18', 'а чому?', { id: 'xbot1', login: 'mi_miracle', text: '@viewer3 Йоу, я Сонях 🌻' }); await sleep(1800);
       check(asked.length === n0 + 1 && asked[n0].messages.some(m => String(m.content).includes('відповідає на твоє повідомлення')), 'ШІ: відповідь на повідомлення Соняха — звертання до нього навіть без імені');
+      // ⛔ тайм-аут відповіддю — саме автору того повідомлення
+      sayId('spammer3', 'реклама реклама', 'aaaa-spam-0003'); await sleep(300);
+      n0 = asked.length; sayReply('mi_miracle', 'сонях дай йому тайм-аут', { id: 'aaaa-spam-0003', login: 'spammer3', text: 'реклама реклама' }, 'broadcaster/1'); await sleep(2000);
+      { const tl = (await (await st.get('/api/tchat')).json()).log || [];
+        check((asked[n0].tools || []).some(t => t.function.name === 'punish_replied_user') && tl.some(e => e.action === 'timeout' && e.login === 'spammer3' && e.dur === 600), 'ШІ: «тайм-аут» відповіддю — саме автору того повідомлення', JSON.stringify(tl.slice(-2))); }
+      // 💬 пам'ять розмови: друге питання бачить першу відповідь
+      say('viewer19', '!сонях розкажи анекдот'); await sleep(1500);
+      say('mi_miracle', '@viewer19 Йоу, я Сонях 🌻', 'broadcaster/1');   // так Twitch повертає в чат відповідь Соняха, що пішла від акаунта стрімера
+      await sleep(5200); n0 = asked.length; say('viewer19', '!сонях а ще один?'); await sleep(1500);
+      check(asked.length === n0 + 1 && asked[n0].messages.some(m => m.role === 'assistant' && m.content === 'Йоу, я Сонях 🌻') && asked[n0].messages.some(m => m.role === 'user' && String(m.content).includes('розкажи анекдот')), 'ШІ: пам\'ятає попередню репліку з цим глядачем');
+      // 🌻 свої відповіді в історії чату позначені як його
+      check(asked[n0].messages.some(m => m.role === 'system' && String(m.content).includes('Сонях (ти): @viewer19 Йоу, я Сонях')), 'ШІ: свої старі відповіді в чаті бачить як свої, а не стрімера');
+      // ❓ пропущені питання
+      say('viewer20', 'а яка в тебе відеокарта?'); say('viewer21', 'привіт усім'); await sleep(400);
+      n0 = asked.length; const mq = await (await st.post('/api/ai/ask', { text: 'що я пропустив у чаті?' })).json();
+      check(mq.ok && asked.slice(n0).some(r => r.messages.some(m => m.role === 'tool' && String(m.content).includes('viewer20') && String(m.content).includes('відеокарта') && !String(m.content).includes('привіт усім'))), 'ШІ: «що я пропустив?» — питання без відповіді з чату');
+      // 🧠 у журналі видно модель і час
+      { const rp = (await (await st.get('/api/ai/replies')).json()).list[0] || {}; check(rp.via === 'fake' && rp.ms >= 0, 'ШІ: у «Останніх відповідях» видно модель і час', JSON.stringify(rp)); }
+      // ⏳ черга: ліміт 1 на хвилину — друге питання не губиться, а чекає
+      await st.post('/api/ai/settings', { perMin: 1 }); await sleep(61000);
+      n0 = asked.length; say('viewer22', '!сонях яка погода в грі'); await sleep(300); say('viewer23', '!сонях хто переможе'); await sleep(1500);
+      check(asked.length === n0 + 1, 'ШІ: ліміт за хвилину — друге питання стало в чергу');
+      await st.post('/api/ai/settings', { perMin: 60 }); await sleep(3500);
+      check(asked.length === n0 + 2 && asked[n0 + 1].messages.some(m => String(m.content).includes('хто переможе')), 'ШІ: черга — питання з черги отримало відповідь');
       await st.post('/api/ai/settings', { perMin: 10 });
     }
     fake.close();

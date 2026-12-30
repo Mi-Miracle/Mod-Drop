@@ -74,6 +74,7 @@ globalThis.fetch = async (url, opt = {}) => {
     return J({ content, page: 0, size: 20, num: content.length, first: true, last: true, total: content.length });
   }
   // 🤖 бот пише в чат, оголошення, shoutout, глядачі й фоловери
+  if (u.includes('/helix/moderation/bans') && m === 'POST') { log('BAN', body && body.data && body.data.user_id, body && body.data && body.data.duration || 0); return J({ data: [{}] }); }
   if (u.includes('/helix/moderation/chat') && m === 'DELETE') { log('DELMSG', (u.match(/message_id=([\w-]+)/) || [])[1]); return new Response(null, { status: 204 }); }
   if (u.includes('/helix/chat/messages')) { log('SAY', body && body.sender_id, body && body.message); return J({ data: [{ message_id: 'x' + (++msgId), is_sent: true }] }); }
   if (u.includes('/helix/chat/announcements')) { log('ANN', (u.match(/moderator_id=(\w+)/) || [])[1], body && body.message); return new Response(null, { status: 204 }); }

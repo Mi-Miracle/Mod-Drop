@@ -150,7 +150,7 @@
       $('aiCourtSt').textContent = r.court ? `${r.court.a} vs ${r.court.b}` : '';
       const fill = (box, list, empty, make) => { box.innerHTML = ''; if (!list.length) box.textContent = tr(empty); for (const x of list) box.appendChild(make(x)); };
       const row = (title, text, btn, hint, on) => { const d = syEl('div', 'row'), b = syEl('button', '', btn); b.type = 'button'; b.title = tr(hint); b.onclick = on; d.append(syEl('b', '', title), syEl('span', 'nt', text), b); return d; };
-      fill($('aiReplies'), r.list, 'Сонях ще нічого не казав', x => row(syHm(x.at), `«${x.q}» → ${x.a}` + (x.why ? ` (🚫 ${x.why})` : ''), '👎', 'Так не кажи', () => {
+      fill($('aiReplies'), r.list, 'Сонях ще нічого не казав', x => row(syHm(x.at), `«${x.q}» → ${x.a}` + (x.why ? ` (🚫 ${x.why})` : '') + (x.via ? ` · 🧠 ${x.via}${x.ms ? ' ' + (x.ms / 1000).toFixed(1) + ' ' + tr('с') : ''}` : ''), '👎', 'Так не кажи', () => {
         const good = prompt(tr('Як треба було відповісти? Можна лишити порожнім'), '');
         if (good !== null) api('/api/ai/fix', { json: { id: x.id, good } }).then(() => { toast('👎 ' + tr('Запамʼятав')); fixLoad(); }).catch(e => toast(e.message, true));
       }));
