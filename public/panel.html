@@ -911,6 +911,13 @@
         <div class="btns"><button class="btn ghost" type="button" id="aiExtraAdd">➕ Додати аварійну модель</button></div>
         <div class="row-switch" style="margin-top:10px"><div class="t"><b>✍️ Окрема модель для відповідей</b><span>Мозок (Nemotron) вирішує, що зробити, а сам текст відповіді пише інша модель, яка краще знає українську й сленг. Вмикай, якщо тест показав, що мозок кульгає</span></div><label class="switch"><input type="checkbox" id="aiTalkOn"><span></span></label></div>
         <div class="ai-tgt" data-ai="talk" id="aiTalkBox"></div>
+        <div class="section-h" style="margin-top:12px">⚡ Швидкість і перемикання</div>
+        <div class="row-switch"><div class="t"><b>⚡ Швидкі відповіді</b><span>Просить модель не «роздумувати» перед відповіддю. Відповідь у рази швидша, і модель не застрягає в роздумах (через це вона іноді мовчала)</span></div><label class="switch"><input type="checkbox" id="aiFast"><span></span></label></div>
+        <div class="ai-grid">
+          <label><span>🔀 Мозок мовчить — паралельно питати запасну через</span><select class="input" id="aiHedge"><option value="0">не питати</option><option value="3">3 с</option><option value="4">4 с</option><option value="6">6 с</option><option value="8">8 с</option><option value="12">12 с</option></select></label>
+          <label><span>⏱ Чекати одну модель, с</span><input class="input" id="aiTimeout" type="number" min="5" max="60"></label>
+        </div>
+        <div class="row-switch"><div class="t"><b>🩺 Перевіряти моделі у фоні</b><span>Раз на 5 хв, коли стрім іде чи панель відкрита, пінгує моделі, що довго мовчали. Мертву ставить на паузу, і питання одразу йдуть до запасної. Безкоштовні моделі OpenRouter не чіпає, щоб не їсти денний ліміт</span></div><label class="switch"><input type="checkbox" id="aiWatch"><span></span></label></div>
         <div class="btns" style="margin-top:8px"><button class="btn primary" type="button" id="aiSaveModels">💾 Зберегти моделі</button></div>
         <div class="section-h" style="margin-top:14px">🇺🇦 Тест української</div>
         <div class="hint" style="margin:0 0 8px">12 повідомлень зі сленгом («шо по білду», «кек, ти знову здох»…): чи розуміє, чи не з'їжджає в російську, чи не каже заборонене і як швидко відповідає.</div>
@@ -967,7 +974,12 @@
         <label class="lbl">Сленг, мемчики, ніки модерів</label>
         <textarea class="input" id="aiSlang" maxlength="1500" rows="2" placeholder="напр.: «кек» — смішно; «зашквар» — ганьба; Петро_UA — головний модер; «Мі» — стрімер"></textarea>
         <div class="section-h" style="margin-top:12px">💬 Коли відповідає в чаті</div>
-        <div class="row-switch"><div class="t"><b>На ім'я: «Сонях, …» чи «…, сонях?»</b><span id="aiNameSt">Без знаку оклику. Також на @бота</span></div><label class="switch"><input type="checkbox" id="aiName"><span></span></label></div>
+        <div class="ai-grid">
+          <label><span>🏷 Ім'я ШІ</span><input class="input" id="aiNick" maxlength="24" placeholder="Сонях"></label>
+          <label><span>🗣 Слова, на які реагує (через кому)</span><input class="input" id="aiTriggers" maxlength="200" placeholder="сонях, соняшко"></label>
+        </div>
+        <div class="hint" style="margin:0 0 6px">Ім'я бачать глядачі (бульбашка на стрімі, підпис, шепіт). Слова ловляться й з відмінками: «соняху», «сонячику». Команду ! нижче можна змінити окремо.</div>
+        <div class="row-switch"><div class="t"><b id="aiNameT">На ім'я: «Сонях, …» чи «…, сонях?»</b><span id="aiNameSt">Без знаку оклику. Також на @бота</span></div><label class="switch"><input type="checkbox" id="aiName"><span></span></label></div>
         <div class="ai-grid three">
           <label><span>Команда !</span><input class="input" id="aiCmd" maxlength="20" placeholder="сонях"></label>
           <label><span>Кулдаун глядача, с</span><input class="input" id="aiCd" type="number" min="5" max="600"></label>

@@ -453,6 +453,9 @@
     $('aiOn').checked = A.on; $('aiChat').checked = A.chat; $('aiSpeak').checked = A.speak; $('aiVoice').checked = A.voice;
     $('aiTalkOn').checked = A.talkOn; $('aiTalkBox').hidden = !A.talkOn;
     $('aiCmd').value = A.cmd; $('aiCd').value = A.cd; $('aiPerMin').value = A.perMin; $('aiReads').checked = A.reads; $('aiName').checked = A.name;
+    $('aiNick').value = A.nick || 'Сонях'; $('aiTriggers').value = A.triggers || 'сонях';
+    { const w = String(A.triggers || 'сонях').split(/,\s*/)[0]; $('aiNameT').textContent = tr('На ім\'я') + `: «${w[0].toUpperCase() + w.slice(1)}, …» ${tr('чи')} «…, ${w}?»`; }
+    $('aiFast').checked = A.fast !== false; $('aiHedge').value = String(A.hedge ?? 6); if (!$('aiHedge').value) $('aiHedge').value = '6'; $('aiTimeout').value = A.timeout || 20; $('aiWatch').checked = A.watch !== false;
     $('aiHumor').value = String(A.humor); $('aiSwear').value = String(A.swear);
     $('aiPersona').value = A.persona; $('aiSlang').value = A.slang; $('aiBanExtra').value = A.banExtra;
     $('aiModsAct').checked = A.modsAct; $('aiModsAct').disabled = !A.isOwner;
@@ -462,7 +465,7 @@
     aiExtraDraw(A);
     $('aiSt').textContent = A.ready ? '🟢 ' + tr('працює') : A.on ? '🟡 ' + tr('потрібен ключ мозку') : '⚪ ' + tr('вимкнено');
     $('aiOnSt').textContent = A.on ? (A.ready ? tr('працює') : tr('потрібен ключ')) : tr('вимкнено');
-    $('aiChatSt').textContent = !A.canChat ? '⚠️ ' + tr('нема доступу до чату') : A.chat ? '!' + A.cmd + (A.name ? ' · «' + tr('Сонях') + ', …»' : '') : tr('мовчить у чаті');
+    $('aiChatSt').textContent = !A.canChat ? '⚠️ ' + tr('нема доступу до чату') : A.chat ? '!' + A.cmd + (A.name ? ' · «' + (A.nick || tr('Сонях')) + ', …»' : '') : tr('мовчить у чаті');
     $('aiSpeakSt').textContent = A.speak ? tr('бульбашка й голос на стрімі') : tr('без голосу');
     syAccDraw(A);
     $('aiNameSt').textContent = tr('Без знаку оклику. Посеред фрази — лише коли це питання') + (A.bot ? '. ' + tr('Також на') + ' @' + A.bot : '');
@@ -541,8 +544,8 @@
     };
     $('aiModKeys').checked = aiCfg ? aiCfg.modKeys !== false : true;
     $('aiTalkOn').onchange = e => { $('aiTalkBox').hidden = !e.target.checked; save({ talkOn: e.target.checked }); };
-    $('aiSaveModels').onclick = () => save({ brain: aiTgtRead('brain'), fb: aiTgtRead('fb'), talk: aiTgtRead('talk'), extra: aiExtraRead() });
-    $('aiSave').onclick = () => save({ cmd: $('aiCmd').value, cd: +$('aiCd').value, perMin: +$('aiPerMin').value, persona: $('aiPersona').value, slang: $('aiSlang').value });
+    $('aiSaveModels').onclick = () => save({ brain: aiTgtRead('brain'), fb: aiTgtRead('fb'), talk: aiTgtRead('talk'), extra: aiExtraRead(), fast: $('aiFast').checked, hedge: +$('aiHedge').value, timeout: +$('aiTimeout').value, watch: $('aiWatch').checked });
+    $('aiSave').onclick = () => save({ nick: $('aiNick').value, triggers: $('aiTriggers').value, cmd: $('aiCmd').value, cd: +$('aiCd').value, perMin: +$('aiPerMin').value, persona: $('aiPersona').value, slang: $('aiSlang').value });
     $('aiSaveBan').onclick = () => save({ banExtra: $('aiBanExtra').value, ...(aiCfg && aiCfg.isOwner ? { banOff: [...document.querySelectorAll('#aiBanGroups input')].filter(c => !c.checked && !c.disabled).map(c => c.dataset.g) } : {}) });
     for (const b of document.querySelectorAll('[data-aitest]')) b.onclick = async () => {
       const box = $('aiTest'); box.hidden = false; box.textContent = '⏳ ' + tr('Ганяю 12 повідомлень… це до хвилини');

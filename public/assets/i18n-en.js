@@ -2679,5 +2679,16 @@ window.MD_EN = {"Підключаюсь до чату Twitch…":"Connecting to 
 "Поки нічого":"Nothing yet",
 "Так не кажи":"Don't say that",
 "Як треба було відповісти? Можна лишити порожнім":"What should the reply have been? You can leave it empty",
-"Запамʼятав":"Noted"
+"Запамʼятав":"Noted",
+"🏷 Ім'я ШІ":"🏷 AI name",
+"🗣 Слова, на які реагує (через кому)":"🗣 Trigger words (comma-separated)",
+"Ім'я бачать глядачі (бульбашка на стрімі, підпис, шепіт). Слова ловляться й з відмінками: «соняху», «сонячику». Команду ! нижче можна змінити окремо.":"Viewers see the name (on-stream bubble, signature, whisper). Trigger words also match Ukrainian case endings. The ! command below can be changed separately.",
+"На ім'я":"By name",
+"⚡ Швидкість і перемикання":"⚡ Speed and failover",
+"Просить модель не «роздумувати» перед відповіддю. Відповідь у рази швидша, і модель не застрягає в роздумах (через це вона іноді мовчала)":"Asks the model to skip “thinking” before replying. Replies are much faster and the model no longer gets stuck thinking (which sometimes left it silent)",
+"🔀 Мозок мовчить — паралельно питати запасну через":"🔀 Brain is slow — also ask the backup after",
+"не питати":"never",
+"⏱ Чекати одну модель, с":"⏱ Wait for one model, s",
+"🩺 Перевіряти моделі у фоні":"🩺 Check models in the background",
+"Раз на 5 хв, коли стрім іде чи панель відкрита, пінгує моделі, що довго мовчали. Мертву ставить на паузу, і питання одразу йдуть до запасної. Безкоштовні моделі OpenRouter не чіпає, щоб не їсти денний ліміт":"Every 5 min, while live or with the panel open, pings models that have been idle. A dead one is paused so questions go straight to the backup. Free OpenRouter models are skipped to save their daily limit"
 };

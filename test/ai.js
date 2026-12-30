@@ -81,6 +81,42 @@ const msg = m => res(200, { choices: [{ message: m }] });
     check(thrown && ai12.stats.calls === 4, 'усі впали: помилка, а наступна спроба знову пробує всіх');
   }
 
+  // 😶 порожня відповідь («розкажи анекдот» → модель нічого не дала) — це збій: одразу питаємо запасну, а не мовчимо
+  { const B1 = AI.target({ provider: 'nvidia', key: 'k' }), F2 = AI.target({ provider: 'groq', key: 'g' });
+    const a = new AI({ fetchImpl: async url => url.includes('nvidia') ? msg({ content: '<think>ну анекдот… який би' }) : msg({ content: 'Анекдот від запасної 🌻' }) });
+    const r = await a.ask({ brain: B1, fallback: F2, system: 's', text: 'розкажи анекдот' });
+    check(r.reply === 'Анекдот від запасної 🌻' && a.isDown(B1), 'порожня відповідь → запасна модель, а мовчуна відпочиває');
+    const a2 = new AI({ fetchImpl: async url => url.includes('nvidia') ? res(200, { choices: [{ finish_reason: 'length', message: { content: '' } }] }) : msg({ content: 'ок' }) });
+    check((await a2.ask({ brain: B1, fallback: F2, system: 's', text: 'а' })).reply === 'ок', 'модель «задумалась» до ліміту токенів → запасна');
+    // функції по колу: останній крок без функцій, тож текст буде
+    let calls = 0, lastBody = null;
+    const a3 = new AI({ fetchImpl: async (url, o) => { calls++; lastBody = JSON.parse(o.body); return lastBody.tool_choice === 'none' ? msg({ content: 'Ось анекдот 😂' }) : msg({ content: '', tool_calls: [{ id: 'w', function: { name: 'wiki', arguments: '{"query":"анекдот"}' } }] }); } });
+    const r3 = await a3.ask({ brain: B1, system: 's', text: 'анекдот', tools: [{ name: 'wiki', run: async () => 'нічого' }] });
+    check(r3.reply === 'Ось анекдот 😂' && calls === 3, 'функції по колу → останній крок лише текстом');
+    // ⚡ швидкі параметри: NVIDIA без «роздумів»; сервіс їх не знає (400) — повтор звичайним запитом і запам'ятовує
+    let seen = [];
+    const a4 = new AI({ fetchImpl: async (url, o) => { const b = JSON.parse(o.body); seen.push(!!b.chat_template_kwargs); return b.chat_template_kwargs ? res(400, { error: { message: 'unknown field' } }) : msg({ content: 'норм' }); } });
+    const r4 = await a4.ask({ brain: B1, system: 's', text: 'а' }); await a4.ask({ brain: B1, system: 's', text: 'б' });
+    check(r4.reply === 'норм' && seen.join() === 'true,false,false' && a4.stats.errors === 0, 'швидкий режим: 400 → звичайний запит і більше не пробує');
+    a4.fast = false; check(!Object.keys(a4.fastExtra(AI.target({ provider: 'nvidia', key: 'z', model: 'x' }))).length, 'швидкий режим вимикається');
+    // ⚡ паралельний запит: головна тупить — запасна відповідає раніше, головну скасовано
+    let aborted = false;
+    const a5 = new AI({ fetchImpl: (url, o) => url.includes('nvidia') ? new Promise((ok, no) => { o.signal.addEventListener('abort', () => { aborted = true; no(new Error('aborted')); }); }) : Promise.resolve(msg({ content: 'швидка запасна' })) });
+    a5.hedgeMs = 50; const t0 = Date.now();
+    const r5 = await a5.ask({ brain: B1, fallback: F2, system: 's', text: 'а' });
+    check(r5.reply === 'швидка запасна' && Date.now() - t0 < 1000 && aborted && !a5.isDown(B1) && a5.stats.errors === 0, 'головна мовчить → паралельно запасна, головну скасовано без штрафу');
+    // ⏱ таймаут: модель не відповіла — іде до наступної
+    const a6 = new AI({ fetchImpl: (url, o) => url.includes('nvidia') ? new Promise((ok, no) => o.signal.addEventListener('abort', () => no(new Error('aborted')))) : Promise.resolve(msg({ content: 'після таймауту' })) });
+    a6.timeoutMs = 80;
+    const r6 = await a6.ask({ brain: B1, fallback: F2, system: 's', text: 'а' });
+    check(r6.reply === 'після таймауту' && /не відповіла/.test(a6.stats.lastError), 'таймаут → наступна модель');
+    // 🩺 фонова перевірка: мертва модель відпочиває, жива — ні; пропущені не пінгуються
+    const a7 = new AI({ fetchImpl: async url => url.includes('nvidia') ? res(500, {}) : msg({ content: '' }) });
+    const OR = AI.target({ provider: 'openrouter', key: 'o' });
+    const w = await a7.watch([B1, F2, OR], { skip: t => t.provider === 'openrouter' });
+    check(w[B1.base + '|' + B1.model].ok === false && a7.isDown(B1) && w[F2.base + '|' + F2.model].ok === true && !a7.isDown(F2) && !w[OR.base + '|' + OR.model], 'фонова перевірка: мертву ставить на паузу, живу лишає');
+  }
+
   console.log(bad ? `\n❌ ШІ: ${bad} помилок` : '\n✅ ШІ-Сонях: усе гаразд');
   process.exit(bad ? 1 : 0);
 })();

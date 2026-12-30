@@ -1058,6 +1058,23 @@ function live(url, headers = {}) {
     { await st.post('/api/ai/settings', { on: true, perMin: 60 }); const t = await (await st.post('/api/tg/poster-info', { about: 'Forge your own path beyond the Underworld.' })).json();
       check(t.about === 'Йоу, я Сонях 🌻' && !asked[asked.length - 1].tools && asked[asked.length - 1].messages[0].content.includes('перекладач'), 'ШІ: опис в анонсі перекладає модель, без дій', JSON.stringify(t));
       await st.post('/api/ai/settings', { perMin: 10 }); }
+    { // 🏷 інше ім'я й слова-тригери
+      await st.post('/api/ai/settings', { perMin: 60 }); await sleep(5200);
+      const n0 = asked.length;
+      const rn = await (await st.post('/api/ai/settings', { nick: 'Бобер!!', triggers: 'Бобер, бобрик' })).json();
+      check(rn.ok && rn.ai.nick === 'Бобер' && rn.ai.triggers === 'бобер, бобрик', 'ШІ: ім\'я й слова-тригери зберігаються (почищено)');
+      say('viewer12', 'Бобрику, розкажи анекдот'); await sleep(1500);
+      check(asked.length === n0 + 1 && asked[n0].messages[0].content.includes('Тебе звуть Бобер') && !asked[n0].messages[0].content.includes('Ти — Сонях'), 'ШІ: нове слово-тригер працює, нове ім\'я в промпті');
+      say('viewer13', 'Сонях, привіт'); await sleep(1000);
+      check(asked.length === n0 + 1, 'ШІ: старе «Сонях» більше не тригер');
+      const vb = await (await st.post('/api/voice/try', { text: 'Бобер, розкажи анекдот' })).json();
+      check(vb.ok && vb.ai && asked.length === n0 + 2, 'ШІ: нове ім\'я працює й голосом');
+      const back = await (await st.post('/api/ai/settings', { nick: '', triggers: '' })).json();
+      check(back.ai.nick === 'Сонях' && back.ai.triggers === 'сонях', 'ШІ: порожні поля — знову Сонях');
+      const sp = await (await st.post('/api/ai/settings', { fast: false, hedge: 99, timeout: 1, watch: false })).json();
+      check(sp.ai.fast === false && sp.ai.hedge === 30 && sp.ai.timeout === 5 && sp.ai.watch === false, 'ШІ: налаштування швидкості й перевірки зберігаються в межах');
+      await st.post('/api/ai/settings', { fast: true, hedge: 6, timeout: 20, watch: true, perMin: 10 });
+    }
     fake.close();
   }
 
