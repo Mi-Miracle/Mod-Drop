@@ -1075,6 +1075,16 @@ function live(url, headers = {}) {
       check(sp.ai.fast === false && sp.ai.hedge === 30 && sp.ai.timeout === 5 && sp.ai.watch === false, 'ШІ: налаштування швидкості й перевірки зберігаються в межах');
       await st.post('/api/ai/settings', { fast: true, hedge: 6, timeout: 20, watch: true, perMin: 10 });
     }
+    { // 😂 анекдот, що випадково зачепив заборонену тему: Сонях просить іншу відповідь, а не каже «тема заборонена»
+      await st.post('/api/ai/settings', { perMin: 60 }); await mod.post('/api/ai/topics', { add: 'йоу' });
+      const n0 = asked.length; say('viewer14', '!сонях розкажи анекдот'); await sleep(2500);
+      const rp = (await (await st.get('/api/ai/replies')).json()).list[0] || {};
+      check(asked.length === n0 + 2 && !/забороною|не говоримо|обходжу/.test(rp.a) && /анекдот|жарт|RGB|фіча|лампочк|бос|бар|соняшник|катку|суддя/i.test(rp.a + '') && /йоу/.test(rp.why || ''), 'ШІ: анекдот зачепив тему — друга спроба, далі заготовка, а не «тема заборонена»', JSON.stringify(rp));
+      const t0 = await (await mod.post('/api/ai/topics', { add: 'ро' })).json();
+      const n1 = asked.length; say('viewer15', '!сонях розкажи щось'); await sleep(1500);
+      check(asked.length > n1, 'ШІ: коротка тема «ро» не ловить слово «розкажи»', JSON.stringify(t0.list));
+      await mod.post('/api/ai/topics', { del: 'йоу' }); await mod.post('/api/ai/topics', { del: 'ро' }); await st.post('/api/ai/settings', { perMin: 10 });
+    }
     fake.close();
   }
 
