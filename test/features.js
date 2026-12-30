@@ -26,6 +26,9 @@ function fakeIrc() {
 }
 let msgN = 0;
 const say = (login, text, extra = '') => ircSock && ircSock.write(`@badges=${extra};color=#33AAFF;display-name=${login};id=m${++msgN};tmi-sent-ts=${Date.now()};user-id=${1000 + msgN} :${login}!${login}@${login}.tmi.twitch.tv PRIVMSG #mi_miracle :${text}\r\n`);
+// ↩️ відповідь на повідомлення (теги reply-parent, як шле Twitch; пробіли в тегах — \s)
+const sayReply = (login, text, parent, extra = '') => ircSock && ircSock.write(`@badges=${extra};color=#33AAFF;display-name=${login};id=m${++msgN};reply-parent-msg-id=${parent.id};reply-parent-user-login=${parent.login};reply-parent-display-name=${parent.login};reply-parent-msg-body=${parent.text.replace(/ /g, '\\s')};tmi-sent-ts=${Date.now()};user-id=${1000 + msgN} :${login}!${login}@${login}.tmi.twitch.tv PRIVMSG #mi_miracle :@${parent.login} ${text}\r\n`);
+const sayId = (login, text, id) => ircSock && ircSock.write(`@badges=;color=#33AAFF;display-name=${login};id=${id};tmi-sent-ts=${Date.now()};user-id=${1000 + (++msgN)} :${login}!${login}@${login}.tmi.twitch.tv PRIVMSG #mi_miracle :${text}\r\n`);
 const ban = login => ircSock && ircSock.write(`@room-id=1;target-user-id=77;tmi-sent-ts=${Date.now()} :tmi.twitch.tv CLEARCHAT #mi_miracle :${login}\r\n`);
 
 function start(env = {}) {
@@ -850,6 +853,7 @@ function live(url, headers = {}) {
     const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => { try { asked.push(JSON.parse(b)); } catch {} res.setHeader('Content-Type', 'application/json'); let j = {}; try { j = JSON.parse(b); } catch {}
       const last = (j.messages || [])[j.messages ? j.messages.length - 1 : 0] || {}, toolDone = (j.messages || []).some(m => m.role === 'tool');
       const out = req.url.endsWith('/models') ? { data: [{ id: 'fake' }, { id: 'fake-2' }] }
+        : !toolDone && (j.tools || []).some(t => t.function.name === 'delete_replied_message') && String(last.content || '').includes('видали') ? { choices: [{ message: { content: '', tool_calls: [{ id: 'd1', function: { name: 'delete_replied_message', arguments: '{}' } }] } }] }
         : !toolDone && j.tools && String(last.content || '').includes('запам') ? { choices: [{ message: { content: '', tool_calls: [{ id: 't1', function: { name: 'remember', arguments: JSON.stringify({ note: 'фанат Hades' }) } }] } }] }
         : { choices: [{ message: { content: 'Йоу, я Сонях 🌻' } }] };
       res.end(JSON.stringify(out)); }); });
@@ -1084,6 +1088,21 @@ function live(url, headers = {}) {
       const n1 = asked.length; say('viewer15', '!сонях розкажи щось'); await sleep(1500);
       check(asked.length > n1, 'ШІ: коротка тема «ро» не ловить слово «розкажи»', JSON.stringify(t0.list));
       await mod.post('/api/ai/topics', { del: 'йоу' }); await mod.post('/api/ai/topics', { del: 'ро' }); await st.post('/api/ai/settings', { perMin: 10 });
+    }
+    { // ↩️ відповідь на повідомлення: Сонях бачить, на що відповідають, і видаляє саме те повідомлення на прохання стрімера
+      await st.post('/api/ai/settings', { perMin: 60, modsAct: true });
+      const logF = path.join(os.tmpdir(), 'md-test-calls.log'), callsBefore = fs.existsSync(logF) ? fs.readFileSync(logF, 'utf8').length : 0;
+      sayId('spammer1', 'купуй фоловерів дешево', 'aaaa-spam-0001'); await sleep(300);
+      let n0 = asked.length; sayReply('mi_miracle', 'сонях видали це', { id: 'aaaa-spam-0001', login: 'spammer1', text: 'купуй фоловерів дешево' }, 'broadcaster/1'); await sleep(2000);
+      const req = asked[n0] || { messages: [] }, calls = fs.readFileSync(logF, 'utf8').slice(callsBefore);
+      check(asked.length >= n0 + 1 && req.messages.some(m => String(m.content).includes('відповідає на повідомлення @spammer1') && String(m.content).includes('купуй фоловерів')) && !req.messages.some(m => String(m.content).includes('питає: @spammer1')), 'ШІ: бачить текст повідомлення, на яке відповідають (і без «@нік» на початку)');
+      check((req.tools || []).some(t => t.function.name === 'delete_replied_message') && /DELMSG aaaa-spam-0001/.test(calls), 'ШІ: стрімер відповів «видали це» — видалено саме те повідомлення', calls.slice(-300));
+      const sp2 = 'aaaa-spam-0002'; n0 = asked.length; sayId('spammer2', 'привіт', sp2); await sleep(200);
+      sayReply('viewer17', 'сонях видали це', { id: sp2, login: 'spammer2', text: 'привіт' }); await sleep(1800);
+      check(asked.length === n0 + 1 && !(asked[n0].tools || []).some(t => t.function.name === 'delete_replied_message') && !fs.readFileSync(logF, 'utf8').slice(callsBefore).includes('DELMSG ' + sp2), 'ШІ: глядач так видалити не може');
+      n0 = asked.length; sayReply('viewer18', 'а чому?', { id: 'xbot1', login: 'mi_miracle', text: '@viewer3 Йоу, я Сонях 🌻' }); await sleep(1800);
+      check(asked.length === n0 + 1 && asked[n0].messages.some(m => String(m.content).includes('відповідає на твоє повідомлення')), 'ШІ: відповідь на повідомлення Соняха — звертання до нього навіть без імені');
+      await st.post('/api/ai/settings', { perMin: 10 });
     }
     fake.close();
   }
