@@ -853,6 +853,7 @@ function live(url, headers = {}) {
     const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => { try { asked.push(JSON.parse(b)); } catch {} res.setHeader('Content-Type', 'application/json'); let j = {}; try { j = JSON.parse(b); } catch {}
       const last = (j.messages || [])[j.messages ? j.messages.length - 1 : 0] || {}, toolDone = (j.messages || []).some(m => m.role === 'tool');
       const out = req.url.endsWith('/models') ? { data: [{ id: 'fake' }, { id: 'fake-2' }] }
+        : String(last.content || '').includes('написав !хтоя') ? { choices: [{ message: { content: '«Легенда тестів» — бо ганяєш мене без кінця 😂' } }] }
         : !toolDone && (j.tools || []).some(t => t.function.name === 'punish_replied_user') && String(last.content || '').includes('тайм-аут') ? { choices: [{ message: { content: '', tool_calls: [{ id: 'p1', function: { name: 'punish_replied_user', arguments: '{"action":"timeout","seconds":600}' } }] } }] }
         : !toolDone && (j.tools || []).some(t => t.function.name === 'missed_questions') && String(last.content || '').includes('пропустив') ? { choices: [{ message: { content: '', tool_calls: [{ id: 'q1', function: { name: 'missed_questions', arguments: '{}' } }] } }] }
         : !toolDone && (j.tools || []).some(t => t.function.name === 'delete_replied_message') && String(last.content || '').includes('видали') ? { choices: [{ message: { content: '', tool_calls: [{ id: 'd1', function: { name: 'delete_replied_message', arguments: '{}' } }] } }] }
@@ -1128,6 +1129,13 @@ function live(url, headers = {}) {
       check(asked.length === n0 + 1, 'ШІ: ліміт за хвилину — друге питання стало в чергу');
       await st.post('/api/ai/settings', { perMin: 60 }); await sleep(3500);
       check(asked.length === n0 + 2 && asked[n0 + 1].messages.some(m => String(m.content).includes('хто переможе')), 'ШІ: черга — питання з черги отримало відповідь');
+      // 🏷 !хтоя: звання з того, що Сонях пам'ятає; повтор — те саме звання без нового запиту
+      n0 = asked.length; say('viewer8', '!хтоя'); await sleep(1500);
+      { const rq = asked[n0] || { messages: [] }, rp = (await (await st.get('/api/ai/replies')).json()).list[0] || {};
+        check(asked.length === n0 + 1 && rq.messages.some(m => String(m.content).includes('написав !хтоя') && String(m.content).includes('фанат Hades')) && rp.a === '«Легенда тестів» — бо ганяєш мене без кінця 😂', '!хтоя: смішне звання з того, що Сонях пам\'ятає', JSON.stringify(rp)); }
+      say('viewer8', '!хтоя'); await sleep(800);
+      check(asked.length === n0 + 1, '!хтоя: кулдаун — другий раз мовчки, без запиту до ШІ');
+      { const mm = await (await st.get('/api/ai/memory')).json(); const v8 = mm.list.find(x => x.login === 'viewer8'); check(v8 && (v8.title === 'Легенда тестів' || JSON.stringify(v8).includes('Легенда тестів')), '!хтоя: звання запам\'ятовується', JSON.stringify(v8)); }
       await st.post('/api/ai/settings', { perMin: 10 });
     }
     fake.close();

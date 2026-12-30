@@ -421,7 +421,7 @@ function sanitizeConfig(input, base) {
     { const V = c.voice && typeof c.voice === 'object' ? c.voice : {}; c.voice = { subs: V.subs === true, cmds: V.cmds !== false, beep: V.beep !== false, engine: ['auto', 'browser', 'whisper'].includes(V.engine) ? V.engine : 'auto' }; }
     c.ai = normAi(c.ai);   // 🤖 ШІ-Сонях
     c.aiMem = Object.fromEntries(Object.entries(c.aiMem && typeof c.aiMem === 'object' ? c.aiMem : {}).filter(([k, v]) => /^[a-z0-9_]{1,25}$/.test(k) && v && typeof v === 'object')
-      .map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), notes: (Array.isArray(v.notes) ? v.notes : []).map(x => String(x || '').slice(0, 140)).filter(Boolean).slice(-6), n: Math.max(0, +v.n || 0), first: +v.first || 0, last: +v.last || 0 }])
+      .map(([k, v]) => [k, { name: String(v.name || k).slice(0, 40), notes: (Array.isArray(v.notes) ? v.notes : []).map(x => String(x || '').slice(0, 140)).filter(Boolean).slice(-6), n: Math.max(0, +v.n || 0), first: +v.first || 0, last: +v.last || 0, ...(v.title ? { title: String(v.title).replace(/\s+/g, ' ').slice(0, 60), titleAt: +v.titleAt || 0 } : {}) }])
       .sort((a, b) => b[1].last - a[1].last).slice(0, 500));
     c.aiTopics = sonyah.cleanTopics(c.aiTopics);
     c.aiFixes = sonyah.cleanFixes(c.aiFixes);
@@ -2238,6 +2238,39 @@ function onAiChat(msg) {
     .finally(() => { aiBusy--; });
   return viaCmd;   // «Сонях, …» без ! далі йде як звичайне повідомлення (дуелі, насінинки тощо)
 }
+// ═════ 🏷 !хтоя: Сонях дає глядачу смішне звання за тим, що про нього знає (пам'ять, активність, насінинки) ═════
+// Звання тримається добу (повторний !хтоя каже те саме, квоту не їсть), кулдаун на людину 10 хв. Нотатки модерів сюди не йдуть.
+const aiTitleAt = new Map();
+function aiTitleStats(login) {
+  const M = cfg.aiMem[login], W = aiWeekState();
+  return { n: M ? M.n : 0, msgs: W.msgs[login] || 0, asks: W.asks[login] || 0, seeds: cfg.seeds && cfg.seeds.enabled ? seedsBal(login) : 0, days: M ? Math.floor((Date.now() - M.first) / 86400000) : 0, notes: M ? M.notes.filter(n => !/пароль|телефон|адрес/i.test(n)).slice(-5) : [] };
+}
+function onWhoAmIChat(msg) {
+  if (builtinKey(msg.text) !== 'whoami') return false;
+  const A = cfg.ai; if (!A || !A.on || !A.chat || !aiCanChat()) return false;
+  const login = msg.login, name = msg.tags['display-name'] || login, now = Date.now(), say = t => botSay(`@${name} ${t}`, { ai: true, out: 'reply', reply: msg.tags.id });
+  if (login !== cfg.channel && now - (aiTitleAt.get(login) || 0) < 10 * 60000) return true;   // кулдаун — мовчки
+  aiTitleAt.set(login, now); if (aiTitleAt.size > 500) aiTitleAt.delete(aiTitleAt.keys().next().value);
+  const M = cfg.aiMem[login];
+  if (M && M.title && now - (M.titleAt || 0) < 86400000) { say(`ти й досі «${M.title}» 🌻`).catch(() => {}); return true; }
+  const st = aiTitleStats(login), off = sonyah.titleOffline(st), offText = `твоє звання: «${off.t}» — ${off.why} 🌻`;
+  const keep = (title, text) => {
+    if (A.mem) { aiMemTouch(login, name); const m = cfg.aiMem[login]; if (m) { m.title = aiStr(title, 60); m.titleAt = Date.now(); persistSoon(); } }
+    aiLogReply('!хтоя', text); say(text).catch(() => {});
+  };
+  if (!aiReady() || aiBusy > 2 || !ai.allow(A.perMin)) { keep(off.t, offText); return true; }
+  const facts = [st.n ? `питав тебе ${st.n} раз` : 'з тобою ще майже не говорив', st.days ? `знайомі ${st.days} днів` : '', st.msgs ? `за тиждень написав у чат ${st.msgs} повідомлень` : '', st.asks ? `за тиждень питав тебе ${st.asks} раз` : '', st.seeds ? `має ${st.seeds} насінинок` : '', st.notes.length ? 'розповідав про себе: ' + st.notes.join('; ') : ''].filter(Boolean).join('; ');
+  aiBusy++;
+  aiRun({ ...aiTargets(), system: aiSystem('chat'), context: aiContext(), text: `Глядач ${name} написав !хтоя. Що ти про нього знаєш: ${facts}. Дай йому смішне дружнє звання (2–5 слів), яке пасує до цих фактів, і одне коротке речення чому. Формат рівно такий: «Звання» — чому. Без образ і без особистих даних.`, tools: [], maxLen: 220, banned: aiBanned() },
+    { who: 'chat', input: '!хтоя ' + facts, topics: true, offline: offText })
+    .then(r => {
+      const text = r.reply || offText, t = (text.match(/«([^»]{2,60})»/) || [])[1] || (r.reply ? '' : off.t);
+      keep(t || aiStr(text, 40), text);
+    })
+    .catch(e => { console.warn('🏷 хтоя:', e.message); keep(off.t, offText); })
+    .finally(() => { aiBusy--; });
+  return true;
+}
 // ═════ 🧠 пам'ять глядачів ═════
 function aiMemTouch(login, name) {
   if (!cfg.ai.mem || !/^[a-z0-9_]{1,25}$/.test(login)) return;
@@ -2249,7 +2282,7 @@ function aiMemTouch(login, name) {
 function aiMemLine(login) {
   const M = cfg.ai.mem && cfg.aiMem[login]; if (!M) return '';
   const first = new Date(M.first).toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv', day: 'numeric', month: 'long' });
-  return `Що ти пам'ятаєш про ${M.name}: питав тебе ${M.n} раз, уперше ${first}.` + (M.notes.length ? ' Нотатки: ' + M.notes.join('; ') + '.' : ' Нотаток нема.');
+  return `Що ти пам'ятаєш про ${M.name}: питав тебе ${M.n} раз, уперше ${first}.` + (M.title ? ` Його звання від тебе: «${M.title}».` : '') + (M.notes.length ? ' Нотатки: ' + M.notes.join('; ') + '.' : ' Нотаток нема.');
 }
 function aiRemember(login, name, note) {
   if (!cfg.ai.mem) throw new UserError('пам\'ять вимкнена');
@@ -4139,6 +4172,7 @@ async function onChatMessage(msg) {
   if (onSeedsChat(msg)) return;  // 🌻 насінинки: !насінинки, !топ, !магазин, !купити
   if (onPetChat(msg)) return;    // 🐣 !нагодувати, !погратись, !колискова, !маскот
   if (onQuoteChat(msg)) return;  // 💬 !цитата
+  if (onWhoAmIChat(msg)) return; // 🏷 !хтоя — звання від Соняха
   aiToxPush(msg);                // 🕵️ прихована токсичність (якщо ввімкнено)
   if (onCmdChat(msg)) return;    // 🤖 свої команди (!пк, !розклад…) і !команда додати
   if (onAiChat(msg)) return;     // 🌻 !сонях питання — відповідає ШІ
@@ -8380,6 +8414,7 @@ const BUILTIN_CMDS = [
   { k: 'race', g: '🎮 Ігри', w: ['перегони', 'race', 'ставка', 'біг', 'bet'], a: '· !ставка N сума', d: 'перегони соняшників і ставка', who: 'all' },
   { k: 'city', g: '🗺 Мапа', w: ['місто', 'city', 'звідки'], a: 'Назва', d: 'поставити точку на мапі глядачів', who: 'all' },
   { k: 'map', g: '🗺 Мапа', w: ['мапа', 'map'], d: 'показати мапу на стрімі', who: 'mods' },
+  { k: 'whoami', g: '🌻 Сонях', w: ['хтоя', 'звання', 'whoami'], d: 'смішне звання від Соняха за тим, що він про тебе пам\'ятає', who: 'all' },
   { k: 'pet', g: '🐣 Тамагочі', w: ['нагодувати', 'погодувати', 'годувати', 'їсти', 'feed', 'погратись', 'погратися', 'гратись', 'грати', 'пограти', 'play', 'колискова', 'спати', 'спатки', 'sleep', 'прибрати', 'прибери', 'прибирання', 'почистити', 'clean', 'погладити', 'погладь', 'обійняти', 'обійми', 'обіймашки', 'hug', 'полити', 'полий', 'водичка', 'water', 'маскот', 'соняшник', 'тамагочі', 'pet'],
     d: 'нагодувати, погратись, колискова, прибрати, погладити, полити, стан маскота', who: 'all' },
 ];
@@ -8388,13 +8423,13 @@ const builtinKey = t => { const m = String(t || '').trim().match(/^!(\S+)/); ret
 // чи ця гра/функція взагалі ввімкнена (щоб !команди не показували те, що зараз не працює)
 function builtinLive(k) {
   const on = x => !!(x && x.enabled);
-  const G = { drop: () => cfg.chatCommands, dropskip: () => cfg.chatCommands, quote: () => cfg.quotes.on, seeds: () => on(cfg.seeds), seedtop: () => on(cfg.seeds), shop: () => on(cfg.seeds), buy: () => on(cfg.seeds),
+  const G = { whoami: () => !!(cfg.ai && cfg.ai.on && cfg.ai.chat), drop: () => cfg.chatCommands, dropskip: () => cfg.chatCommands, quote: () => cfg.quotes.on, seeds: () => on(cfg.seeds), seedtop: () => on(cfg.seeds), shop: () => on(cfg.seeds), buy: () => on(cfg.seeds),
     roulette: () => on(cfg.seeds), slots: () => on(cfg.seeds), bingo: () => on(cfg.seeds), sr: () => on(cfg.sr), song: () => on(cfg.sr), queue: () => on(cfg.sr), mysong: () => on(cfg.sr), wrongsong: () => on(cfg.sr), skip: () => on(cfg.sr),
     duel: () => on(cfg.duels), duelstat: () => on(cfg.duels), word: () => on(cfg.words), croc: () => on(cfg.croc), guess: () => on(cfg.guess), quiz: () => on(cfg.quiz), race: () => on(cfg.race), city: () => on(cfg.geo), map: () => on(cfg.geo), pet: () => on(cfg.pet) }[k];
   try { return G ? !!G() : true; } catch { return true; }
 }
 function builtinPublic() { return BUILTIN_CMDS.map(b => ({ k: b.k, g: b.g, names: b.w, a: b.a || '', d: b.d, who: b.who, on: !cfg.builtinOff.includes(b.k), live: builtinLive(b.k) })); }
-const RESERVED = new Set(['drop', 'dropskip', 'дуель', 'duel', 'так', 'ні', 'слово', 'крокодил', 'гра', 'вгадай', 'guess', 'насінинки', 'баланс', 'seeds', 'топ', 'магазин', 'купити', 'buy', 'нагодувати', 'погратись', 'колискова', 'маскот',
+const RESERVED = new Set(['хтоя', 'звання', 'whoami', 'drop', 'dropskip', 'дуель', 'duel', 'так', 'ні', 'слово', 'крокодил', 'гра', 'вгадай', 'guess', 'насінинки', 'баланс', 'seeds', 'топ', 'магазин', 'купити', 'buy', 'нагодувати', 'погратись', 'колискова', 'маскот',
   'вікторина', 'quiz', 'хтосказав', 'хто', 'sr', 'пісня', 'замовити', 'song', 'щограє', 'черга', 'queue', 'моя', 'mysong', 'нете', 'wrongsong', 'далі', 'skip', 'voteskip', 'перегони', 'ставка', 'біг', 'місто', 'city', 'мапа', 'хрестики', 'команда', 'cmd',
   'команди', 'commands', 'рулетка', 'roulette', 'слоти', 'slots', 'бінго', 'bingo', 'картка', 'цитата', 'quote', 'цитати', 'quotes']);
 let chatLines = 0;
